@@ -9,7 +9,7 @@ export type VisionFoodGuess = {
 };
 
 export type MealVisionResult = {
-  provider: 'openai' | 'catalog-fallback';
+  provider: 'openai' | 'anthropic' | 'catalog-fallback';
   notice: string;
   items: VisionFoodGuess[];
 };

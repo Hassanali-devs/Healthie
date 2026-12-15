@@ -144,7 +144,7 @@ export function Button({ label, onPress, variant = 'primary', disabled }: { labe
   const background = variant === 'primary' ? theme.primary : variant === 'soft' ? theme.primarySoft : theme.cardMuted;
   const color = variant === 'primary' ? theme.onPrimary : variant === 'soft' ? theme.primary : theme.ink;
   return (
-    <PressScale accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={[styles.button, { backgroundColor: background, opacity: disabled ? 0.45 : 1 }]}>
+    <PressScale accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} sense="commit" onPress={onPress} style={[styles.button, { backgroundColor: background, opacity: disabled ? 0.45 : 1 }]}>
       <Text style={{ color, fontSize: 16, fontWeight: '700' }}>{label}</Text>
     </PressScale>
   );
@@ -206,6 +206,7 @@ export function Choice({
     <PressScale
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
+      sense="select"
       onPress={onPress}
       style={[
         styles.choice,
@@ -325,6 +326,7 @@ export function Chip({
     <PressScale
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
+      sense="select"
       onPress={onPress}
       style={[
         styles.chip,
@@ -345,7 +347,7 @@ export function Segment({ options, value, onChange }: { options: string[]; value
       {options.map((option) => {
         const selected = option === value;
         return (
-          <PressScale key={option} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => onChange(option)} style={[styles.segmentItem, selected ? { backgroundColor: '#FFFFFF' } : null]}>
+          <PressScale key={option} accessibilityRole="button" accessibilityState={{ selected }} sense="select" onPress={() => onChange(option)} style={[styles.segmentItem, selected ? { backgroundColor: '#FFFFFF' } : null]}>
             <Text style={{ color: selected ? '#0A0A0A' : theme.muted, fontWeight: '700', fontSize: 13 }}>{option}</Text>
           </PressScale>
         );

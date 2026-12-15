@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addMeal, getFood } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { estimateMealFromPhoto } from '@/src/data/mealVisionClient';
+import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import { PressScale } from '@/src/ui/motion';
 import { photos } from '@/src/ui/photos';
@@ -76,7 +77,7 @@ export default function ScanReview() {
   const diabetesAware = (profile?.conditionIds ?? []).some((id) => id === 'type2_diabetes' || id === 'prediabetes');
   const uri = params.uri && params.uri !== 'sample' ? params.uri : null;
   const hasDraft = items.some((item) => item.selected);
-  const visionOk = provider === 'openai';
+  const visionOk = provider === 'openai' || provider === 'anthropic';
   const emptyDraft = !loading && items.length === 0;
 
   function toggle(key: string) {
@@ -102,6 +103,7 @@ export default function ScanReview() {
         });
       }
       await refresh();
+      void sense.play('success');
       router.replace('/(tabs)/fuel');
     } finally {
       setSaving(false);
@@ -175,6 +177,7 @@ export default function ScanReview() {
                     <PressScale
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: item.selected }}
+                      sense="select"
                       onPress={() => toggle(item.key)}
                       style={[
                         styles.row,
@@ -239,6 +242,7 @@ export default function ScanReview() {
             <PressScale
               accessibilityRole="button"
               disabled={saving || loading || !hasDraft}
+              sense="commit"
               onPress={confirm}
               style={[
                 styles.cta,

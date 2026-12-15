@@ -1,19 +1,24 @@
 import {
   displayWeight,
   estimateAdultEnergy,
+  normalizeConditions,
   readinessFromCheckIn,
   roundTo,
+  type ConditionId,
   type EnergyEstimate,
   type Equipment,
   type Experience,
   type Goal,
 } from '@formiq/fitness-engine';
-import type { Profile } from '../../data/db';
-import { equipmentPhotoKey, goalPhotoKey, type PhotoKey } from '../photos';
+import type { Account, Profile } from '../../data/db';
+import { conditionPhotoKey, equipmentPhotoKey, goalPhotoKey, type PhotoKey } from '../photos';
 
 export type Chapter = { id: string; label: string };
-/** `title` wraps the mirrored word in *asterisks*; MirrorCopy renders it in lime. */
-export type Copy = { key: string; eyebrow: string; title: string; subtitle?: string };
+/**
+ * `title` wraps the mirrored word in *asterisks*; MirrorCopy renders it in lime.
+ * `reply` is the story answering the person's latest choice — it redraws whenever its text changes.
+ */
+export type Copy = { key: string; eyebrow: string; title: string; subtitle?: string; reply?: string };
 export type Cta = { label: string; tone: 'commit' | 'skip' };
 export type Units = 'metric' | 'imperial';
 export type Kit = 'gym' | 'dumbbells' | 'bodyweight' | 'bands';
@@ -21,6 +26,8 @@ export type Kit = 'gym' | 'dumbbells' | 'bodyweight' | 'bands';
 /** Everything we know about the person so far: saved profile plus unsaved answers on screen. */
 export type Story = {
   name?: string;
+  /** A first name guessed from the account email, used only until the person gives their own. */
+  alias?: string;
   goal?: Goal | null;
   unitSystem?: Units;
   sex?: 'female' | 'male' | null;
@@ -94,13 +101,66 @@ const GUARDRAIL_PHRASE: Record<string, string> = {
   wrist: 'loaded wrist work',
 };
 
+const GUARDRAIL_PART: Record<string, string> = {
+  knee: 'knees',
+  back: 'lower back',
+  shoulder: 'shoulders',
+  wrist: 'wrists',
+};
+
+const GOAL_NOUN: Record<Goal, string> = {
+  strength: 'strength',
+  fitness: 'fitness',
+  composition: 'shape',
+  consistency: 'feeling better',
+};
+
+/** How a condition reads mid-sentence. */
+const CONDITION_SHORT: Record<Exclude<ConditionId, 'none'>, string> = {
+  type2_diabetes: 'type 2 diabetes',
+  prediabetes: 'prediabetes',
+  obesity: 'weight care',
+  hypertension: 'blood pressure',
+  high_cholesterol: 'cholesterol',
+  pcos: 'PCOS',
+  hypothyroid: 'thyroid care',
+  asthma: 'asthma',
+  anxiety: 'stress',
+};
+
+/** The coach's lean for each condition, drawn from its coach hint — lifestyle framing, never treatment. */
+const CONDITION_LEAN: Record<Exclude<ConditionId, 'none'>, string> = {
+  type2_diabetes: 'carb-aware meals and steady pacing',
+  prediabetes: 'balanced plates and moving after meals',
+  obesity: 'sustainable progress, never crash plans',
+  hypertension: 'sensible intensity and never pushing through dizziness',
+  high_cholesterol: 'fiber-rich, heart-forward plates',
+  pcos: 'consistency and protein over perfection',
+  hypothyroid: 'respecting low-energy days, without guilt',
+  asthma: 'longer warm-ups and breathing-aware sessions',
+  anxiety: 'calm routines and recovery check-ins',
+};
+
+const CONDITION_FOCUS: Record<Exclude<ConditionId, 'none'>, string> = {
+  type2_diabetes: 'carb-aware meals',
+  prediabetes: 'balanced plates',
+  obesity: 'a sustainable pace',
+  hypertension: 'sensible intensity',
+  high_cholesterol: 'heart-forward plates',
+  pcos: 'steady consistency',
+  hypothyroid: 'energy-aware days',
+  asthma: 'longer warm-ups',
+  anxiety: 'calm recovery',
+};
+
+/** What each plate still shows, so a food someone avoids never appears behind them. */
 const PLATE_ALLERGENS: Partial<Record<PhotoKey, string[]>> = {
   salmon: ['fish'],
-  chicken: [],
-  protein_meal: [],
-  breakfast: ['gluten', 'dairy', 'nuts'],
-  oats: ['gluten', 'dairy', 'nuts'],
-  meal_bowl: ['gluten', 'dairy', 'nuts'],
+  chicken: ['eggs'],
+  protein_meal: ['eggs'],
+  breakfast: ['eggs', 'gluten', 'dairy', 'nuts'],
+  oats: ['eggs', 'gluten', 'dairy', 'nuts'],
+  meal_bowl: ['eggs', 'gluten', 'dairy', 'nuts'],
   salad_hd: [],
   smoothie: ['dairy', 'nuts'],
 };
@@ -113,6 +173,37 @@ export function firstName(name?: string | null): string {
   return first.replace(/\*/g, '').slice(0, 18);
 }
 
+/** "sam.rivera42@…" → "Sam". Empty when the handle doesn't look like a name, so copy never greets "Info" or "J92". */
+export function emailHandle(email?: string | null): string {
+  const local = (email ?? '').trim().split('@')[0] ?? '';
+  const first = local.split(/[._+-]+/)[0]?.replace(/\d+$/, '') ?? '';
+  if (!/^[a-zA-Z]{2,14}$/.test(first)) return '';
+  if (['info', 'hello', 'contact', 'admin', 'mail', 'test', 'user', 'me', 'hi', 'team', 'support', 'office', 'noreply'].includes(first.toLowerCase())) return '';
+  return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+}
+
+/** What the story calls the person right now: their own first name, else the email guess. */
+export function callName(story: Pick<Story, 'name' | 'alias'>): string {
+  return firstName(story.name) || story.alias || '';
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function realConditions(story: Story): Exclude<ConditionId, 'none'>[] {
+  return normalizeConditions(story.conditionIds ?? []).filter((id): id is Exclude<ConditionId, 'none'> => id !== 'none');
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** The opening's slug line — the day and light this person's story begins in. */
+export function sceneHeading(now: Date): string {
+  const hour = now.getHours();
+  const light = hour >= 5 && hour < 12 ? 'morning' : hour < 17 && hour >= 12 ? 'afternoon' : hour >= 17 && hour < 21 ? 'evening' : 'night';
+  return `Prologue · ${WEEKDAYS[now.getDay()]} ${light}`;
+}
+
 export function kitFromEquipment(equipment: Equipment[]): Kit {
   if (equipment.includes('barbell') || equipment.includes('machines')) return 'gym';
   if (equipment.includes('dumbbells')) return 'dumbbells';
@@ -120,10 +211,12 @@ export function kitFromEquipment(equipment: Equipment[]): Kit {
   return 'bodyweight';
 }
 
-export function storyOf(profile: Profile | null | undefined): Story {
-  if (!profile) return {};
+export function storyOf(profile: Profile | null | undefined, account?: Pick<Account, 'email'> | null): Story {
+  const alias = emailHandle(account?.email) || undefined;
+  if (!profile) return { alias };
   return {
     name: profile.displayName,
+    alias,
     goal: profile.goal,
     unitSystem: profile.unitSystem,
     sex: profile.sex,
@@ -200,7 +293,7 @@ export function platePhoto(goal: Goal | null | undefined, avoid: string[] = []):
         ? ['protein_meal', 'chicken', 'meal_bowl', 'salmon']
         : ['salmon', 'salad_hd', 'breakfast', 'chicken'];
   const blocked = new Set(avoid);
-  return order.find((key) => (PLATE_ALLERGENS[key] ?? []).every((item) => !blocked.has(item))) ?? 'meal_bowl';
+  return order.find((key) => (PLATE_ALLERGENS[key] ?? []).every((item) => !blocked.has(item))) ?? 'salad_hd';
 }
 
 export const INTAKE_CHAPTERS: Chapter[] = [
@@ -216,32 +309,28 @@ export const INTAKE_CHAPTERS: Chapter[] = [
 /** The signed-out title card: a prologue with the intake's chapters still unlit ahead of it. */
 export const opening = {
   chapters: [{ id: 'prologue', label: 'Prologue' }, ...INTAKE_CHAPTERS] as Chapter[],
-  /** Distinct HD leads so the opening reel never repeats a frame. */
-  scenes: ['welcome_m', 'welcome_f', 'woman_lift', 'outdoor_run'] as const,
+  /** Distinct HD leads, one per path the story can take: strength, stamina, power, calm. */
+  scenes: ['welcome_f', 'outdoor_run', 'hiit_hd', 'mobility_yoga'] as const,
   /** Each `\n` is its own line in the title reveal. */
   title: 'Train with\n*intention*.',
-  subtitle: 'Gym and health in one coach. Training, fuel, conditions and recovery — built around real life.',
-  cta: commit('Get started'),
+  subtitle: 'Seven short chapters. One coach for training, fuel, health and recovery — written around your real life.',
+  cta: commit('Begin your story'),
 };
 
-export type AuthBeat = 'email' | 'password' | 'gates';
+export type AuthBeat = 'email' | 'password' | 'gates' | 'verify';
 export type AuthMode = 'join' | 'return';
 
 export type AuthStory = {
   email?: string;
   passwordLength?: number;
+  /** The password already meets every rule, not just the length. */
+  passwordOk?: boolean;
   adult?: boolean;
   consent?: boolean;
+  codeLength?: number;
 };
 
-function emailHandle(email?: string): string {
-  const local = (email ?? '').trim().split('@')[0] ?? '';
-  const clean = local.replace(/[._+-]+/g, ' ').trim().split(/\s+/)[0] ?? '';
-  if (!clean || clean.length < 2) return '';
-  return clean.charAt(0).toUpperCase() + clean.slice(1, 16).toLowerCase();
-}
-
-/** Signed-out join / return stages — same language as the opening poster and intake. */
+/** Signed-out join / return stages — the prologue that hands over to the intake's chapters. */
 export const auth = {
   chapters: [
     { id: 'join', label: 'Join' },
@@ -250,31 +339,42 @@ export const auth = {
   ] as Chapter[],
 
   position(beat: AuthBeat): { chapter: number; step: { index: number; count: number } } {
+    if (beat === 'verify') return { chapter: 1, step: { index: 0, count: 1 } };
     const order: AuthBeat[] = ['email', 'password', 'gates'];
     return { chapter: 0, step: { index: Math.max(0, order.indexOf(beat)), count: order.length } };
   },
 
   backdrop(mode: AuthMode, beat: AuthBeat): PhotoKey {
-    if (mode === 'return') return beat === 'password' ? 'return_password' : 'return_email';
-    if (beat === 'email') return 'join_email';
-    if (beat === 'password') return 'join_password';
+    if (beat === 'verify') return 'coach_hd';
+    if (mode === 'return') return beat === 'password' ? 'return_password' : 'avatar_hd';
+    if (beat === 'email') return 'form_coach';
+    if (beat === 'password') return 'deadlift';
     return 'join_gates';
   },
 
   copy(mode: AuthMode, beat: AuthBeat, story: AuthStory): Copy {
     const handle = emailHandle(story.email);
+    if (beat === 'verify') {
+      return {
+        key: 'verify',
+        eyebrow: 'Prologue · Verify',
+        title: handle ? `One last check, *${handle}*.` : 'One last *check*.',
+        subtitle: 'No email provider is configured, so the code is shown below. It stays on this device.',
+        reply: (story.codeLength ?? 0) === 6 ? 'Six digits in. Your story starts on the next screen.' : undefined,
+      };
+    }
     if (mode === 'return') {
       if (beat === 'email') {
         return {
           key: 'return-email',
           eyebrow: 'Welcome back',
-          title: 'Your *account*',
+          title: 'Pick up where you *left off*.',
           subtitle: 'Uses the account saved on this device.',
         };
       }
       return {
         key: `return-password-${handle || 'x'}`,
-        eyebrow: handle ? `Hi, ${handle}` : 'Sign in',
+        eyebrow: handle ? `Hi again, ${handle}` : 'Sign in',
         title: handle ? `Enter your *password*, ${handle}.` : 'Enter your *password*.',
         subtitle: 'Only checked against what is stored on this device.',
       };
@@ -282,24 +382,28 @@ export const auth = {
     if (beat === 'email') {
       return {
         key: 'join-email',
-        eyebrow: 'Create account',
-        title: 'Start with your *email*.',
-        subtitle: 'Stays on this device until a server is connected.',
+        eyebrow: 'Prologue · Join',
+        title: 'Your story starts with an *email*.',
+        subtitle: 'It stays on this device until a server is connected.',
+        // Past the "@" the handle stops changing, so the greeting doesn't redraw on every keystroke.
+        reply: handle && story.email?.includes('@') ? `Hi, ${handle}. We’ll take it from here.` : undefined,
       };
     }
     if (beat === 'password') {
       return {
         key: `join-password-${handle || 'x'}`,
-        eyebrow: handle ? `Nice, ${handle}` : 'Secure it',
-        title: 'Choose a *password*.',
+        eyebrow: handle ? `Prologue · Nice, ${handle}` : 'Prologue · Secure it',
+        title: handle ? `Lock it in, *${handle}*.` : 'Lock it *in*.',
         subtitle: 'At least 8 characters, with a letter and a number.',
+        reply: story.passwordOk ? 'That works. Only this device ever sees it.' : undefined,
       };
     }
     return {
-      key: `join-gates-${story.adult ? 'a' : ''}${story.consent ? 'c' : ''}`,
-      eyebrow: 'Almost in',
+      key: 'join-gates',
+      eyebrow: 'Prologue · Almost in',
       title: handle ? `Ready, *${handle}*?` : 'Two *checks* to join.',
       subtitle: 'FORMIQ is for adults. Consent is required before an account is created.',
+      reply: story.adult && story.consent ? 'That’s everything. Chapter one is next.' : undefined,
     };
   },
 
@@ -315,6 +419,7 @@ export const auth = {
   },
 
   cta(mode: AuthMode, beat: AuthBeat, story: AuthStory): Cta {
+    if (beat === 'verify') return (story.codeLength ?? 0) === 6 ? commit('Verify & begin') : skip('Enter the 6-digit code');
     if (mode === 'return') {
       if (beat === 'email') return story.email?.trim() ? commit('Continue') : skip('Enter email');
       return story.passwordLength ? commit('Sign in') : skip('Enter password');
@@ -327,6 +432,7 @@ export const auth = {
 };
 
 export type IntakeBeat =
+  | 'sex'
   | 'conditions'
   | 'medications'
   | 'goal'
@@ -347,6 +453,7 @@ export type IntakeBeat =
   | 'energy';
 
 const INTAKE_FLOW: [IntakeBeat, number][] = [
+  ['sex', 0],
   ['conditions', 0],
   ['medications', 0],
   ['goal', 1],
@@ -371,14 +478,37 @@ function chapterOf(beat: IntakeBeat): number {
   return INTAKE_FLOW.find(([item]) => item === beat)?.[1] ?? 0;
 }
 
+/** "blood pressure", "type 2 diabetes and stress", "3 health notes". */
+function conditionPhrase(ids: Exclude<ConditionId, 'none'>[]): string {
+  if (ids.length > 2) return `${ids.length} health notes`;
+  return listOf(ids.map((id) => CONDITION_SHORT[id]));
+}
+
+function conditionsReply(story: Story): string | undefined {
+  const ids = realConditions(story);
+  if ((story.conditionIds ?? []).includes('none')) return 'A clean slate — no health notes. You can add one anytime.';
+  const [first, second] = ids;
+  if (!first) return undefined;
+  if (!second) return `${capitalize(CONDITION_SHORT[first])} noted — your coach leans toward ${CONDITION_LEAN[first]}.`;
+  if (ids.length === 2) return `${capitalize(CONDITION_SHORT[first])} and ${CONDITION_SHORT[second]} noted — your coach leans toward ${CONDITION_FOCUS[first]} and ${CONDITION_FOCUS[second]}.`;
+  const latest = ids[ids.length - 1]!;
+  const lead = `${capitalize(CONDITION_SHORT[latest])} added — ${CONDITION_FOCUS[latest]}`;
+  if (ids.length === 3) return `${lead}, balanced with ${listOf(ids.slice(0, 2).map((id) => CONDITION_SHORT[id]))}.`;
+  return `${lead}, balanced across all ${ids.length} notes.`;
+}
+
+/** The person's own words for what they'd like to protect, e.g. "knees and lower back". */
+function guardrailParts(tags: string[]): string {
+  return listOf(tags.map((tag) => GUARDRAIL_PART[tag]).filter((part): part is string => !!part));
+}
+
 const ECHO: { owners: IntakeBeat[]; fact: (story: Story) => string | null }[] = [
-  { owners: ['name'], fact: (story) => firstName(story.name) || null },
   {
     owners: ['conditions'],
     fact: (story) => {
-      const ids = (story.conditionIds ?? []).filter((id) => id !== 'none');
+      const ids = realConditions(story);
       if (!ids.length) return null;
-      return ids.length === 1 ? '1 condition' : `${ids.length} conditions`;
+      return ids.length === 1 ? capitalize(CONDITION_SHORT[ids[0]!]) : `${ids.length} health notes`;
     },
   },
   {
@@ -392,6 +522,20 @@ const ECHO: { owners: IntakeBeat[]; fact: (story: Story) => string | null }[] = 
   { owners: ['goal'], fact: (story) => (story.goal ? GOAL_LABEL[story.goal] : null) },
   { owners: ['equipment'], fact: (story) => (story.kit ? KIT_LABEL[story.kit] : null) },
   { owners: ['days', 'minutes'], fact: (story) => (story.daysPerWeek && story.sessionMinutes ? `${story.daysPerWeek}×${story.sessionMinutes} min` : null) },
+  {
+    owners: ['guardrails'],
+    fact: (story) => {
+      const parts = guardrailParts(story.limitationTags ?? []);
+      return parts && (story.limitationTags?.length ?? 0) <= 2 ? `Easy on ${parts}` : story.limitationTags?.length ? `${story.limitationTags.length} guardrails` : null;
+    },
+  },
+  {
+    owners: ['allergens'],
+    fact: (story) => {
+      const avoid = story.allergens ?? [];
+      return avoid.length === 1 ? `No ${avoid[0]}` : avoid.length > 1 ? `${avoid.length} allergens off` : null;
+    },
+  },
 ];
 
 export const intake = {
@@ -405,69 +549,114 @@ export const intake = {
 
   copy(beat: IntakeBeat, story: Story): Copy {
     const name = firstName(story.name);
+    const call = callName(story);
     const chapter = chapterOf(beat);
     const eyebrow = `Chapter ${String(chapter + 1).padStart(2, '0')} · ${INTAKE_CHAPTERS[chapter]?.label ?? ''}`;
     const unit = story.unitSystem ?? 'metric';
+    const conditions = realConditions(story);
     switch (beat) {
+      case 'sex':
+        return {
+          key: 'sex',
+          eyebrow,
+          title: story.sex
+            ? `${call ? `${call}, you` : 'You'} train as *${story.sex === 'female' ? 'female' : 'male'}*.`
+            : `${call ? `${call}, pick` : 'Pick'} your *side*.`,
+          subtitle: story.sex
+            ? `${story.sex === 'female' ? 'Female' : 'Male'} — it only feeds the optional energy estimate. Change it anytime.`
+            : 'Tap a side. It only feeds the optional energy estimate.',
+        };
       case 'conditions': {
         const ids = (story.conditionIds ?? []).filter((id) => id !== 'none');
         return {
-          key: ids.length ? 'conditions.set' : 'conditions',
+          key: 'conditions',
           eyebrow,
-          title: 'What’s on your *health* map?',
+          title: call ? `${call}, what’s on your *health* map?` : 'What’s on your *health* map?',
           subtitle: ids.length
             ? `${ids.length} selected — your coach, fuel and training will respect them. Not a diagnosis.`
             : 'Conditions shape food, training and reminders. Tap what applies — or none. Never a diagnosis.',
+          reply: conditionsReply(story),
         };
       }
       case 'medications': {
         const names = story.medicationNames ?? [];
         return {
-          key: names.length ? 'medications.set' : 'medications',
+          key: 'medications',
           eyebrow,
-          title: 'Any *medications* we should know?',
-          subtitle: names.length
-            ? `${listOf(names)} — saved on this device. We never change a dose.`
+          title: call ? `Any *medications*, ${call}?` : 'Any *medications* we should know?',
+          subtitle: conditions.length
+            ? `You noted ${conditionPhrase(conditions)}. Listing what you take helps the coach avoid unsafe suggestions — dosing always stays with your clinician.`
             : 'Optional. Helps the coach avoid unsafe suggestions. Dosing always stays with your clinician.',
+          reply: names.length ? `${listOf(names)} — saved on this device. FORMIQ never suggests changing a dose.` : undefined,
         };
       }
       case 'goal':
         return {
-          key: name ? 'goal.named' : 'goal',
+          key: 'goal',
           eyebrow,
-          title: name ? `${name}, what’s the *focus*?` : 'What are you *training* for?',
+          title: call ? `${call}, what’s the *focus*?` : 'What are you *training* for?',
           subtitle: story.goal ? GOAL_LINE[story.goal] : 'One focus now. Switch anytime — your plan follows you.',
+          reply: story.goal && conditions.length ? `${GOAL_LABEL[story.goal]} it is — with ${conditionPhrase(conditions)} in mind.` : undefined,
         };
       case 'name':
         return name
-          ? { key: 'name.greet', eyebrow, title: `Nice to meet you, *${name}*.`, subtitle: 'That’s how FORMIQ will greet you. It stays on this device.' }
-          : { key: 'name.ask', eyebrow, title: 'First — what should we *call* you?', subtitle: 'A first name is plenty. Or skip it — you can train without one.' };
+          ? {
+              key: 'name.greet',
+              eyebrow,
+              title: `Nice to meet you, *${name}*.`,
+              subtitle: story.goal
+                ? `${GOAL_LABEL[story.goal]} is the focus. This is how FORMIQ will greet you — it stays on this device.`
+                : 'That’s how FORMIQ will greet you. It stays on this device.',
+            }
+          : {
+              key: 'name.ask',
+              eyebrow,
+              title: 'First — what should we *call* you?',
+              subtitle: story.alias ? `${story.alias}, from your email? Type it — or anything you like. Or skip it.` : 'A first name is plenty. Or skip it — you can train without one.',
+            };
       case 'units':
-        return { key: 'units', eyebrow, title: name ? `How do you *measure*, ${name}?` : 'How do you *measure*?', subtitle: 'Pick what you think in. Everything converts behind the scenes.' };
+        return { key: 'units', eyebrow, title: call ? `How do you *measure*, ${call}?` : 'How do you *measure*?', subtitle: 'Pick what you think in. Everything converts behind the scenes.' };
       case 'age':
         return {
           key: 'age',
           eyebrow,
-          title: name ? `How old are you, *${name}*?` : 'How *old* are you?',
+          title: call ? `How old are you, *${call}*?` : 'How *old* are you?',
           subtitle: story.ageYears ? 'Confirms you’re 18 or older, and feeds the optional energy estimate.' : 'Confirms you’re an adult — 18 or older. Leave it blank if you’d rather not say.',
         };
       case 'height':
-        return { key: 'height', eyebrow, title: 'How *tall* are you?', subtitle: `${unit === 'metric' ? 'In centimeters' : 'In feet and inches'}. Optional — it only feeds the energy estimate.` };
+        return {
+          key: 'height',
+          eyebrow,
+          title: call ? `How *tall* are you, ${call}?` : 'How *tall* are you?',
+          subtitle: `${unit === 'metric' ? 'In centimeters' : 'In feet and inches'}. Optional — it only feeds the energy estimate.`,
+        };
       case 'weight': {
         const missing = [story.sex ? null : 'the sex step', story.ageYears ? null : 'age', story.heightCm ? null : 'height'].filter((item): item is string => item !== null);
         return {
           key: 'weight',
           eyebrow,
-          title: 'Last one: your *weight*.',
+          title: call ? `Last one, ${call}: your *weight*.` : 'Last one: your *weight*.',
           subtitle: missing.length
             ? `Optional. Without ${listOf(missing)}, there’s no energy estimate yet — training works either way.`
             : 'Add it and your plan can offer an energy estimate. Skip it and nothing about training changes.',
         };
       }
       case 'equipment':
-        return { key: 'equipment', eyebrow, title: name ? `What’s your *setup*, ${name}?` : 'What do you train *with*?', subtitle: KIT_LINE[story.kit ?? 'dumbbells'] };
+        return {
+          key: 'equipment',
+          eyebrow,
+          title: call ? `What’s your *setup*, ${call}?` : 'What do you train *with*?',
+          subtitle: KIT_LINE[story.kit ?? 'dumbbells'],
+          reply: story.kit && story.goal ? `${KIT_LABEL[story.kit]} for ${GOAL_NOUN[story.goal]} — every session is built from what’s here.` : undefined,
+        };
       case 'days':
-        return { key: 'days', eyebrow, title: 'How many *days* a week?', subtitle: DAYS_LINE[story.daysPerWeek ?? 4] ?? 'Rest days stay in the week.' };
+        return {
+          key: 'days',
+          eyebrow,
+          title: 'How many *days* a week?',
+          subtitle: DAYS_LINE[story.daysPerWeek ?? 4] ?? 'Rest days stay in the week.',
+          reply: story.daysPerWeek && story.goal ? `${story.daysPerWeek} days of ${GOAL_NOUN[story.goal]}${story.kit ? ` with ${KIT_LABEL[story.kit].toLowerCase()}` : ''}.` : undefined,
+        };
       case 'minutes': {
         const days = story.daysPerWeek;
         const minutes = story.sessionMinutes;
@@ -487,16 +676,13 @@ export const intake = {
         };
       case 'guardrails': {
         const tags = story.limitationTags ?? [];
-        const phrase = tags.length === 1 ? GUARDRAIL_PHRASE[tags[0] ?? ''] : undefined;
+        const phrases = tags.map((tag) => GUARDRAIL_PHRASE[tag]).filter((phrase): phrase is string => !!phrase);
         return {
           key: 'guardrails',
           eyebrow,
-          title: name ? `Anything to *work around*, ${name}?` : 'Anything to *work around*?',
-          subtitle: !tags.length
-            ? 'Movement preferences, not a diagnosis. Tap any that apply.'
-            : phrase
-              ? `Got it — we’ll leave out ${phrase}.`
-              : `Got it — ${tags.length} movement patterns left out of your plan.`,
+          title: call ? `Anything to *work around*, ${call}?` : 'Anything to *work around*?',
+          subtitle: 'Movement preferences, not a diagnosis. Tap any that apply.',
+          reply: phrases.length ? `Got it — we’ll leave out ${listOf(phrases)}.` : tags.length ? `Got it — ${tags.length} movement patterns left out of your plan.` : undefined,
         };
       }
       case 'allergens': {
@@ -504,10 +690,9 @@ export const intake = {
         return {
           key: 'allergens',
           eyebrow,
-          title: name ? `What’s off the *menu*, ${name}?` : 'What’s off the *menu*?',
-          subtitle: avoid.length
-            ? `Hard filter on ${listOf(avoid)}. Still read labels — this isn’t a safety check.`
-            : 'Allergens hard-filter suggested recipes. They’re not a safety check for unlabeled food.',
+          title: call ? `What’s off the *menu*, ${call}?` : 'What’s off the *menu*?',
+          subtitle: 'Allergens hard-filter suggested recipes. They’re not a safety check for unlabeled food.',
+          reply: avoid.length ? `Hard filter on ${listOf(avoid)}. Still read labels.` : undefined,
         };
       }
       case 'pattern': {
@@ -520,25 +705,32 @@ export const intake = {
         };
       }
       case 'connections':
-        return { key: 'connections', eyebrow, title: 'Connect a *device*?', subtitle: 'Health, camera and notifications are optional. Training and food logging work without them.' };
+        return {
+          key: 'connections',
+          eyebrow,
+          title: call ? `Connect a *device*, ${call}?` : 'Connect a *device*?',
+          subtitle: 'Health, camera and notifications are optional. Training and food logging work without them.',
+        };
       case 'week': {
         const bits = [
           story.daysPerWeek ? `${story.daysPerWeek} sessions` : null,
           story.sessionMinutes ? `${story.sessionMinutes} min` : null,
           story.kit ? KIT_LABEL[story.kit].toLowerCase() : null,
         ].filter((item): item is string => item !== null);
+        const parts = guardrailParts(story.limitationTags ?? []);
         return {
-          key: name ? 'week.named' : 'week',
+          key: 'week',
           eyebrow,
-          title: name ? `${name}, here’s your *week*.` : 'Here’s your *week*.',
+          title: call ? `${call}, here’s your *week*.` : 'Here’s your *week*.',
           subtitle: `${bits.length ? `${bits.join(' · ')}. ` : ''}Nothing is active until you confirm.`,
+          reply: story.goal ? `Built for ${GOAL_NOUN[story.goal]}${parts ? `, easy on your ${parts}` : ''}${story.kit ? `, with ${KIT_LABEL[story.kit].toLowerCase()}` : ''}.` : undefined,
         };
       }
       case 'energy':
         return {
           key: 'energy',
           eyebrow,
-          title: 'Want a *fuel* estimate?',
+          title: call ? `Want a *fuel* estimate, ${call}?` : 'Want a *fuel* estimate?',
           subtitle: 'Built from the optional details you shared. An estimate, not a prescription — save it only if you want it.',
         };
     }
@@ -546,29 +738,33 @@ export const intake = {
 
   backdrop(beat: IntakeBeat, story: Story): PhotoKey {
     switch (beat) {
-      case 'conditions':
-        return 'weigh_in';
+      case 'sex':
+        return story.sex === 'male' ? 'strength_bar' : 'welcome_f';
+      case 'conditions': {
+        // The frame follows the latest pick, so the map visibly takes on this person's story.
+        const latest = (story.conditionIds ?? [])[(story.conditionIds?.length ?? 0) - 1];
+        return (latest && conditionPhotoKey(latest)) || 'avatar_hd';
+      }
       case 'medications':
-        return 'watch';
+        return 'breakfast';
       case 'name':
-        return 'avatar_hd';
-      case 'height':
-        return 'woman_lift';
-      case 'weight':
-        return 'weigh_in';
-      case 'age':
         return 'form_coach';
       case 'units':
         return 'watch';
-      case 'minutes':
-        return 'hiit_hd';
+      case 'age':
+        return 'woman_lift';
+      case 'height':
+        return story.sex === 'male' ? 'strength_bar' : 'join_gates';
+      case 'weight':
+        return 'press';
+      case 'equipment':
+        return equipmentPhotoKey(story.kit ?? 'dumbbells');
       case 'days':
         return 'outdoor_run';
-      case 'connections':
-        return 'coach_hd';
-      case 'equipment':
+      case 'minutes':
+        return 'hiit_hd';
       case 'experience':
-        return equipmentPhotoKey(story.kit ?? 'dumbbells');
+        return story.experience === 'advanced' ? 'deadlift' : story.experience === 'intermediate' ? 'strength_bar' : 'coach_hd';
       case 'guardrails':
         return 'yoga_mat';
       case 'allergens':
@@ -576,15 +772,18 @@ export const intake = {
       case 'pattern':
       case 'energy':
         return platePhoto(story.goal, story.allergens);
+      case 'connections':
+        return 'watch';
       case 'week':
-        return 'kettlebell';
-      default:
+      case 'goal':
         return goalPhotoKey(story.goal ?? 'strength');
     }
   },
 
   cta(beat: IntakeBeat, story: Story, last = false): Cta {
     switch (beat) {
+      case 'sex':
+        return story.sex ? commit(`Continue as ${story.sex === 'female' ? 'female' : 'male'}`) : skip('Choose a side');
       case 'conditions': {
         const ids = story.conditionIds ?? [];
         if (!ids.length) return skip('Select at least one');
@@ -630,11 +829,14 @@ export const intake = {
     }
   },
 
+  /** "So far": the person's name, then the three most recent facts they've given — newest last. */
   echo(beat: IntakeBeat, story: Story): string[] {
-    return ECHO.filter((item) => !item.owners.includes(beat))
+    const name = beat === 'name' ? '' : firstName(story.name);
+    const facts = ECHO.filter((item) => !item.owners.includes(beat))
       .map((item) => item.fact(story))
       .filter((fact): fact is string => !!fact)
-      .slice(0, 4);
+      .slice(-3);
+    return name ? [name, ...facts] : facts;
   },
 };
 

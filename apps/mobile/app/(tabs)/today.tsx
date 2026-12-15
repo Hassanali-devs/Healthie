@@ -23,9 +23,10 @@ import { GuidanceRail } from '@/src/ui/GuidanceRail';
 import { HeroCard, RowProgramCard } from '@/src/ui/HeroCard';
 import { Chip, Icon, MacroBar, Note, Ring, TabScreen } from '@/src/ui/kit';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { photos, programPhoto, sessionPhoto } from '@/src/ui/photos';
+import { photos, programStill, sessionStill } from '@/src/ui/photos';
 import { ResponsiveGrid, ResponsiveSplit, useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
+import { TodayPlanHero } from '@/src/ui/TodayPlanHero';
 
 const FILTERS: { label: string; id: ProgramCategory | 'all' }[] = [
   { label: 'Full Body', id: 'full-body' },
@@ -88,25 +89,20 @@ export default function Today() {
       medicationNames: profile?.medications.map((item) => item.name),
       mealsLogged: meals.length,
       balance,
-      hasPlannedWorkout: day?.kind === 'training',
-      hasActiveWorkout: !!active,
+      // Plan / resume lives in TodayPlanHero — keep the rail for fuel + health nudges.
+      hasPlannedWorkout: false,
+      hasActiveWorkout: false,
       checkInLabel: checkIn,
       latestGlucoseLabel: glucoseLabel,
       latestBpLabel: bpLabel,
       latestSleepLabel: sleepLabel,
       medCheckInToday,
     });
-    return cards.map((card) =>
-      card.id === 'resume-workout' && active
-        ? { ...card, href: `/workout/active/${active.id}` }
-        : card,
-    );
+    return cards;
   }, [
-    active,
     balance,
     bpLabel,
     checkIn,
-    day?.kind,
     glucoseLabel,
     meals.length,
     medCheckInToday,
@@ -119,13 +115,9 @@ export default function Today() {
   const hero = catalog[0] ?? featuredPrograms()[0];
   const secondary = catalog[1];
 
-  const openPrimary = () => {
+  const openTodayPlan = () => {
     if (active) {
       router.push(`/workout/active/${active.id}`);
-      return;
-    }
-    if (hero) {
-      router.push(`/workout/program/${hero.id}`);
       return;
     }
     if (day?.kind === 'training') {
@@ -163,6 +155,35 @@ export default function Today() {
         </View>
       </StaggerItem>
 
+      {(active || day) ? (
+        <StaggerItem index={1}>
+          <TodayPlanHero
+            mode={active ? 'resume' : day?.kind === 'training' ? 'training' : 'rest'}
+            title={
+              active
+                ? active.label || 'Resume workout'
+                : day?.kind === 'training'
+                  ? day.label
+                  : 'Recovery day'
+            }
+            detail={
+              active
+                ? 'Your sets are saved on this device — pick up where you left off.'
+                : day?.kind === 'training'
+                  ? `${day.exerciseIds.length} exercises · tap Start when you’re ready`
+                  : 'No programmed session today. Stretch, walk, or browse the library if you want to move.'
+            }
+            weekProgress={planned > 0 ? `${completed}/${planned} this week` : undefined}
+            minutes={active ? undefined : day?.kind === 'training' ? day.minutes : undefined}
+            image={sessionStill(
+              active?.label || day?.label || 'Rest',
+              active?.exercises.map((block) => block.exerciseId) ?? day?.exerciseIds,
+            )}
+            onPress={openTodayPlan}
+          />
+        </StaggerItem>
+      ) : null}
+
       <GuidanceRail cards={guidance} />
 
       <StaggerItem index={2}>
@@ -170,7 +191,16 @@ export default function Today() {
       </StaggerItem>
 
       <StaggerItem index={3}>
-        <Text style={{ color: theme.ink, fontSize: titleSize, fontWeight: '800', letterSpacing: -1.2, marginBottom: 14 }}>Choose a workout</Text>
+        <View style={{ marginBottom: 6, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', width: '100%' }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.1, marginBottom: 4 }}>LIBRARY</Text>
+            <Text style={{ color: theme.ink, fontSize: titleSize, fontWeight: '800', letterSpacing: -1.2 }}>Browse workouts</Text>
+          </View>
+          <PressScale accessibilityRole="button" onPress={() => router.push('/(tabs)/train')} style={{ paddingBottom: 4 }}>
+            <Text style={{ color: theme.primary, fontWeight: '700' }}>See all</Text>
+          </PressScale>
+        </View>
+        <Text style={{ color: theme.muted, marginBottom: 14, fontSize: 13 }}>Extras beyond today’s plan</Text>
       </StaggerItem>
 
       <StaggerItem index={2}>
@@ -181,34 +211,19 @@ export default function Today() {
         </ScrollView>
       </StaggerItem>
 
-      {active ? <Note title="Workout in progress" body="Your sets are saved on this device." /> : null}
-
-      {day?.kind === 'training' ? (
-        <StaggerItem index={3}>
-          <PressScale accessibilityRole="button" onPress={() => router.push(`/workout/template/plan-${day.weekday}`)} style={{ marginBottom: 12, width: '100%' }}>
-            <View style={{ backgroundColor: theme.card, borderRadius: 22, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%' }}>
-              <Image source={sessionPhoto(day.label)} style={{ width: 52, height: 52, borderRadius: 14 }} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '700' }} numberOfLines={1}>PLAN · {completed}/{planned} this week</Text>
-                <Text style={{ color: theme.ink, fontWeight: '800' }} numberOfLines={1}>{day.label}</Text>
-              </View>
-            </View>
-          </PressScale>
-        </StaggerItem>
-      ) : null}
-
       <ResponsiveSplit
         style={{ marginBottom: 8, width: '100%' }}
         left={
           hero ? (
             <StaggerItem index={4}>
               <HeroCard
-                title={active ? 'Resume workout' : hero.title}
+                title={hero.title}
                 subtitle={`${hero.seriesCount} series · ${hero.estimatedKcal} kcal est.`}
                 minutes={hero.minutes}
                 level={hero.level}
-                image={programPhoto(hero.photoKey)}
-                onPress={openPrimary}
+                image={programStill(hero)}
+                onPress={() => router.push(`/workout/program/${hero.id}`)}
+                accent={false}
               />
             </StaggerItem>
           ) : null
@@ -220,7 +235,7 @@ export default function Today() {
                 title={secondary.title}
                 subtitle={`${secondary.minutes} min · ${secondary.exerciseIds.length} exercises`}
                 intensity={secondary.intensity}
-                image={programPhoto(secondary.photoKey)}
+                image={programStill(secondary)}
                 onPress={() => router.push(`/workout/program/${secondary.id}`)}
               />
             </StaggerItem>
@@ -246,7 +261,7 @@ export default function Today() {
               title={program.title}
               subtitle={`${program.minutes} min · ${program.level} · ${program.intensity}`}
               intensity={program.intensity}
-              image={programPhoto(program.photoKey)}
+              image={programStill(program)}
               onPress={() => router.push(`/workout/program/${program.id}`)}
               light={index % 2 === 1}
             />

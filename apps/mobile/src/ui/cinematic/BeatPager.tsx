@@ -1,28 +1,32 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { Platform, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeInLeft, FadeInRight, Keyframe } from 'react-native-reanimated';
+import { settleIn } from '../motion';
 
 export type BeatDirection = 1 | -1;
 
-const settleIn = Easing.bezier(0.16, 1, 0.3, 1);
+/** The outgoing beat gets this long to recede before the next one starts to arrive. */
+const HANDOFF = 90;
 
 function enterFrom(direction: BeatDirection) {
   return new Keyframe({
-    0: { opacity: 0, transform: [{ translateX: 46 * direction }, { scale: 0.97 }] },
+    0: { opacity: 0, transform: [{ translateX: 52 * direction }, { scale: 0.975 }] },
     100: { opacity: 1, transform: [{ translateX: 0 }, { scale: 1 }], easing: settleIn },
-  }).duration(560);
+  })
+    .duration(640)
+    .delay(HANDOFF);
 }
 
 // Reanimated web pins custom entering keyframes to absolute positions when they finish, so web uses presets.
 const web = Platform.OS === 'web';
-const ENTER_FORWARD = web ? FadeInRight.duration(420).easing(settleIn) : enterFrom(1);
-const ENTER_BACK = web ? FadeInLeft.duration(420).easing(settleIn) : enterFrom(-1);
+const ENTER_FORWARD = web ? FadeInRight.duration(480).delay(HANDOFF).easing(settleIn) : enterFrom(1);
+const ENTER_BACK = web ? FadeInLeft.duration(480).delay(HANDOFF).easing(settleIn) : enterFrom(-1);
 
 /** Exit recedes into depth instead of sliding, so it reads right whichever way the story moves. */
 const RECEDE = new Keyframe({
   0: { opacity: 1, transform: [{ scale: 1 }] },
-  100: { opacity: 0, transform: [{ scale: 0.92 }], easing: Easing.in(Easing.quad) },
-}).duration(200);
+  100: { opacity: 0, transform: [{ scale: 0.94 }], easing: Easing.in(Easing.quad) },
+}).duration(220);
 
 /** One question at a time: ordered beats inside a single route, with the travel direction for transitions. */
 export function useBeats<T extends string>(beats: readonly T[]) {

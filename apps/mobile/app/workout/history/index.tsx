@@ -1,9 +1,10 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, Text } from 'react-native';
+import { Text } from 'react-native';
 import { listSessions } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
 import { Card, Screen, StackHeader, Title } from '@/src/ui/kit';
+import { PressScale } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
 
 export default function History() {
@@ -21,10 +22,10 @@ export default function History() {
         <Card key={date}>
           <Text style={{ color: theme.muted, marginBottom: 6 }}>{date}</Text>
           {sessions.map((session) => (
-            <Pressable key={session.id} accessibilityRole="button" onPress={() => router.push(`/workout/history/${session.id}`)} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <PressScale key={session.id} accessibilityRole="button" onPress={() => router.push(`/workout/history/${session.id}`)} style={{ minHeight: 44, justifyContent: 'center' }}>
               <Text style={{ color: theme.ink, fontWeight: '700' }}>{session.label}</Text>
               <Text style={{ color: theme.muted }}>{session.status}</Text>
-            </Pressable>
+            </PressScale>
           ))}
         </Card>
       ))}

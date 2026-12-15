@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { sense } from '../../sense';
 import { useStageMetrics } from '../cinematic/metrics';
 import { PressScale } from '../motion';
 import { useTheme } from '../theme';
@@ -103,6 +104,7 @@ function Dial({ label, tag, accessibilityLabel, noun, value, onChange, keyboardT
     const snapped = direction === 1 ? Math.floor(base / step + 1e-9) * step + step : Math.ceil(base / step - 1e-9) * step - step;
     const next = String(Number(Math.min(max, Math.max(0, snapped)).toFixed(2)));
     latest.current = next;
+    void sense.play('tick');
     onChange(next);
   }
 
@@ -175,6 +177,7 @@ function Stepper({ glyph, label, compact, onPress, onLongPress, onPressOut }: St
     <PressScale
       accessibilityRole="button"
       accessibilityLabel={label}
+      sense="none"
       onPress={onPress}
       onLongPress={onLongPress}
       onPressOut={onPressOut}

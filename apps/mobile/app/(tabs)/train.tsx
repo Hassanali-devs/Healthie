@@ -12,7 +12,7 @@ import { useApp } from '@/src/state/app';
 import { HeroCard, RowProgramCard } from '@/src/ui/HeroCard';
 import { Chip, Icon, TabScreen } from '@/src/ui/kit';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { programPhoto, sessionPhoto } from '@/src/ui/photos';
+import { programStill, sessionStill } from '@/src/ui/photos';
 import { ResponsiveGrid, ResponsiveSplit, useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
 
@@ -91,7 +91,7 @@ export default function Train() {
             style={{ marginBottom: 14, width: '100%' }}
           >
             <View style={{ backgroundColor: theme.card, borderRadius: 24, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%' }}>
-              <Image source={sessionPhoto(current.label)} style={{ width: 56, height: 56, borderRadius: 16 }} />
+              <Image source={sessionStill(current.label, current.exerciseIds)} style={{ width: 56, height: 56, borderRadius: 16 }} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '700', letterSpacing: 0.8 }}>TODAY’S PLAN</Text>
                 <Text style={{ color: theme.ink, fontWeight: '800', fontSize: 16 }} numberOfLines={1}>{current.label}</Text>
@@ -113,7 +113,7 @@ export default function Train() {
                 subtitle={`${hero.seriesCount} series · ${hero.estimatedKcal} kcal est.`}
                 minutes={hero.minutes}
                 level={hero.level}
-                image={programPhoto(hero.photoKey)}
+                image={programStill(hero)}
                 onPress={() => router.push(`/workout/program/${hero.id}`)}
               />
             </StaggerItem>
@@ -128,7 +128,7 @@ export default function Train() {
                     title={program.title}
                     subtitle={`${program.minutes} min · ${program.estimatedKcal}kcal · ${program.seriesCount} series`}
                     intensity={program.intensity}
-                    image={programPhoto(program.photoKey)}
+                    image={programStill(program)}
                     onPress={() => router.push(`/workout/program/${program.id}`)}
                     light={index % 2 === 1}
                   />
@@ -164,7 +164,7 @@ export default function Train() {
                 title={program.title}
                 subtitle={`${program.minutes} min · ${program.estimatedKcal}kcal · ${program.seriesCount} series`}
                 intensity={program.intensity}
-                image={programPhoto(program.photoKey)}
+                image={programStill(program)}
                 onPress={() => router.push(`/workout/program/${program.id}`)}
                 light={index % 2 === 1}
               />

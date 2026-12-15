@@ -1,19 +1,18 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Text } from 'react-native';
 import { localCode } from '@/src/data/auth';
 import { checkCode, markVerified, saveVerifyCode } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
-import { Button, Field, Note, Screen, StackHeader, Title } from '@/src/ui/kit';
-import { useTheme } from '@/src/ui/theme';
+import { BigInput, FinePrint, Stage, StageCTA, StageError, StageLink, auth, leaveStage } from '@/src/ui/cinematic';
 
 export default function Verify() {
-  const theme = useTheme();
   const params = useLocalSearchParams<{ devCode?: string }>();
   const { db, account, refresh } = useApp();
   const [code, setCode] = useState('');
   const [devCode, setDevCode] = useState(params.devCode ?? '');
   const [error, setError] = useState<string | null>(null);
+  const story = { email: account?.email, codeLength: code.trim().length };
+  const { chapter, step } = auth.position('verify');
 
   async function submit() {
     if (!db || !account) return;
@@ -34,13 +33,39 @@ export default function Verify() {
   }
 
   return (
-    <Screen footer={<Button label="Verify" onPress={submit} />}>
-      <StackHeader title="Verify email" />
-      <Title subtitle="No email provider is configured. The code is shown here so you can finish setup on this device.">Check your code</Title>
-      <Note title="Local verification" body={devCode ? `Development code: ${devCode}` : 'Request a code. It stays on this device.'} />
-      <Field label="6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" />
-      {error ? <Text style={{ color: theme.warning }}>{error}</Text> : null}
-      <Button label="Resend code" variant="soft" onPress={resend} />
-    </Screen>
+    <Stage
+      photo={auth.backdrop('join', 'verify')}
+      chapters={auth.chapters}
+      active={chapter}
+      step={step}
+      copy={auth.copy('join', 'verify', story)}
+      echo={auth.echo('join', 'verify', story)}
+      onBack={leaveStage}
+      footer={
+        <>
+          <StageError message={error ?? undefined} />
+          <StageCTA id="verify" {...auth.cta('join', 'verify', story)} onPress={submit} />
+          <StageLink label="Resend code" onPress={resend} />
+        </>
+      }
+    >
+      <BigInput
+        label="6-digit code"
+        value={code}
+        onChangeText={(value) => {
+          setError(null);
+          setCode(value.replace(/\D/g, ''));
+        }}
+        placeholder="000000"
+        autoFocus={!code}
+        keyboardType="number-pad"
+        textContentType="oneTimeCode"
+        autoComplete="one-time-code"
+        maxLength={6}
+        returnKeyType="done"
+        onSubmitEditing={submit}
+      />
+      <FinePrint title="Local verification">{devCode ? `Development code: ${devCode}` : 'Request a code. It stays on this device.'}</FinePrint>
+    </Stage>
   );
 }

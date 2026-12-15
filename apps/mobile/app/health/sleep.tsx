@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { addSleepLog, listSleepLogs, type SleepRow } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
+import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import { BigInput, FinePrint, Stage, StageCTA, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
 
@@ -41,6 +42,7 @@ export default function SleepScreen() {
       localDate: todayISO(),
       note: 'Self-report. Not a wearable sleep stage import.',
     });
+    void sense.play('success');
     await refresh();
     setHours('');
     load();

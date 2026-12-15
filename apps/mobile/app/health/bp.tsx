@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { addBpLog, listBpLogs, type BpRow } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
+import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import { BigInput, FinePrint, Stage, StageCTA, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
 
@@ -47,6 +48,7 @@ export default function BloodPressureScreen() {
       localDate: todayISO(),
       note: 'Manual cuff entry. Not a wearable import.',
     });
+    void sense.play('success');
     await refresh();
     setSystolic('');
     setDiastolic('');

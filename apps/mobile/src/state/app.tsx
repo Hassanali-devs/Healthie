@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { getAccount, getCurrentPlan, getProfile, openDatabase, type Account, type Profile, type StoredPlan } from '../data/db';
+import { DEFAULT_SENSE_PREFS, loadSensePrefs, sense, setCachedSensePrefs } from '../sense';
 import type * as SQLite from 'expo-sqlite';
 
 const SESSION_KEY = 'formiq.user';
@@ -47,6 +48,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAccount(null);
       setProfile(null);
       setPlan(null);
+      setCachedSensePrefs({ ...DEFAULT_SENSE_PREFS });
       return;
     }
     const nextAccount = await getAccount(database, userId);
@@ -55,11 +57,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAccount(null);
       setProfile(null);
       setPlan(null);
+      setCachedSensePrefs({ ...DEFAULT_SENSE_PREFS });
       return;
     }
     setAccount(nextAccount);
     setProfile(await getProfile(database, userId));
     setPlan(await getCurrentPlan(database, userId));
+    await loadSensePrefs(database, userId);
   }
 
   useEffect(() => {
@@ -70,6 +74,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setDb(database);
         const userId = await readSession();
         await load(database, userId);
+        void sense.preload();
         setReady(true);
       })
       .catch((cause: unknown) => {

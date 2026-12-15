@@ -347,6 +347,14 @@ CREATE TABLE IF NOT EXISTS notification_prefs (
   quiet_end TEXT,
   permission TEXT NOT NULL DEFAULT 'notRequested'
 );
+CREATE TABLE IF NOT EXISTS feedback_prefs (
+  user_id TEXT PRIMARY KEY,
+  haptics INTEGER NOT NULL DEFAULT 1,
+  cues INTEGER NOT NULL DEFAULT 1,
+  ui_sounds INTEGER NOT NULL DEFAULT 0,
+  rest_haptics INTEGER NOT NULL DEFAULT 1,
+  rest_cues INTEGER NOT NULL DEFAULT 1
+);
 CREATE TABLE IF NOT EXISTS templates (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -1276,6 +1284,44 @@ export async function saveNotificationPrefs(db: Db, userId: string, prefs: { wor
   );
 }
 
+export type FeedbackPrefsRow = {
+  haptics: boolean;
+  cues: boolean;
+  uiSounds: boolean;
+  restHaptics: boolean;
+  restCues: boolean;
+};
+
+export async function getFeedbackPrefs(db: Db, userId: string): Promise<FeedbackPrefsRow> {
+  const row = await db.getFirstAsync<{
+    haptics: number;
+    cues: number;
+    ui_sounds: number;
+    rest_haptics: number;
+    rest_cues: number;
+  }>('SELECT * FROM feedback_prefs WHERE user_id = ?', userId);
+  return {
+    haptics: row ? row.haptics === 1 : true,
+    cues: row ? row.cues === 1 : true,
+    uiSounds: row ? row.ui_sounds === 1 : false,
+    restHaptics: row ? row.rest_haptics === 1 : true,
+    restCues: row ? row.rest_cues === 1 : true,
+  };
+}
+
+export async function saveFeedbackPrefs(db: Db, userId: string, prefs: FeedbackPrefsRow): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO feedback_prefs (user_id, haptics, cues, ui_sounds, rest_haptics, rest_cues) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET haptics = excluded.haptics, cues = excluded.cues, ui_sounds = excluded.ui_sounds, rest_haptics = excluded.rest_haptics, rest_cues = excluded.rest_cues`,
+    userId,
+    prefs.haptics ? 1 : 0,
+    prefs.cues ? 1 : 0,
+    prefs.uiSounds ? 1 : 0,
+    prefs.restHaptics ? 1 : 0,
+    prefs.restCues ? 1 : 0,
+  );
+}
+
 export async function saveTemplate(db: Db, userId: string, name: string, items: { exerciseId: string; sets: number; repLow: number; repHigh: number }[]): Promise<string> {
   const id = createId();
   await db.runAsync('INSERT INTO templates (id, user_id, name, items_json, updated_at) VALUES (?, ?, ?, ?, ?)', id, userId, name, JSON.stringify(items), nowIso());
@@ -1323,6 +1369,7 @@ export async function deleteAccount(db: Db, userId: string): Promise<void> {
     'health_status',
     'health_prefs',
     'notification_prefs',
+    'feedback_prefs',
     'templates',
     'grocery_checks',
   ];

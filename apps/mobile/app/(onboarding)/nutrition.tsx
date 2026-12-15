@@ -15,7 +15,7 @@ export default function NutritionPrefs() {
   const [allergens, setAllergens] = useState<string[]>(profile?.allergens ?? []);
   const [pattern, setPattern] = useState(profile?.dietPattern ?? '');
   const { beat } = pager;
-  const story = { ...storyOf(profile), allergens, dietPattern: pattern };
+  const story = { ...storyOf(profile, account), allergens, dietPattern: pattern };
   const { chapter, step } = intake.position(beat);
 
   function toggle(id: string) {
@@ -44,6 +44,7 @@ export default function NutritionPrefs() {
       echo={intake.echo(beat, story)}
       atStart={pager.atStart}
       onBack={pager.atStart ? leaveStage : pager.back}
+      chapterCard={!profile?.onboardingComplete}
       footer={<StageCTA id={beat} {...intake.cta(beat, story)} onPress={advance} />}
     >
       <Beat id={beat} direction={pager.direction}>

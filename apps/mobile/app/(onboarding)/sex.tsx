@@ -2,20 +2,25 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import Animated, {
+  Easing,
   Extrapolation,
   FadeIn,
   FadeInUp,
   interpolate,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
+  withDelay,
   withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { emptyProfile, saveProfile } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
+import { ChapterCard, ChapterRail, MirrorCopy, StageCTA, intake, storyOf, useChapterCard } from '@/src/ui/cinematic';
 import { LivingPhoto } from '@/src/ui/media';
-import { PressScale } from '@/src/ui/motion';
+import { PressScale, settleCurve } from '@/src/ui/motion';
 import { photos } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
 
@@ -25,8 +30,9 @@ const SPRING = { damping: 20, stiffness: 160, mass: 0.9 };
 const CHROME_GAP = 16;
 const SEAM_SHADE = [80, 56, 36, 20, 8];
 
+/** A matched pair: both leads in black and white, seen from behind, mid-lift. */
 const PANELS: { id: Sex; label: string; source: ImageSourcePropType }[] = [
-  { id: 'male', label: 'Male', source: photos.welcome_m },
+  { id: 'male', label: 'Male', source: photos.strength_bar },
   { id: 'female', label: 'Female', source: photos.welcome_f },
 ];
 
@@ -49,18 +55,35 @@ function scrimFor(lean: number) {
 export default function SexScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
   const { db, account, profile, refresh } = useApp();
   const [sex, setSex] = useState<Sex | null>(profile?.sex ?? null);
   const [headerHeight, setHeaderHeight] = useState(insets.top + 116);
   const [footerHeight, setFooterHeight] = useState(Math.max(insets.bottom, 16) + 56);
   const bias = useSharedValue(biasFor(sex));
+  const arrive = useSharedValue(reduceMotion ? 1 : 0);
+  const story = { ...storyOf(profile, account), sex };
+  const { chapter, step } = intake.position('sex');
+  const card = useChapterCard(intake.chapters, chapter, !profile?.onboardingComplete);
 
   useEffect(() => {
     bias.value = withSpring(biasFor(sex), SPRING);
   }, [sex, bias]);
 
-  const maleStyle = useAnimatedStyle(() => ({ flex: flexFor(-bias.value) }));
-  const femaleStyle = useAnimatedStyle(() => ({ flex: flexFor(bias.value) }));
+  // The two leads slide in from opposite edges and meet at the seam.
+  useEffect(() => {
+    if (reduceMotion) return;
+    arrive.value = withDelay(80, withTiming(1, { duration: 1100, easing: Easing.linear }));
+  }, [reduceMotion, arrive]);
+
+  const maleStyle = useAnimatedStyle(() => {
+    const t = settleCurve(arrive.value);
+    return { flex: flexFor(-bias.value), opacity: Math.min(1, t * 1.6), transform: [{ translateX: (t - 1) * 90 }] };
+  });
+  const femaleStyle = useAnimatedStyle(() => {
+    const t = settleCurve((arrive.value - 0.08) / 0.92);
+    return { flex: flexFor(bias.value), opacity: Math.min(1, t * 1.6), transform: [{ translateX: (1 - t) * 90 }] };
+  });
   const maleScrim = useAnimatedStyle(() => ({ opacity: scrimFor(-bias.value) }));
   const femaleScrim = useAnimatedStyle(() => ({ opacity: scrimFor(bias.value) }));
   const seamStyle = useAnimatedStyle(() => {
@@ -72,7 +95,6 @@ export default function SexScreen() {
     };
   });
 
-  const chosen = PANELS.find((panel) => panel.id === sex);
   const zone = { top: headerHeight + CHROME_GAP, bottom: footerHeight + CHROME_GAP };
 
   async function next() {
@@ -151,6 +173,17 @@ export default function SexScreen() {
         />
       </View>
 
+      <Svg pointerEvents="none" width="100%" height={zone.top + 60} style={styles.headScrim}>
+        <Defs>
+          <LinearGradient id="sexHead" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset={0} stopColor="#000000" stopOpacity={0.78} />
+            <Stop offset={0.62} stopColor="#000000" stopOpacity={0.42} />
+            <Stop offset={1} stopColor="#000000" stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0} y={0} width="100%" height="100%" fill="url(#sexHead)" />
+      </Svg>
+
       <Animated.View
         entering={FadeIn.duration(500)}
         onLayout={(event) => setHeaderHeight(Math.round(event.nativeEvent.layout.height))}
@@ -158,20 +191,16 @@ export default function SexScreen() {
         pointerEvents="box-none"
       >
         <View style={styles.topRow}>
-          <View style={styles.brandRow}>
-            <View style={[styles.mark, { backgroundColor: theme.primary }]}>
-              <Text style={[styles.markText, { color: theme.onPrimary }]}>+</Text>
-            </View>
-            <Text style={styles.brand}>formiq</Text>
+          <View style={[styles.mark, { backgroundColor: theme.primary }]}>
+            <Text style={[styles.markText, { color: theme.onPrimary }]}>+</Text>
           </View>
-          <View style={styles.step}>
-            <Text style={[styles.stepText, { color: theme.primary }]}>1 / 7</Text>
+          <View style={styles.railSlot}>
+            <ChapterRail chapters={intake.chapters} active={chapter} step={step} />
           </View>
         </View>
-        <Text accessibilityRole="header" style={styles.headline}>
-          I train as
-        </Text>
-        <Text style={styles.sub}>Tap a side. This locks your energy equation.</Text>
+        <View style={styles.copy}>
+          <MirrorCopy copy={intake.copy('sex', story)} />
+        </View>
       </Animated.View>
 
       <Animated.View
@@ -179,27 +208,12 @@ export default function SexScreen() {
         onLayout={(event) => setFooterHeight(Math.round(event.nativeEvent.layout.height))}
         style={[styles.overlayBottom, { paddingBottom: Math.max(insets.bottom, 16) }]}
       >
-        <PressScale
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !chosen }}
-          disabled={!chosen}
-          onPress={next}
-          style={[styles.cta, chosen ? { backgroundColor: theme.primary } : styles.ctaIdle]}
-        >
-          <Text style={[styles.ctaText, { color: chosen ? theme.onPrimary : 'rgba(255,255,255,0.72)' }]}>
-            {chosen ? `Continue as ${chosen.label}` : 'Choose a side'}
-          </Text>
-        </PressScale>
+        <StageCTA id="sex" {...intake.cta('sex', story)} onPress={next} disabled={!sex} />
       </Animated.View>
+      {card ? <ChapterCard key={card.key} number={card.number} label={card.label} total={intake.chapters.length} /> : null}
     </View>
   );
 }
-
-const textShade = {
-  textShadowColor: 'rgba(0,0,0,0.6)',
-  textShadowOffset: { width: 0, height: 1 },
-  textShadowRadius: 8,
-};
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: '#000' },
@@ -235,6 +249,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   upright: { transform: [{ rotate: '90deg' }] },
+  headScrim: { position: 'absolute', left: 0, right: 0, top: 0 },
   overlayTop: {
     position: 'absolute',
     left: 0,
@@ -242,39 +257,11 @@ const styles = StyleSheet.create({
     top: 0,
     paddingHorizontal: 20,
   },
-  topRow: { height: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  mark: { width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  markText: { fontSize: 16, lineHeight: 18, fontWeight: '800' },
-  brand: { color: '#FFFFFF', fontSize: 17, fontWeight: '800', letterSpacing: -0.4, ...textShade },
-  step: {
-    height: 28,
-    minWidth: 48,
-    paddingHorizontal: 11,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.16)',
-  },
-  stepText: { fontSize: 12, fontWeight: '800', letterSpacing: 0.6, fontVariant: ['tabular-nums'] },
-  headline: {
-    color: '#FFFFFF',
-    fontSize: 30,
-    lineHeight: 34,
-    fontWeight: '800',
-    letterSpacing: -0.9,
-    marginTop: 20,
-    ...textShade,
-  },
-  sub: {
-    color: 'rgba(255,255,255,0.78)',
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 6,
-    ...textShade,
-  },
+  topRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  mark: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  markText: { fontSize: 20, lineHeight: 22, fontWeight: '800' },
+  railSlot: { flex: 1, alignItems: 'center', paddingRight: 44 },
+  copy: { marginTop: 14 },
   overlayBottom: {
     position: 'absolute',
     left: 0,
@@ -282,17 +269,4 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: 20,
   },
-  cta: {
-    minHeight: 56,
-    borderRadius: 28,
-    paddingHorizontal: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ctaIdle: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.24)',
-  },
-  ctaText: { fontSize: 16, fontWeight: '800', letterSpacing: -0.2 },
 });

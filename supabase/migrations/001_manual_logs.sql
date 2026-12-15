@@ -1,5 +1,4 @@
--- Draft only. Not applied to a hosted database.
--- Imported health samples are intentionally absent. They stay on device.
+-- Manual cloud logs only. Imported health samples stay on device.
 
 create table if not exists profiles (
   user_id uuid primary key references auth.users (id) on delete cascade,

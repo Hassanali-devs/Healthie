@@ -3,21 +3,28 @@ import { Image, StyleSheet, Text, View, type ImageSourcePropType, type StyleProp
 import Animated, {
   Easing,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
-  withRepeat,
-  withSequence,
+  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { PressScale, StaggerItem } from './motion';
 import { useTheme } from './theme';
 
-/** Subtle Ken Burns drift so still photography feels alive without claiming licensed video. */
+/**
+ * Cinematic still: a single slow zoom (in or out) with a gentle pan.
+ * Never loops — looping zoom-in/out reads as a pulse and feels cheap on grids.
+ */
 export function LivingPhoto({
   source,
   style,
   intensity = 1,
   focus = 'center',
+  delay = 0,
+  drift = 1,
+  /** One-shot direction. `none` keeps the frame locked (grids, thumbs, dense strips). */
+  motion = 'in',
   children,
 }: {
   source: ImageSourcePropType;
@@ -25,29 +32,36 @@ export function LivingPhoto({
   intensity?: number;
   /** `top` pins the still's top edge and drifts down from it, so full-length portraits keep their heads. */
   focus?: 'center' | 'top';
+  /** Staggers starts so neighboring frames don't move in lockstep. */
+  delay?: number;
+  /** Which way the frame pans. */
+  drift?: 1 | -1;
+  motion?: 'in' | 'out' | 'none';
   children?: ReactNode;
 }) {
-  const scale = useSharedValue(1);
+  const reduceMotion = useReducedMotion();
+  const zoomIn = motion === 'in';
+  const active = motion !== 'none' && intensity > 0 && !reduceMotion;
+  const fromScale = zoomIn ? 1 : 1 + 0.05 * intensity;
+  const toScale = zoomIn ? 1 + 0.05 * intensity : 1;
+  const scale = useSharedValue(fromScale);
   const shift = useSharedValue(0);
 
   useEffect(() => {
-    scale.value = withRepeat(
-      withSequence(
-        withTiming(1 + 0.06 * intensity, { duration: 5200, easing: Easing.inOut(Easing.sin) }),
-        withTiming(1, { duration: 5200, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
+    if (!active) {
+      scale.value = 1;
+      shift.value = 0;
+      return;
+    }
+    scale.value = fromScale;
+    shift.value = 0;
+    const duration = Math.round(14000 + 4000 * intensity);
+    scale.value = withDelay(delay, withTiming(toScale, { duration, easing: Easing.out(Easing.quad) }));
+    shift.value = withDelay(
+      delay,
+      withTiming(10 * intensity * drift, { duration: Math.round(duration * 1.05), easing: Easing.out(Easing.quad) }),
     );
-    shift.value = withRepeat(
-      withSequence(
-        withTiming(8 * intensity, { duration: 6400, easing: Easing.inOut(Easing.sin) }),
-        withTiming(-6 * intensity, { duration: 6400, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
-    );
-  }, [intensity, scale, shift]);
+  }, [active, fromScale, toScale, intensity, delay, drift, scale, shift]);
 
   const animated = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }, { translateX: shift.value }],
@@ -264,6 +278,97 @@ export function GoalGlyph({
     <Svg {...common}>
       <Path d="M12 28c4-8 8-12 12-12s8 4 12 12" stroke={color} strokeWidth={2.4} strokeLinecap="round" />
       <Path d="M16 28h16" stroke={color} strokeWidth={2.4} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+export type CueGlyphKind =
+  | 'glucose'
+  | 'steady'
+  | 'steps'
+  | 'gauge'
+  | 'heart'
+  | 'cycle'
+  | 'energy'
+  | 'breath'
+  | 'calm'
+  | 'clear'
+  | 'knee'
+  | 'spine'
+  | 'shoulder'
+  | 'wrist';
+
+/** Line glyphs that name what a lifestyle still only hints at — a health-map angle or the joint a guardrail protects. */
+export function CueGlyph({ kind, color, size = 18 }: { kind: CueGlyphKind; color: string; size?: number }) {
+  const line = { stroke: color, strokeWidth: 2.6, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' as const };
+  const drop = 'M24 7c6.5 8.5 11 14.5 11 20.5a11 11 0 0 1-22 0C13 21.5 17.5 15.5 24 7z';
+  const heart = 'M24 38s-13-7.6-13-17.4A7.2 7.2 0 0 1 24 16.4a7.2 7.2 0 0 1 13 4.2C37 30.4 24 38 24 38z';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48" fill="none">
+      {kind === 'glucose' ? (
+        <>
+          <Path d={drop} {...line} />
+          <Path d="M19 29a5 5 0 0 0 5 5" {...line} />
+        </>
+      ) : null}
+      {kind === 'steady' ? (
+        <>
+          <Path d={drop} {...line} />
+          <Path d="M17.5 29c2.2-1.8 4.3-1.8 6.5 0s4.3 1.8 6.5 0" {...line} />
+        </>
+      ) : null}
+      {kind === 'steps' ? <Path d="M9 37h8v-7h8v-7h8v-7h6" {...line} /> : null}
+      {kind === 'gauge' ? (
+        <>
+          <Path d="M9 32a15 15 0 0 1 30 0" {...line} />
+          <Path d="M24 32l7-8" {...line} />
+          <Circle cx={24} cy={32} r={2.4} fill={color} />
+        </>
+      ) : null}
+      {kind === 'heart' ? (
+        <>
+          <Path d={heart} {...line} />
+          <Path d="M24 22v8M20 26h8" {...line} />
+        </>
+      ) : null}
+      {kind === 'cycle' ? (
+        <>
+          <Path d="M35 19a12 12 0 1 0 1.6 9" {...line} />
+          <Path d="M36.5 11.5v8h-8" {...line} />
+        </>
+      ) : null}
+      {kind === 'energy' ? (
+        <>
+          <Rect x={8} y={16} width={28} height={16} rx={4} {...line} />
+          <Path d="M40 21.5v5" {...line} />
+          <Rect x={12.5} y={20.5} width={10} height={7} rx={1.5} fill={color} />
+        </>
+      ) : null}
+      {kind === 'breath' ? (
+        <Path d="M8 19h19a4.5 4.5 0 1 0-4.5-4.5M8 25h12M8 31h23a4.5 4.5 0 1 1-4.5 4.5" {...line} />
+      ) : null}
+      {kind === 'calm' ? <Path d="M31 9a15 15 0 1 0 8.5 23.5A12 12 0 0 1 31 9z" {...line} /> : null}
+      {kind === 'clear' ? <Path d="M11 24h25M28 16l8 8-8 8" {...line} /> : null}
+      {kind === 'knee' ? (
+        <>
+          <Path d="M17 7l3 16 9.5 6.5L27 41" {...line} />
+          <Circle cx={20.5} cy={23.5} r={3.6} fill={color} />
+        </>
+      ) : null}
+      {kind === 'spine' ? <Path d="M24 7v34M19 13h10M17.5 19.5h13M17.5 26h13M19 32.5h10" {...line} /> : null}
+      {kind === 'shoulder' ? (
+        <>
+          <Circle cx={24} cy={21} r={3.4} {...line} />
+          <Path d="M12 8l7 15h10l7-15M19 23v17M29 23v17" {...line} />
+        </>
+      ) : null}
+      {kind === 'wrist' ? (
+        <>
+          <Path d="M33 8l-9 21" {...line} />
+          <Circle cx={22.5} cy={32} r={3.2} fill={color} />
+          <Path d="M10 39h28M22.5 35.5L15 39" {...line} />
+        </>
+      ) : null}
     </Svg>
   );
 }

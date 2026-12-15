@@ -147,6 +147,7 @@ function SetFrame({
       <PressScale
         accessibilityRole="button"
         accessibilityLabel={label}
+        sense="select"
         onPress={() => onOpen(set)}
         scaleTo={0.95}
         style={[styles.frame, { width, height }, state === 'done' ? styles.done : state === 'now' ? styles.now : styles.open]}

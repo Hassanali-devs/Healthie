@@ -135,7 +135,9 @@ export default function Coach() {
       <SceneBanner
         source={photos.coach_hd}
         height={132}
-        eyebrow={provider === 'openai' ? 'Cloud + local safety' : 'On-device'}
+        eyebrow={
+          provider === 'openai' || provider === 'anthropic' ? 'Cloud + local safety' : 'On-device'
+        }
         title="Your health-aware coach"
         body="Trained on your logs, conditions, and balance — never on dosing."
       />

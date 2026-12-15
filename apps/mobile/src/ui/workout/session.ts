@@ -1,6 +1,6 @@
 import { displayWeight, exerciseById } from '@formiq/fitness-engine';
 import type { LoggedSet, SessionBlock, SessionRecord } from '../../data/db';
-import { exerciseStillKey, type PhotoKey } from '../photos';
+import { exerciseStillKey, hasExercisePhoto, type PhotoKey } from '../photos';
 
 export type Units = 'metric' | 'imperial';
 
@@ -24,8 +24,12 @@ export function blockMuscle(block: SessionBlock | undefined): string | undefined
   return block ? exerciseById(block.exerciseId)?.primaryMuscle : undefined;
 }
 
-export function blockPhoto(block: SessionBlock | undefined, fallback: PhotoKey = 'woman_lift'): PhotoKey {
-  return block ? exerciseStillKey(block.name, blockMuscle(block)) : fallback;
+/** Photo key for Stage/Backdrop — prefers a FORMIQ exercise still id when available. */
+export function blockPhoto(block: SessionBlock | undefined, fallback: PhotoKey = 'woman_lift'): string {
+  if (!block) return fallback;
+  if (hasExercisePhoto(block.exerciseId)) return block.exerciseId;
+  const exercise = exerciseById(block.exerciseId);
+  return exerciseStillKey(block.name, exercise?.primaryMuscle ?? blockMuscle(block), exercise?.pattern);
 }
 
 export function isBodyweight(block: SessionBlock | undefined): boolean {

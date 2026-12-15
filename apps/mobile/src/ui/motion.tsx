@@ -1,6 +1,6 @@
 import { motion } from '@formiq/design-tokens';
 import { type ReactNode, useEffect } from 'react';
-import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, type GestureResponderEvent, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   FadeInDown,
@@ -14,11 +14,22 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import { sense, type SenseEvent } from '../sense';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-export const enterUp = (index = 0) =>
-  FadeInDown.delay(Math.min(index, 8) * 55)
+/** Fast start, long settle — the house curve for anything that arrives on screen. */
+export const settleIn = Easing.bezier(0.16, 1, 0.3, 1);
+
+/** `settleIn`'s shape as a plain worklet, for progress maths inside animated styles. */
+export function settleCurve(t: number) {
+  'worklet';
+  const clamped = Math.min(1, Math.max(0, t));
+  return 1 - Math.pow(1 - clamped, 4);
+}
+
+export const enterUp = (index = 0, base = 0) =>
+  FadeInDown.delay(base + Math.min(index, 8) * 55)
     .springify()
     .damping(motion.spring.damping)
     .stiffness(motion.spring.stiffness)
@@ -34,15 +45,18 @@ export const exitFade = FadeOut.duration(motion.duration.fast);
 
 export function StaggerItem({
   index = 0,
+  delay = 0,
   children,
   style,
 }: {
   index?: number;
+  /** Holds the whole stagger back, e.g. until a headline has landed. */
+  delay?: number;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Animated.View entering={enterUp(index)} style={style}>
+    <Animated.View entering={enterUp(index, delay)} style={style}>
       {children}
     </Animated.View>
   );
@@ -60,14 +74,28 @@ export function PressScale({
   children,
   style,
   scaleTo = 0.96,
+  sense: senseEvent = 'tap',
+  onPress,
   ...props
-}: PressableProps & { children: ReactNode; style?: StyleProp<ViewStyle>; scaleTo?: number }) {
+}: PressableProps & {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  scaleTo?: number;
+  /** Semantic feedback; pass `none` when a parent already fires Sense. */
+  sense?: SenseEvent | 'none';
+}) {
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
+  function handlePress(event: GestureResponderEvent) {
+    if (senseEvent !== 'none') void sense.play(senseEvent);
+    onPress?.(event);
+  }
 
   return (
     <AnimatedPressable
       {...props}
+      onPress={onPress || senseEvent !== 'none' ? handlePress : undefined}
       onPressIn={(e) => {
         scale.value = withSpring(scaleTo, motion.snappy);
         props.onPressIn?.(e);

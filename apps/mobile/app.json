@@ -14,7 +14,8 @@
         "NSCameraUsageDescription": "FORMIQ uses the camera only when you scan a barcode or choose a meal photo. Live form coaching is not enabled.",
         "NSPhotoLibraryUsageDescription": "FORMIQ uses photos you explicitly choose for a meal draft or a progress photo stored on this device.",
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "appleTeamId": "YZ234F5G8L"
     },
     "android": {
       "adaptiveIcon": {
@@ -60,7 +61,8 @@
           "color": "#C8FF32",
           "defaultChannel": "formiq"
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": false

@@ -4,32 +4,19 @@ import { useState } from 'react';
 import { emptyProfile, saveProfile } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
 import { FinePrint, PosterChoice, Stage, StageCTA, intake, leaveStage, storyOf, type PosterOption } from '@/src/ui/cinematic';
-import type { PhotoKey } from '@/src/ui/photos';
-
-const PHOTOS: Record<ConditionId, PhotoKey> = {
-  type2_diabetes: 'meal_scan',
-  prediabetes: 'smoothie',
-  obesity: 'weigh_in',
-  hypertension: 'watch',
-  high_cholesterol: 'salmon',
-  pcos: 'woman_lift',
-  hypothyroid: 'form_coach',
-  asthma: 'outdoor_run',
-  anxiety: 'night_rest',
-  none: 'coach_hd',
-};
+import { CONDITION_PHOTO } from '@/src/ui/photos';
 
 const OPTIONS: PosterOption<ConditionId>[] = CONDITIONS.map((item) => ({
   value: item.id,
   label: item.label,
   detail: item.detail,
-  photo: PHOTOS[item.id],
+  photo: CONDITION_PHOTO[item.id],
 }));
 
 export default function ConditionsScreen() {
   const { db, account, profile, refresh } = useApp();
   const [ids, setIds] = useState<ConditionId[]>(() => normalizeConditions(profile?.conditionIds ?? []));
-  const story = { ...storyOf(profile), conditionIds: ids };
+  const story = { ...storyOf(profile, account), conditionIds: ids };
   const { chapter, step } = intake.position('conditions');
 
   function toggle(id: ConditionId) {
@@ -63,6 +50,7 @@ export default function ConditionsScreen() {
       copy={intake.copy('conditions', story)}
       echo={intake.echo('conditions', story)}
       onBack={leaveStage}
+      chapterCard={!profile?.onboardingComplete}
       footer={<StageCTA id="conditions" {...intake.cta('conditions', story)} onPress={next} disabled={!ids.length} />}
     >
       <PosterChoice label="Health conditions" options={OPTIONS} value={ids} onChange={toggle} multiple />

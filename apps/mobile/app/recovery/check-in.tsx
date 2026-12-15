@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { saveCheckIn } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
+import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import {
   Beat,
@@ -32,6 +33,7 @@ export default function CheckIn() {
   async function save() {
     if (!db || !account) return;
     await saveCheckIn(db, account.id, { localDate: todayISO(), energy, soreness, stress, note });
+    void sense.play('success');
     router.back();
   }
 

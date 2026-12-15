@@ -3,7 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { AppProvider } from '@/src/state/app';
-import { stackScreenOptions } from '@/src/ui/stackOptions';
+import { filmScreenOptions, stackScreenOptions } from '@/src/ui/stackOptions';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -22,7 +22,10 @@ function RootNavigation() {
   return (
     <>
       <StatusBar style="light" />
-      <Stack screenOptions={stackScreenOptions} />
+      <Stack screenOptions={stackScreenOptions}>
+        <Stack.Screen name="(auth)" options={filmScreenOptions} />
+        <Stack.Screen name="(onboarding)" options={filmScreenOptions} />
+      </Stack>
     </>
   );
 }

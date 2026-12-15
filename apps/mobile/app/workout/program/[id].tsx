@@ -6,15 +6,15 @@ import { getActiveSession, startSession } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
 import { HeroCard } from '@/src/ui/HeroCard';
-import { Button, Card, Icon, Screen, StackHeader, Title } from '@/src/ui/kit';
-import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { programPhoto } from '@/src/ui/photos';
-import { ResponsiveGrid, useResponsive } from '@/src/ui/responsive';
+import { Button, Icon, Screen, Section, StackHeader, Title } from '@/src/ui/kit';
+import { StaggerItem } from '@/src/ui/motion';
+import { programStill } from '@/src/ui/photos';
+import { useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
+import { ExercisePreviewCard } from '@/src/ui/workout';
 
 export default function ProgramDetail() {
   const theme = useTheme();
-  const { dual } = useResponsive();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, account } = useApp();
   const program = id ? programById(id) : undefined;
@@ -46,7 +46,7 @@ export default function ProgramDetail() {
           subtitle={program.subtitle}
           minutes={program.minutes}
           level={program.level}
-          image={programPhoto(program.photoKey)}
+          image={programStill(program)}
         />
       </StaggerItem>
 
@@ -65,26 +65,27 @@ export default function ProgramDetail() {
         </View>
       </StaggerItem>
 
-      <Title subtitle={`${program.seriesCount} series · ${program.exerciseIds.length} exercises`}>{program.title}</Title>
+      <Section title="Exercises" />
 
-      <ResponsiveGrid>
-        {program.exerciseIds.map((exerciseId, index) => {
-          const exercise = exerciseById(exerciseId);
+      {program.exerciseIds.map((exerciseId, index) => {
+        const exercise = exerciseById(exerciseId);
+        if (!exercise) {
           return (
             <StaggerItem key={exerciseId} index={3 + index}>
-              <PressScale accessibilityRole="button" onPress={() => router.push(`/exercise/${exerciseId}`)}>
-                <Card>
-                  <Text style={{ color: theme.ink, fontWeight: '700' }} numberOfLines={2}>{exercise?.name ?? exerciseId}</Text>
-                  <Text style={{ color: theme.muted, marginTop: 4 }} numberOfLines={2}>
-                    {exercise ? `${exercise.sets} sets · ${exercise.repLow}–${exercise.repHigh} ${exercise.measure} · rest ${exercise.restSeconds}s` : ''}
-                  </Text>
-                  <Text style={{ color: theme.primary, marginTop: 8, fontWeight: '700' }}>Instructions</Text>
-                </Card>
-              </PressScale>
+              <Title>{exerciseId}</Title>
             </StaggerItem>
           );
-        })}
-      </ResponsiveGrid>
+        }
+        return (
+          <ExercisePreviewCard
+            key={exerciseId}
+            exercise={exercise}
+            index={3 + index}
+            detail={`${exercise.sets} sets · ${exercise.repLow}–${exercise.repHigh} ${exercise.measure} · rest ${exercise.restSeconds}s`}
+            onPress={() => router.push(`/exercise/${exerciseId}`)}
+          />
+        );
+      })}
     </Screen>
   );
 }

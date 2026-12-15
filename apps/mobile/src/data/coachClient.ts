@@ -2,9 +2,11 @@ import { coachConversation, type CoachContext, type CoachReply } from '@formiq/f
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://127.0.0.1:8787').replace(/\/$/, '');
 
-export type CoachClientResult = CoachReply & { provider: 'local' | 'openai' | 'api-local' };
+export type CoachClientResult = CoachReply & {
+  provider: 'local' | 'openai' | 'anthropic' | 'api-local';
+};
 
-/** Prefer API (optional OpenAI behind it). Always fall back to on-device conversation. */
+/** Prefer API (optional Anthropic/OpenAI behind it). Always fall back to on-device conversation. */
 export async function askCoach(context: CoachContext): Promise<CoachClientResult> {
   const local = coachConversation(context);
   if (local.safety.level !== 'normal') return { ...local, provider: 'local' };
@@ -35,15 +37,19 @@ export async function askCoach(context: CoachContext): Promise<CoachClientResult
     });
     clearTimeout(timer);
     if (!response.ok) return { ...local, provider: 'local' };
-    const json = (await response.json()) as CoachReply & { provider?: 'openai' | 'local' };
+    const json = (await response.json()) as CoachReply & {
+      provider?: 'openai' | 'anthropic' | 'local';
+    };
     if (!json?.message) return { ...local, provider: 'local' };
+    const cloud =
+      json.provider === 'openai' || json.provider === 'anthropic' ? json.provider : 'api-local';
     return {
       ...local,
       message: json.message,
       proposedActions: Array.isArray(json.proposedActions) ? json.proposedActions : local.proposedActions,
       followUpQuestions: Array.isArray(json.followUpQuestions) ? json.followUpQuestions : local.followUpQuestions,
       safety: json.safety ?? local.safety,
-      provider: json.provider === 'openai' ? 'openai' : 'api-local',
+      provider: cloud,
     };
   } catch {
     return { ...local, provider: 'local' };

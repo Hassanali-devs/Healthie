@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { addMeal, getFood, type FoodRow } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
+import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import {
   FinePrint,
@@ -45,6 +46,7 @@ export default function FoodServing() {
       return setError('Enter grams greater than zero.');
     }
     await addMeal(db, account.id, { localDate: todayISO(), mealType: meal, food, grams: amount, nutrients });
+    void sense.play('success');
     router.replace('/(tabs)/fuel');
   }
 

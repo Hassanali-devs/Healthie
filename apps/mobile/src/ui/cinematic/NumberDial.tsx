@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { sense } from '../../sense';
 import { PressScale } from '../motion';
 import { useTheme } from '../theme';
 import { useStageMetrics } from './metrics';
@@ -111,6 +112,7 @@ export function NumberDial({
     if (index === settled.current && (web || latest.current !== null)) return;
     settled.current = index;
     latest.current = toValue(index);
+    void sense.play('tick');
     onChange(toValue(index));
   }
 
@@ -133,6 +135,7 @@ export function NumberDial({
     const current = latest.current;
     const next = current === null ? toValue(toIndex(placeholder)) : toValue(toIndex(current) + direction);
     latest.current = next;
+    void sense.play('tick');
     onChange(next);
   }
 
@@ -287,6 +290,7 @@ export function NumberDial({
                 accessibilityRole="button"
                 accessibilityLabel={option.label}
                 accessibilityState={{ selected: on }}
+                sense="select"
                 onPress={() => onChange(option.value)}
                 style={[styles.chip, on ? { backgroundColor: theme.primary, borderColor: theme.primary } : null]}
               >
@@ -295,7 +299,7 @@ export function NumberDial({
             );
           })}
           {onClear && !unset ? (
-            <PressScale accessibilityRole="button" accessibilityLabel={clearLabel} onPress={onClear} style={[styles.chip, styles.clear]}>
+            <PressScale accessibilityRole="button" accessibilityLabel={clearLabel} sense="select" onPress={onClear} style={[styles.chip, styles.clear]}>
               <Text style={styles.chipText}>{clearLabel}</Text>
             </PressScale>
           ) : null}
@@ -307,7 +311,7 @@ export function NumberDial({
 
 function Stepper({ glyph, onPress, onLongPress, onPressOut }: { glyph: 'plus' | 'minus'; onPress: () => void; onLongPress: () => void; onPressOut: () => void }) {
   return (
-    <PressScale onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut} delayLongPress={350} hitSlop={8} scaleTo={0.9} style={styles.stepper}>
+    <PressScale sense="none" onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut} delayLongPress={350} hitSlop={8} scaleTo={0.9} style={styles.stepper}>
       <Svg width={20} height={20} viewBox="0 0 24 24">
         <Path d={glyph === 'plus' ? 'M12 5v14M5 12h14' : 'M5 12h14'} stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" />
       </Svg>

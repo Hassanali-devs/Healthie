@@ -57,7 +57,12 @@ export async function estimateMealFromPhoto(input: {
     if (!response.ok) return fallbackPlate(input.source);
     const json = (await response.json()) as MealVisionResult;
     // Trust an explicit empty draft from the API — do not replace with another fake plate.
-    if (json?.provider === 'openai' && Array.isArray(json.items)) return json;
+    if (
+      (json?.provider === 'openai' || json?.provider === 'anthropic') &&
+      Array.isArray(json.items)
+    ) {
+      return json;
+    }
     if (json?.provider === 'catalog-fallback' && Array.isArray(json.items)) return json;
     if (!json?.items?.length) return fallbackPlate(input.source);
     return json;

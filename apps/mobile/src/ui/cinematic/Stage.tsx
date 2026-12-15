@@ -8,15 +8,20 @@ import Animated, {
   Keyframe,
   interpolateColor,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
+  withDelay,
+  withSequence,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { sense } from '../../sense';
 import { Icon } from '../kit';
 import { LivingPhoto } from '../media';
-import { PressScale } from '../motion';
-import { photos, type PhotoKey } from '../photos';
+import { PressScale, settleCurve, settleIn } from '../motion';
+import { stillSource, type PhotoKey } from '../photos';
 import { useTheme } from '../theme';
 import { ChapterRail } from './ChapterRail';
 import { useStageMetrics } from './metrics';
@@ -26,16 +31,47 @@ import type { Chapter, Copy, Cta } from './narrative';
 // Web uses a preset: Reanimated web freezes custom entering keyframes at their snapshot size.
 const backdropIn =
   Platform.OS === 'web'
-    ? FadeIn.duration(900)
+    ? FadeIn.duration(1000)
     : new Keyframe({
-        0: { opacity: 0, transform: [{ scale: 1.08 }] },
-        100: { opacity: 1, transform: [{ scale: 1 }], easing: Easing.bezier(0.16, 1, 0.3, 1) },
-      }).duration(1100);
+        0: { opacity: 0, transform: [{ scale: 1.1 }] },
+        100: { opacity: 1, transform: [{ scale: 1 }], easing: settleIn },
+      }).duration(1300);
 
 const backdropOut = new Keyframe({
   0: { opacity: 1 },
   100: { opacity: 0, easing: Easing.in(Easing.quad) },
-}).duration(650);
+}).duration(760);
+
+/** Plays 0 → 1 once on mount after `delay`; Reduce Motion lands it immediately. */
+function useCue(delay: number, duration = 640): SharedValue<number> {
+  const reduceMotion = useReducedMotion();
+  const progress = useSharedValue(reduceMotion ? 1 : 0);
+  useEffect(() => {
+    if (reduceMotion) return;
+    progress.value = withDelay(delay, withTiming(1, { duration, easing: Easing.linear }));
+  }, [delay, duration, reduceMotion, progress]);
+  return progress;
+}
+
+/** The last chapter a title card played for, so moving within a chapter or stepping back stays quiet. */
+const lastCard = { rail: '', active: -1 };
+
+export function useChapterCard(chapters: Chapter[], active: number, enabled: boolean) {
+  const reduceMotion = useReducedMotion();
+  const rail = chapters.map((chapter) => chapter.id).join('|');
+  const label = chapters[active]?.label;
+  const [card, setCard] = useState<{ key: string; number: number; label: string } | null>(null);
+
+  useEffect(() => {
+    const fresh = rail !== lastCard.rail || active > lastCard.active;
+    lastCard.rail = rail;
+    lastCard.active = active;
+    if (!fresh || !enabled || reduceMotion || !label) return;
+    setCard({ key: `${rail}#${active}`, number: active + 1, label });
+  }, [rail, active, label, enabled, reduceMotion]);
+
+  return card;
+}
 
 /** Leave the current route the same way the stack header does. */
 export function leaveStage() {
@@ -44,7 +80,8 @@ export function leaveStage() {
 }
 
 type StageProps = {
-  photo: PhotoKey;
+  /** Lifestyle PhotoKey or a FORMIQ exercise still id. */
+  photo: PhotoKey | string;
   chapters: Chapter[];
   active: number;
   step?: { index: number; count: number };
@@ -54,16 +91,31 @@ type StageProps = {
   onBack: () => void;
   /** At the first beat the route's own back gesture is restored. */
   atStart?: boolean;
+  /** Entering a new chapter plays its title card — for the intake story, not everyday logging stages. */
+  chapterCard?: boolean;
+  /**
+   * Utility stages (profile, dense lists): lock the still and deepen the scrim so copy and rows stay primary.
+   * Intake / logging beats keep the living photo.
+   */
+  quiet?: boolean;
   footer: ReactNode;
   children?: ReactNode;
 };
 
 /** Full-bleed cinematic stage: a living photo that follows the story, a chapter rail, mirrored copy and one control. */
-export function Stage({ photo, chapters, active, step, copy, echo, onBack, atStart = true, footer, children }: StageProps) {
+export function Stage({ photo, chapters, active, step, copy, echo, onBack, atStart = true, chapterCard = false, quiet = false, footer, children }: StageProps) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { width, dual, gutter, column } = useStageMetrics();
   const backRef = useRef(onBack);
+  const card = useChapterCard(chapters, active, chapterCard);
+  const chrome = useCue(60, 520);
+  const rise = useCue(300, 700);
+  const chromeStyle = useAnimatedStyle(() => ({ opacity: chrome.value }));
+  const footerStyle = useAnimatedStyle(() => {
+    const t = settleCurve(rise.value);
+    return { opacity: t, transform: [{ translateY: (1 - t) * 22 }] };
+  });
 
   useEffect(() => {
     backRef.current = onBack;
@@ -88,9 +140,9 @@ export function Stage({ photo, chapters, active, step, copy, echo, onBack, atSta
 
   return (
     <View style={styles.root}>
-      <Backdrop photo={photo} />
+      <Backdrop photo={photo} quiet={quiet} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
-        <View style={{ paddingTop: insets.top + 6, paddingHorizontal: gutter }}>
+        <Animated.View style={[{ paddingTop: insets.top + 6, paddingHorizontal: gutter }, chromeStyle]}>
           <View style={styles.topBar}>
             <PressScale
               accessibilityRole="button"
@@ -109,7 +161,7 @@ export function Stage({ photo, chapters, active, step, copy, echo, onBack, atSta
               {chapters.length > 1 ? <Text style={styles.counterDim}>/{String(chapters.length).padStart(2, '0')}</Text> : null}
             </Text>
           </View>
-        </View>
+        </Animated.View>
         <ScrollView
           style={styles.fill}
           contentContainerStyle={[styles.body, { paddingLeft: gutter + lead, paddingRight: gutter }]}
@@ -121,10 +173,52 @@ export function Stage({ photo, chapters, active, step, copy, echo, onBack, atSta
             {children}
           </View>
         </ScrollView>
-        <View style={{ paddingLeft: gutter + lead, paddingRight: gutter, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 16) }}>
+        <Animated.View style={[{ paddingLeft: gutter + lead, paddingRight: gutter, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 16) }, footerStyle]}>
           <View style={{ width: '100%', maxWidth: column }}>{footer}</View>
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
+      {card ? <ChapterCard key={card.key} number={card.number} label={card.label} total={chapters.length} /> : null}
+    </View>
+  );
+}
+
+/** Between acts the frame dims and the chapter's number and name rise out of the dark, then lift away. Never blocks a tap. */
+export function ChapterCard({ number, label, total }: { number: number; label: string; total: number }) {
+  const theme = useTheme();
+  const { width, dual, gutter, displaySize } = useStageMetrics();
+  const reveal = useCue(0, 760);
+  const lift = useCue(1300, 560);
+  const numeralSize = Math.round(displaySize * 1.35);
+  const lead = dual ? width * 0.5 : 0;
+
+  const veil = useAnimatedStyle(() => ({ opacity: Math.min(1, reveal.value * 3) * 0.62 * (1 - lift.value) }));
+  const frame = useAnimatedStyle(() => ({ opacity: 1 - lift.value, transform: [{ translateY: -lift.value * 18 }] }));
+  const numeral = useAnimatedStyle(() => {
+    const t = settleCurve(reveal.value * 1.1);
+    return { opacity: Math.min(1, t * 2), transform: [{ translateY: (1 - t) * numeralSize }] };
+  });
+  const rule = useAnimatedStyle(() => ({ transform: [{ scaleX: settleCurve((reveal.value - 0.15) * 1.4) }] }));
+  const name = useAnimatedStyle(() => {
+    const t = settleCurve((reveal.value - 0.22) * 1.35);
+    return { opacity: t, transform: [{ translateY: (1 - t) * 34 }] };
+  });
+
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.cardVeil, veil]} />
+      <Animated.View style={[styles.cardFrame, { paddingLeft: gutter + lead, paddingRight: gutter }, frame]}>
+        <Text style={[styles.cardKicker, { color: theme.primary }]}>Chapter</Text>
+        <View style={styles.cardMask}>
+          <Animated.Text style={[styles.cardNumeral, { color: theme.primary, fontSize: numeralSize, lineHeight: Math.round(numeralSize * 1.02), letterSpacing: -numeralSize * 0.05 }, numeral]}>
+            {String(number).padStart(2, '0')}
+            <Text style={styles.cardTotal}>/{String(total).padStart(2, '0')}</Text>
+          </Animated.Text>
+        </View>
+        <Animated.View style={[styles.cardRule, { backgroundColor: theme.primary }, rule]} />
+        <View style={styles.cardMask}>
+          <Animated.Text style={[styles.cardName, { fontSize: Math.round(displaySize * 0.62) }, name]}>{label}</Animated.Text>
+        </View>
+      </Animated.View>
     </View>
   );
 }
@@ -133,29 +227,65 @@ export function Stage({ photo, chapters, active, step, copy, echo, onBack, atSta
 export function Backdrop({
   photo,
   poster = false,
+  quiet = false,
 }: {
-  photo: PhotoKey;
+  photo: PhotoKey | string;
   /** The opening title card: a top-pinned still running most of the way down the screen. On phones it starts below the top bar, so the rail never crosses a face. */
   poster?: boolean;
+  /** Locked still + heavier veil — for dense utility stages where the list must win. */
+  quiet?: boolean;
 }) {
+  const source = stillSource(photo);
   const insets = useSafeAreaInsets();
   const { width, height, dual } = useStageMetrics();
+  const reduceMotion = useReducedMotion();
   const frameTop = poster && !dual ? insets.top + 54 : 0;
   const frameWidth = dual ? Math.round(width * 0.52) : width;
-  const frameHeight = dual ? height : Math.round(poster ? Math.min(height * 0.8, width * 1.7) - frameTop : Math.min(height * 0.64, width * 1.2));
+  const frameHeight = dual
+    ? height
+    : Math.round(
+        poster
+          ? Math.min(height * 0.8, width * 1.7) - frameTop
+          : quiet
+            ? Math.min(height * 0.42, width * 0.9)
+            : Math.min(height * 0.64, width * 1.2),
+      );
+  const dip = useSharedValue(0);
+  const shown = useRef(photo);
+
+  // A change of frame dips briefly toward black, so a swap reads as a dissolve rather than a flicker.
+  useEffect(() => {
+    if (shown.current === photo) return;
+    shown.current = photo;
+    if (reduceMotion) return;
+    dip.value = withSequence(withTiming(0.34, { duration: 240, easing: Easing.out(Easing.quad) }), withTiming(0, { duration: 900, easing: settleIn }));
+  }, [photo, reduceMotion, dip]);
+
+  const dipStyle = useAnimatedStyle(() => ({ opacity: dip.value }));
 
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, styles.clip]}>
       <Animated.View key={photo} entering={backdropIn} exiting={backdropOut} style={StyleSheet.absoluteFill}>
-        <Image source={photos[photo]} blurRadius={28} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.ambient]} />
+        <Image source={source} blurRadius={quiet ? 40 : 28} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.ambient]} />
         <LivingPhoto
-          source={photos[photo]}
-          intensity={0.8}
+          source={source}
+          intensity={quiet ? 0 : 0.8}
+          motion={quiet ? 'none' : 'in'}
           focus={poster ? 'top' : 'center'}
           style={{ position: 'absolute', top: frameTop, left: 0, width: frameWidth, height: frameHeight }}
         />
       </Animated.View>
-      <Scrim width={width} height={height} frameTop={frameTop} frameWidth={frameWidth} frameHeight={frameHeight} topBand={insets.top + 64} dual={dual} />
+      <Animated.View style={[StyleSheet.absoluteFill, styles.dip, dipStyle]} />
+      <Scrim
+        width={width}
+        height={height}
+        frameTop={frameTop}
+        frameWidth={frameWidth}
+        frameHeight={frameHeight}
+        topBand={insets.top + 64}
+        dual={dual}
+        dense={quiet}
+      />
     </View>
   );
 }
@@ -176,6 +306,7 @@ function Scrim({
   frameHeight,
   topBand,
   dual,
+  dense = false,
 }: {
   width: number;
   height: number;
@@ -184,6 +315,8 @@ function Scrim({
   frameHeight: number;
   topBand: number;
   dual: boolean;
+  /** Earlier, heavier black so list content doesn’t fight the still. */
+  dense?: boolean;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const along = (share: number) => (frameTop + frameHeight * share) / height;
@@ -196,19 +329,33 @@ function Scrim({
         [(frameTop + 52) / height, 0.32],
         [(frameTop + 96) / height, 0.12],
       ]
-    : [
-        [0, 0.66],
-        [topBand / height, 0.12],
-      ];
+    : dense
+      ? [
+          [0, 0.72],
+          [topBand / height, 0.28],
+        ]
+      : [
+          [0, 0.66],
+          [topBand / height, 0.12],
+        ];
   const vertical = ramp(
     dual
-      ? [
-          [0, 0.6],
-          [topBand / height, 0.1],
-          [0.7, 0.24],
-          [1, 0.66],
-        ]
-      : [...head, [along(0.45), 0.24], [along(0.72), 0.64], [along(0.92), 0.94], [along(1), 0.97], [1, 0.9]],
+      ? dense
+        ? [
+            [0, 0.72],
+            [topBand / height, 0.28],
+            [0.45, 0.78],
+            [1, 0.94],
+          ]
+        : [
+            [0, 0.6],
+            [topBand / height, 0.1],
+            [0.7, 0.24],
+            [1, 0.66],
+          ]
+      : dense
+        ? [...head, [along(0.35), 0.55], [along(0.55), 0.86], [along(0.75), 0.94], [1, 0.96]]
+        : [...head, [along(0.45), 0.24], [along(0.72), 0.64], [along(0.92), 0.94], [along(1), 0.97], [1, 0.9]],
   );
   const horizontal = ramp([
     [0, 0.05],
@@ -257,10 +404,17 @@ export function StageCTA({
   const theme = useTheme();
   const [busy, setBusy] = useState(false);
   const commit = useSharedValue(tone === 'commit' ? 1 : 0);
+  const flare = useSharedValue(0);
+  const lastTone = useRef(tone);
 
   useEffect(() => {
     commit.value = withTiming(tone === 'commit' ? 1 : 0, { duration: 260 });
-  }, [tone, commit]);
+    // Becoming ready swells the button once and nudges its arrow forward.
+    if (lastTone.current !== tone && tone === 'commit') {
+      flare.value = withSequence(withTiming(1, { duration: 170, easing: Easing.out(Easing.quad) }), withTiming(0, { duration: 620, easing: settleIn }));
+    }
+    lastTone.current = tone;
+  }, [tone, commit, flare]);
 
   const surface = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(commit.value, [0, 1], ['rgba(255,255,255,0.08)', theme.primary]),
@@ -269,9 +423,15 @@ export function StageCTA({
   const ink = useAnimatedStyle(() => ({
     color: interpolateColor(commit.value, [0, 1], ['#FFFFFF', theme.onPrimary]),
   }));
+  const arrow = useAnimatedStyle(() => ({
+    color: interpolateColor(commit.value, [0, 1], ['#FFFFFF', theme.onPrimary]),
+    transform: [{ translateX: flare.value * 7 }],
+  }));
+  const swell = useAnimatedStyle(() => ({ transform: [{ scale: 1 + flare.value * 0.035 }] }));
 
   async function press() {
     if (busy || disabled) return;
+    void sense.play('commit');
     const result = onPress();
     if (!(result instanceof Promise)) return;
     setBusy(true);
@@ -283,21 +443,24 @@ export function StageCTA({
   }
 
   return (
-    <PressScale
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled || busy, busy }}
-      disabled={disabled || busy}
-      onPress={press}
-      scaleTo={0.97}
-      style={[styles.cta, tone === 'commit' && !disabled ? styles.ctaGlow : null, disabled ? styles.ctaDisabled : null]}
-    >
-      <Animated.View style={[StyleSheet.absoluteFill, styles.ctaSurface, surface]} />
-      <Animated.Text key={`${id ?? ''}-${tone}`} entering={FadeIn.duration(200)} exiting={FadeOut.duration(120)} numberOfLines={1} style={[styles.ctaLabel, ink]}>
-        {busy ? 'One moment…' : label}
-      </Animated.Text>
-      <Animated.Text style={[styles.ctaArrow, ink]}>→</Animated.Text>
-    </PressScale>
+    <Animated.View style={swell}>
+      <PressScale
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: !!disabled || busy, busy }}
+        disabled={disabled || busy}
+        sense="none"
+        onPress={press}
+        scaleTo={0.97}
+        style={[styles.cta, tone === 'commit' && !disabled ? styles.ctaGlow : null, disabled ? styles.ctaDisabled : null]}
+      >
+        <Animated.View style={[StyleSheet.absoluteFill, styles.ctaSurface, surface]} />
+        <Animated.Text key={`${id ?? ''}-${tone}`} entering={FadeIn.duration(220)} exiting={FadeOut.duration(120)} numberOfLines={1} style={[styles.ctaLabel, ink]}>
+          {busy ? 'One moment…' : label}
+        </Animated.Text>
+        <Animated.Text style={[styles.ctaArrow, arrow]}>→</Animated.Text>
+      </PressScale>
+    </Animated.View>
   );
 }
 
@@ -312,6 +475,9 @@ export function StageLink({ label, onPress }: { label: string; onPress: () => vo
 
 export function StageError({ message }: { message?: string }) {
   const theme = useTheme();
+  useEffect(() => {
+    if (message) void sense.play('error');
+  }, [message]);
   if (!message) return null;
   return (
     <Animated.Text
@@ -332,6 +498,15 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   // Bundled stills carry their pixel size as a default width/height, which outranks absoluteFill's insets.
   ambient: { width: '100%', height: '100%', opacity: 0.85, transform: [{ scale: 1.15 }] },
+  dip: { backgroundColor: '#000000' },
+  cardVeil: { backgroundColor: '#000000' },
+  cardFrame: { flex: 1, justifyContent: 'center' },
+  cardKicker: { fontSize: 12, fontWeight: '800', letterSpacing: 2.4, textTransform: 'uppercase', marginBottom: 2 },
+  cardMask: { overflow: 'hidden', paddingVertical: 6, marginVertical: -6 },
+  cardNumeral: { fontWeight: '800', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(0,0,0,0.4)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 18 },
+  cardTotal: { fontSize: 22, letterSpacing: 0.4, color: 'rgba(255,255,255,0.45)' },
+  cardRule: { width: 64, height: 2, borderRadius: 1, marginTop: 10, marginBottom: 14, transformOrigin: 'left' },
+  cardName: { color: '#FFFFFF', fontWeight: '800', letterSpacing: -0.8, textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 14 },
   topBar: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 8 },
   back: {
     width: 40,

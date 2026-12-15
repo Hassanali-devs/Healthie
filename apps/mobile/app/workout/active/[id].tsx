@@ -17,13 +17,14 @@ import {
 import Animated, { Easing, FadeInDown, Keyframe, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addSet, completeSet, discardSession, finishSession, getSession, type LoggedSet, type SessionRecord } from '@/src/data/db';
+import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import { useUiStore } from '@/src/state/ui';
 import { Backdrop, ChapterRail, StageCTA, StageError, leaveStage, useStageMetrics } from '@/src/ui/cinematic';
 import { Icon } from '@/src/ui/kit';
 import { PressScale, enterUp } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
-import { photos } from '@/src/ui/photos';
+import { stillSource } from '@/src/ui/photos';
 import {
   Glyph,
   GoBeat,
@@ -99,7 +100,7 @@ export default function ActiveWorkout() {
   const chapters = session?.exercises.map((exercise) => ({ id: exercise.id, label: blockMuscle(exercise) ?? exercise.name })) ?? [];
   const spark = block ? setSpark(logged, block.sets.length, block.name) : null;
   const volume = block ? volumeLine(block.sets, unit) : null;
-  const still = block ? photos[blockPhoto(block)] : undefined;
+  const still = block ? stillSource(blockPhoto(block)) : undefined;
 
   const previous = block?.sets.filter((set) => set.completedAt).at(-1);
   const repeatWeight = previous && !(bodyweight && !previous.weightKg) ? String(displayWeight(previous.weightKg ?? 0, unit)) : '';
@@ -143,6 +144,7 @@ export default function ActiveWorkout() {
       reps,
       restDeadline: restDeadline(Date.now(), block.restSeconds),
     });
+    void sense.play('success');
     setError(null);
     Keyboard.dismiss();
     scroller.current?.scrollTo({ y: 0, animated: true });
@@ -151,14 +153,16 @@ export default function ActiveWorkout() {
 
   function finish() {
     if (!db || !session) return;
+    void sense.play('warn');
     Alert.alert('Finish workout?', 'Completed sets stay on this device.', [
       { text: 'Keep going', style: 'cancel' },
-      { text: 'Finish', onPress: async () => { await finishSession(db, session.id); router.replace(`/workout/summary/${session.id}`); } },
+      { text: 'Finish', onPress: async () => { await finishSession(db, session.id); void sense.play('success'); router.replace(`/workout/summary/${session.id}`); } },
     ]);
   }
 
   function discard() {
     if (!session) return;
+    void sense.play('warn');
     Alert.alert('Discard this workout?', 'Logged sets in this session will be hidden.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Discard', style: 'destructive', onPress: async () => { if (!db) return; await discardSession(db, session.id); router.replace('/(tabs)/train'); } },

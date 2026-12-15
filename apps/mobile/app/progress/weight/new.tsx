@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { addWeight, listWeights } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
+import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import { FinePrint, NumberDial, Stage, StageCTA, StageError, formatWeight, leaveStage, weighIn } from '@/src/ui/cinematic';
 
@@ -34,6 +35,7 @@ export default function LogWeight() {
       const loggedAt = new Date().toISOString();
       const result = await addWeight(db, account.id, weightKg, loggedAt, todayISO());
       if (!result.ok) return setError(result.reason);
+      void sense.play('success');
       router.back();
     } catch {
       setError('Enter a weight greater than zero.');

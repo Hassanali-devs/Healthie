@@ -47,6 +47,7 @@ function TabItem({
       accessibilityRole="button"
       accessibilityState={{ selected }}
       accessibilityLabel={label}
+      sense="select"
       onPress={onPress}
       style={{ flex: 1, maxWidth: compact ? 72 : 96, height: 56, alignItems: 'center', justifyContent: 'center' }}
     >

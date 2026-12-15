@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { addMedCheckIn, listMedCheckIns, type MedCheckInRow } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
+import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import { FinePrint, Stage, StageCTA, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
 
@@ -32,6 +33,7 @@ export default function MedsRhythmScreen() {
       localDate: todayISO(),
       note: 'Rhythm check-in only. No dosing advice.',
     });
+    void sense.play('success');
     await refresh();
     load();
   }

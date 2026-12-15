@@ -1,10 +1,11 @@
 import { consolidateGroceries, recipesAllowed, RECIPES } from '@formiq/fitness-engine';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, Text } from 'react-native';
+import { Text } from 'react-native';
 import { groceryChecks, setGroceryCheck } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
 import { Card, Screen, StackHeader, Title } from '@/src/ui/kit';
+import { PressScale } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
 
 export default function Groceries() {
@@ -21,9 +22,19 @@ export default function Groceries() {
       <Title subtitle="One serving of each allowed recipe. Oil you add yourself is not included.">List</Title>
       {items.length === 0 ? <Text style={{ color: theme.muted }}>No ingredients after allergen filters.</Text> : null}
       {items.map((item) => (
-        <Pressable key={item.foodId} accessibilityRole="checkbox" accessibilityState={{ checked: !!checks[item.foodId] }} onPress={async () => { if (!db || !account) return; await setGroceryCheck(db, account.id, item.foodId, !checks[item.foodId]); load(); }}>
+        <PressScale
+          key={item.foodId}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: !!checks[item.foodId] }}
+          sense="select"
+          onPress={async () => {
+            if (!db || !account) return;
+            await setGroceryCheck(db, account.id, item.foodId, !checks[item.foodId]);
+            load();
+          }}
+        >
           <Card><Text style={{ color: theme.ink }}>{checks[item.foodId] ? '●' : '○'} {item.name} · {item.grams} g</Text></Card>
-        </Pressable>
+        </PressScale>
       ))}
     </Screen>
   );

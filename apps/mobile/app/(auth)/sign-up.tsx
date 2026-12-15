@@ -35,7 +35,7 @@ export default function SignUp() {
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { beat } = pager;
-  const story = { email, passwordLength: password.length, adult, consent };
+  const story = { email, passwordLength: password.length, passwordOk: passwordProblem(password) === null, adult, consent };
   const { chapter, step } = auth.position(beat);
 
   function toggleGate(value: 'adult' | 'consent') {

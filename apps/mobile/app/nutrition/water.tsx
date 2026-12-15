@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { addWater, deleteWater, waterTotal } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
+import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import { FinePrint, Stage, StageCTA, StageLink, leaveStage } from '@/src/ui/cinematic';
 import { useTheme } from '@/src/ui/theme';
@@ -47,6 +48,7 @@ export default function Water() {
             onPress={async () => {
               if (!db || !account) return;
               await addWater(db, account.id, todayISO(), 250);
+              void sense.play('success');
               load();
             }}
           />

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { getActiveSession, type SessionRecord } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
-import { FinePrint, Stage, StageCTA, leaveStage, useStageMetrics } from '@/src/ui/cinematic';
+import { FinePrint, Stage, StageCTA, StageLink, leaveStage, useStageMetrics } from '@/src/ui/cinematic';
 import { RestRing, blockPhoto, currentBlock, lastCompleted } from '@/src/ui/workout';
 
 const CHAPTERS = [{ id: 'rest', label: 'Rest' }];
@@ -59,6 +59,7 @@ export default function Rest() {
     >
       <RestRing deadline={deadline} remaining={remaining} total={total} size={ring} />
       <FinePrint>The timer uses a saved end time, so leaving this screen does not reset it.</FinePrint>
+      <StageLink label="Sound & haptics" onPress={() => router.push('/settings/sense')} />
     </Stage>
   );
 }

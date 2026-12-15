@@ -1,7 +1,7 @@
 import { buildWeeklyPlan, exerciseById, type WeeklyPlan } from '@formiq/fitness-engine';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { acceptPlan, saveProfile, saveTargets } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
@@ -20,8 +20,9 @@ import {
   type ChoiceOption,
   type IntakeBeat,
 } from '@/src/ui/cinematic';
+import { LivingPhoto } from '@/src/ui/media';
 import { enterRight } from '@/src/ui/motion';
-import { sessionPhoto } from '@/src/ui/photos';
+import { photos, sessionStill } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -57,7 +58,7 @@ export default function PlanPreview() {
   const pager = useBeats(beats);
   const plan = typeof built === 'object' && built ? built : null;
   const { beat } = pager;
-  const story = storyOf(profile);
+  const story = storyOf(profile, account);
   const { chapter, step } = intake.position(beat, hasEstimate ? [] : ['energy']);
 
   async function confirm() {
@@ -93,6 +94,7 @@ export default function PlanPreview() {
       echo={intake.echo(beat, story)}
       atStart={pager.atStart}
       onBack={pager.atStart ? leaveStage : pager.back}
+      chapterCard={!profile?.onboardingComplete}
       footer={<StageCTA id={beat} {...intake.cta(beat, story, pager.atEnd)} onPress={advance} disabled={!plan} />}
     >
       <Beat id={beat} direction={pager.direction}>
@@ -125,36 +127,52 @@ export default function PlanPreview() {
 /** The week as a strip of film frames — one still per session. */
 function WeekStrip({ plan }: { plan: WeeklyPlan }) {
   const theme = useTheme();
-  const { gutter, dual, compact } = useStageMetrics();
+  const { width: windowWidth } = useWindowDimensions();
+  const { gutter, dual, compact, column } = useStageMetrics();
+  // Size frames from the stage column so phones show ~2.15 peeks and wider layouts breathe.
+  const stageWidth = Math.min(windowWidth, column);
+  const cellWidth = dual ? Math.min(200, Math.round(stageWidth * 0.34)) : Math.round(Math.min(176, Math.max(148, stageWidth * 0.42)));
+  const frameHeight = Math.round(cellWidth * (compact ? 1.12 : 1.28));
+  const pad = dual ? 0 : gutter;
+
   return (
     <ScrollView
       horizontal
+      decelerationRate="fast"
+      snapToInterval={cellWidth}
+      snapToAlignment="start"
+      disableIntervalMomentum
       showsHorizontalScrollIndicator={false}
       style={{ marginHorizontal: dual ? 0 : -gutter, marginBottom: 4 }}
-      contentContainerStyle={{ paddingHorizontal: dual ? 0 : gutter }}
+      contentContainerStyle={{ paddingHorizontal: pad }}
     >
       {plan.days.map((day, index) => {
         const rest = day.kind === 'rest';
         const moves = day.exerciseIds.map((id) => exerciseById(id)?.name ?? id).join(', ');
+        const still = rest ? photos.yoga_mat : sessionStill(day.label, day.exerciseIds);
         return (
           <Animated.View
             key={day.weekday}
             entering={enterRight(index)}
             accessible
             accessibilityLabel={`${WEEKDAY_NAMES[day.weekday]}: ${rest ? 'Rest' : `${day.label}, ${day.minutes} minutes. ${moves}`}`}
-            style={styles.cell}
+            style={[styles.cell, { width: cellWidth }]}
           >
-            <Perforations />
-            <View style={[styles.frame, { height: compact ? 150 : 178 }, rest ? styles.frameRest : null]}>
-              {rest ? null : <Image source={sessionPhoto(day.label)} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />}
-              {rest ? null : <View style={styles.frameShade} />}
+            <Perforations count={Math.max(6, Math.round(cellWidth / 18))} />
+            <View style={[styles.frame, { height: frameHeight }, rest ? styles.frameRest : null]}>
+              <LivingPhoto source={still} motion="none" style={styles.framePhoto} />
+              <View style={[styles.frameShade, rest ? styles.frameShadeRest : null]} />
               <View style={styles.frameInner}>
-                <Text style={[styles.frameDay, { color: rest ? 'rgba(255,255,255,0.45)' : theme.primary }]}>{WEEKDAYS[day.weekday]}</Text>
+                <Text style={[styles.frameDay, { color: rest ? 'rgba(255,255,255,0.55)' : theme.primary }]}>{WEEKDAYS[day.weekday]}</Text>
                 <View>
                   <Text numberOfLines={2} style={[styles.frameLabel, rest ? styles.frameLabelRest : null]}>
                     {rest ? 'Rest' : day.label}
                   </Text>
-                  {rest ? null : (
+                  {rest ? (
+                    <Text numberOfLines={1} style={styles.frameMeta}>
+                      Recovery day
+                    </Text>
+                  ) : (
                     <Text numberOfLines={2} style={styles.frameMeta}>
                       {day.minutes} min · {moves}
                     </Text>
@@ -162,7 +180,7 @@ function WeekStrip({ plan }: { plan: WeeklyPlan }) {
                 </View>
               </View>
             </View>
-            <Perforations />
+            <Perforations count={Math.max(6, Math.round(cellWidth / 18))} />
           </Animated.View>
         );
       })}
@@ -170,10 +188,10 @@ function WeekStrip({ plan }: { plan: WeeklyPlan }) {
   );
 }
 
-function Perforations() {
+function Perforations({ count }: { count: number }) {
   return (
     <View style={styles.perforations}>
-      {Array.from({ length: 8 }, (_, index) => (
+      {Array.from({ length: count }, (_, index) => (
         <View key={index} style={styles.hole} />
       ))}
     </View>
@@ -206,17 +224,20 @@ function EnergyReadout({ kcal, proteinG, hidden }: { kcal: number | null; protei
 }
 
 const styles = StyleSheet.create({
-  cell: { width: 140, paddingHorizontal: 5, backgroundColor: 'rgba(8,8,8,0.82)' },
+  cell: { paddingHorizontal: 5, backgroundColor: 'rgba(8,8,8,0.82)' },
   perforations: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 3, paddingVertical: 6 },
   hole: { width: 8, height: 5, borderRadius: 1.5, backgroundColor: 'rgba(255,255,255,0.2)' },
-  frame: { borderRadius: 8, overflow: 'hidden', backgroundColor: '#141414' },
-  frameRest: { backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)' },
-  frameShade: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.42)' },
-  frameInner: { flex: 1, padding: 10, justifyContent: 'space-between' },
+  frame: { borderRadius: 12, overflow: 'hidden', backgroundColor: '#141414' },
+  frameRest: { borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)' },
+  // Explicit fill — bare Image+absoluteFill keeps intrinsic 1600×2400 and only a dark corner shows.
+  framePhoto: { ...StyleSheet.absoluteFill },
+  frameShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.38)' },
+  frameShadeRest: { backgroundColor: 'rgba(0,0,0,0.55)' },
+  frameInner: { flex: 1, padding: 12, justifyContent: 'space-between' },
   frameDay: { fontSize: 11, fontWeight: '800', letterSpacing: 1.3, textTransform: 'uppercase' },
-  frameLabel: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', letterSpacing: -0.2 },
-  frameLabelRest: { color: 'rgba(255,255,255,0.6)' },
-  frameMeta: { color: 'rgba(255,255,255,0.75)', fontSize: 11, lineHeight: 14, marginTop: 3 },
+  frameLabel: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', letterSpacing: -0.25 },
+  frameLabelRest: { color: 'rgba(255,255,255,0.72)' },
+  frameMeta: { color: 'rgba(255,255,255,0.78)', fontSize: 11.5, lineHeight: 15, marginTop: 3 },
   readout: { flexDirection: 'row', alignItems: 'flex-end', gap: 16, marginBottom: 14 },
   readoutCell: { flex: 1, minWidth: 0 },
   readoutRule: { width: 2, alignSelf: 'stretch', borderRadius: 1, opacity: 0.6 },

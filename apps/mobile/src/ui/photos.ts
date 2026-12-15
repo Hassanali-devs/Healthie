@@ -1,4 +1,4 @@
-import type { Goal } from '@formiq/fitness-engine';
+import type { ConditionId, Goal } from '@formiq/fitness-engine';
 
 /**
  * Professional HD stills (Unsplash, ~1600×2400).
@@ -22,15 +22,17 @@ export const photos = {
   composition_lift: require('../../assets/photos/composition_lift.jpg'),
   mobility_yoga: require('../../assets/photos/mobility_yoga.jpg'),
 
-  // Equipment
-  equip_gym: require('../../assets/photos/equip_gym.jpg'),
-  equip_dumbbells: require('../../assets/photos/equip_dumbbells.jpg'),
+  // Equipment — each frame must show the kit it names, so two keys borrow better-matched files.
+  equip_gym: require('../../assets/photos/composition_lift.jpg'),
+  equip_dumbbells: require('../../assets/photos/equip_gym.jpg'),
   equip_body: require('../../assets/photos/equip_body.jpg'),
+  // No resistance-band still exists yet; battle ropes stand in for portable resistance.
   equip_bands: require('../../assets/photos/equip_bands.jpg'),
 
   // Program / session stills
   press: require('../../assets/photos/press.jpg'),
-  squat: require('../../assets/photos/squat.jpg'),
+  // squat.jpg is a barbell curl (same bytes as composition_lift.jpg); welcome_f.jpg is an actual back squat.
+  squat: require('../../assets/photos/welcome_f.jpg'),
   strength: require('../../assets/photos/strength.jpg'),
   row: require('../../assets/photos/row.jpg'),
   stretch: require('../../assets/photos/stretch.jpg'),
@@ -47,7 +49,8 @@ export const photos = {
   // Fuel
   oats: require('../../assets/photos/oats.jpg'),
   chicken: require('../../assets/photos/chicken.jpg'),
-  salmon: require('../../assets/photos/salmon.jpg'),
+  // salmon.jpg is a smoothie still (same bytes as smoothie.jpg); the plated salmon lives in cond_cholesterol.jpg.
+  salmon: require('../../assets/photos/cond_cholesterol.jpg'),
   breakfast: require('../../assets/photos/breakfast.jpg'),
   protein_meal: require('../../assets/photos/protein_meal.jpg'),
   meal_bowl: require('../../assets/photos/meal_bowl.jpg'),
@@ -64,9 +67,42 @@ export const photos = {
   avatar_hd: require('../../assets/photos/avatar_hd.jpg'),
   coach_hd: require('../../assets/photos/coach_hd.jpg'),
   portrait: require('../../assets/photos/portrait.jpg'),
+
+  // Health-map condition cues (lifestyle coaching angles — not clinical imagery)
+  cond_diabetes: require('../../assets/photos/cond_diabetes.jpg'),
+  cond_prediabetes: require('../../assets/photos/cond_prediabetes.jpg'),
+  cond_weight: require('../../assets/photos/cond_weight.jpg'),
+  cond_pressure: require('../../assets/photos/cond_pressure.jpg'),
+  cond_cholesterol: require('../../assets/photos/cond_cholesterol.jpg'),
+  cond_pcos: require('../../assets/photos/cond_pcos.jpg'),
+  cond_thyroid: require('../../assets/photos/cond_thyroid.jpg'),
+  cond_asthma: require('../../assets/photos/cond_asthma.jpg'),
+  cond_anxiety: require('../../assets/photos/cond_anxiety.jpg'),
+  cond_none: require('../../assets/photos/cond_none.jpg'),
 } as const;
 
 export type PhotoKey = keyof typeof photos;
+
+/**
+ * Lifestyle cues that match each coaching angle — fuel, pacing, recovery —
+ * not gym-flex leftovers and never clinical/symptom imagery.
+ */
+export const CONDITION_PHOTO: Record<ConditionId, PhotoKey> = {
+  type2_diabetes: 'cond_diabetes', // balanced plate → glucose-aware fuel
+  prediabetes: 'cond_prediabetes', // steady smoothie/fuel habits
+  obesity: 'cond_weight', // sustainable everyday movement
+  hypertension: 'cond_pressure', // calm lower-intensity practice
+  high_cholesterol: 'cond_cholesterol', // heart-forward food
+  pcos: 'cond_pcos', // consistent movement practice
+  hypothyroid: 'cond_thyroid', // quiet rest / energy-aware days
+  asthma: 'cond_asthma', // open-air breathing room
+  anxiety: 'cond_anxiety', // recovery rest
+  none: 'cond_none', // clear path, no clinical tags
+};
+
+export function conditionPhotoKey(id: string): PhotoKey | null {
+  return (CONDITION_PHOTO as Record<string, PhotoKey | undefined>)[id] ?? null;
+}
 
 export type ProgramPhotoKey = 'press' | 'squat' | 'strength' | 'row' | 'stretch' | 'run' | 'deadlift' | 'hiit_hd' | 'kettlebell';
 
@@ -101,13 +137,14 @@ export function equipmentPhoto(id: string) {
 export function sessionPhoto(label: string) {
   const name = label.toLowerCase();
   if (name.includes('lower') || name.includes('squat') || name.includes('glute') || name.includes('leg')) return photos.squat;
+  if (name.includes('upper') || name.includes('push') || name.includes('chest') || name.includes('press')) return photos.press;
   if (name.includes('recover') || name.includes('rest') || name.includes('stretch') || name.includes('mobility') || name.includes('yoga')) return photos.yoga_mat;
   if (name.includes('run') || name.includes('cardio') || name.includes('outdoor')) return photos.outdoor_run;
   if (name.includes('hiit') || name.includes('metcon') || name.includes('tabata')) return photos.hiit_hd;
   if (name.includes('row') || name.includes('pull') || name.includes('back')) return photos.man_row;
   if (name.includes('dead') || name.includes('hinge')) return photos.deadlift;
   if (name.includes('kettle') || name.includes('swing')) return photos.kettlebell;
-  if (name.includes('strength') || name.includes('power') || name.includes('barbell')) return photos.strength_bar;
+  if (name.includes('full') || name.includes('strength') || name.includes('power') || name.includes('barbell')) return photos.strength_bar;
   return photos.press;
 }
 
@@ -126,22 +163,215 @@ export function mealPhoto(name: string) {
   return photos[mealPhotoKey(name)];
 }
 
-export function exerciseStillKey(name: string, muscle?: string): PhotoKey {
-  const hay = `${name} ${muscle ?? ''}`.toLowerCase();
-  if (hay.includes('squat') || hay.includes('leg') || hay.includes('glute') || hay.includes('lunge')) return 'squat';
-  if (hay.includes('row') || hay.includes('pull') || hay.includes('back') || hay.includes('lat')) return 'man_row';
+/**
+ * FORMIQ-themed generated exercise stills (see assets/photos/theme/FORMIQ_STILL_STYLE.md).
+ * Prefer these over stock lifestyle photos for any exercise-facing UI.
+ */
+export const exercisePhotos = {
+  'bodyweight-squat': require('../../assets/photos/exercises/bodyweight-squat.jpg'),
+  'push-up': require('../../assets/photos/exercises/push-up.jpg'),
+  'incline-push-up': require('../../assets/photos/exercises/incline-push-up.jpg'),
+  'glute-bridge': require('../../assets/photos/exercises/glute-bridge.jpg'),
+  'bird-dog': require('../../assets/photos/exercises/bird-dog.jpg'),
+  'dead-bug': require('../../assets/photos/exercises/dead-bug.jpg'),
+  plank: require('../../assets/photos/exercises/plank.jpg'),
+  'calf-raise': require('../../assets/photos/exercises/calf-raise.jpg'),
+  'walking-lunge': require('../../assets/photos/exercises/walking-lunge.jpg'),
+  'step-up': require('../../assets/photos/exercises/step-up.jpg'),
+  'goblet-squat': require('../../assets/photos/exercises/goblet-squat.jpg'),
+  'dumbbell-rdl': require('../../assets/photos/exercises/dumbbell-rdl.jpg'),
+  'dumbbell-press': require('../../assets/photos/exercises/dumbbell-press.jpg'),
+  'one-arm-row': require('../../assets/photos/exercises/one-arm-row.jpg'),
+  'dumbbell-shoulder-press': require('../../assets/photos/exercises/dumbbell-shoulder-press.jpg'),
+  'split-squat': require('../../assets/photos/exercises/split-squat.jpg'),
+  'farmer-carry': require('../../assets/photos/exercises/farmer-carry.jpg'),
+  'band-row': require('../../assets/photos/exercises/band-row.jpg'),
+  'band-pull-apart': require('../../assets/photos/exercises/band-pull-apart.jpg'),
+  'lat-pulldown': require('../../assets/photos/exercises/lat-pulldown.jpg'),
+  'seated-row': require('../../assets/photos/exercises/seated-row.jpg'),
+  'leg-press': require('../../assets/photos/exercises/leg-press.jpg'),
+  'barbell-squat': require('../../assets/photos/exercises/barbell-squat.jpg'),
+  'barbell-bench': require('../../assets/photos/exercises/barbell-bench.jpg'),
+  'hip-thrust': require('../../assets/photos/exercises/hip-thrust.jpg'),
+  'lateral-raise': require('../../assets/photos/exercises/lateral-raise.jpg'),
+  'bicep-curl': require('../../assets/photos/exercises/bicep-curl.jpg'),
+  'tricep-extension': require('../../assets/photos/exercises/tricep-extension.jpg'),
+  'reverse-lunge': require('../../assets/photos/exercises/reverse-lunge.jpg'),
+  'side-plank': require('../../assets/photos/exercises/side-plank.jpg'),
+  'mountain-climber': require('../../assets/photos/exercises/mountain-climber.jpg'),
+  'jumping-jack': require('../../assets/photos/exercises/jumping-jack.jpg'),
+  'wall-sit': require('../../assets/photos/exercises/wall-sit.jpg'),
+  'good-morning': require('../../assets/photos/exercises/good-morning.jpg'),
+  'chest-fly': require('../../assets/photos/exercises/chest-fly.jpg'),
+  'face-pull': require('../../assets/photos/exercises/face-pull.jpg'),
+} as const;
+
+export type ExercisePhotoId = keyof typeof exercisePhotos;
+
+/**
+ * Curated hero still per program — must read as that workout (movement + intent),
+ * and stay visually distinct from siblings that share the same exercise list order.
+ * Never default to “first exercise id” alone; that clones Full Body Ignite onto Weekend Warrior, etc.
+ */
+export const PROGRAM_HERO_STILL: Record<string, ExercisePhotoId> = {
+  'full-body-ignite': 'goblet-squat',
+  'full-body-stretch': 'bird-dog',
+  'morning-activation': 'incline-push-up',
+  'home-zero-equipment': 'walking-lunge',
+  'upper-sculpt': 'tricep-extension',
+  'push-day-classic': 'chest-fly',
+  'pull-day-thickness': 'lat-pulldown',
+  'side-lunge-stretch': 'reverse-lunge',
+  'lower-power': 'split-squat',
+  'glute-focus': 'hip-thrust',
+  'leg-day-machine': 'leg-press',
+  'core-armor': 'side-plank',
+  'abs-express': 'plank',
+  'hiit-metcon-20': 'jumping-jack',
+  'hiit-tabata-burn': 'mountain-climber',
+  'strength-foundation': 'barbell-squat',
+  'barbell-basics': 'barbell-bench',
+  'dumbbell-only-hypertrophy': 'dumbbell-press',
+  'desk-reset': 'band-pull-apart',
+  'recovery-flow': 'dead-bug',
+  'cardio-engine': 'step-up',
+  'lunch-break-sweat': 'push-up',
+  'beginner-full-body-a': 'incline-push-up',
+  'beginner-full-body-b': 'bodyweight-squat',
+  'athlete-conditioning': 'farmer-carry',
+  'shoulder-stability': 'dumbbell-shoulder-press',
+  'posterior-chain': 'good-morning',
+  'hotel-room-express': 'calf-raise',
+  'band-strength': 'band-row',
+  'machine-full-gym': 'seated-row',
+  'push-pull-legs-push': 'chest-fly',
+  'push-pull-legs-pull': 'one-arm-row',
+  'push-pull-legs-legs': 'walking-lunge',
+  'evening-wind-down': 'glute-bridge',
+  'power-upper-lower-upper': 'lateral-raise',
+  'power-upper-lower-lower': 'reverse-lunge',
+  'arms-pump': 'bicep-curl',
+  'knee-friendly-lower': 'wall-sit',
+  'posture-fixiq': 'face-pull',
+  // Catch-up grind — hinge + load, not the same goblet squat as Full Body Ignite
+  'weekend-warrior': 'dumbbell-rdl',
+  'quick-core-carry': 'plank',
+};
+
+/** Label / focus keywords → preferred stills (order = preference). */
+const STILL_HINTS: { match: RegExp; prefer: ExercisePhotoId[] }[] = [
+  { match: /glute|hip thrust|bridge/, prefer: ['hip-thrust', 'glute-bridge', 'dumbbell-rdl'] },
+  { match: /lower|leg|squat|quad/, prefer: ['barbell-squat', 'goblet-squat', 'leg-press', 'split-squat', 'walking-lunge'] },
+  { match: /upper|push|press|chest|bench/, prefer: ['barbell-bench', 'dumbbell-press', 'chest-fly', 'push-up'] },
+  { match: /pull|back|row|lat/, prefer: ['lat-pulldown', 'one-arm-row', 'seated-row', 'band-row'] },
+  { match: /shoulder|posture/, prefer: ['face-pull', 'band-pull-apart', 'dumbbell-shoulder-press', 'lateral-raise'] },
+  { match: /core|abs|plank/, prefer: ['side-plank', 'plank', 'dead-bug', 'mountain-climber'] },
+  { match: /hiit|tabata|metcon|cardio|condition|sweat|burn/, prefer: ['jumping-jack', 'mountain-climber', 'farmer-carry', 'step-up'] },
+  { match: /hinge|dead|rdl|posterior|warrior|catch/, prefer: ['dumbbell-rdl', 'good-morning', 'hip-thrust'] },
+  { match: /arm|curl|pump/, prefer: ['bicep-curl', 'tricep-extension', 'lateral-raise'] },
+  { match: /mobility|stretch|recover|wind|desk|yoga/, prefer: ['bird-dog', 'dead-bug', 'band-pull-apart', 'glute-bridge'] },
+  { match: /carry/, prefer: ['farmer-carry', 'step-up'] },
+  { match: /full.?body|ignite|foundation/, prefer: ['goblet-squat', 'barbell-squat', 'dumbbell-press'] },
+];
+
+function stillFromIds(ids: readonly string[]): ExercisePhotoId | null {
+  for (const id of ids) {
+    if (hasExercisePhoto(id)) return id;
+  }
+  return null;
+}
+
+/** Pick a still that fits the hint and exists in the session’s exercises when possible. */
+export function pickFittingStill(hint: string, exerciseIds: readonly string[] = []): ExercisePhotoId | null {
+  const hay = hint.toLowerCase();
+  const available = exerciseIds.filter(hasExercisePhoto) as ExercisePhotoId[];
+  const pool = available.length ? available : (Object.keys(exercisePhotos) as ExercisePhotoId[]);
+
+  for (const rule of STILL_HINTS) {
+    if (!rule.match.test(hay)) continue;
+    for (const prefer of rule.prefer) {
+      if (pool.includes(prefer)) return prefer;
+      if (!available.length && prefer in exercisePhotos) return prefer;
+    }
+  }
+
+  return available[0] ?? null;
+}
+
+/**
+ * Program / library card art — curated hero when set, else a still that fits
+ * title/focus from the program’s own exercises (never blindly the first id).
+ */
+export function programStill(program: {
+  id?: string;
+  title?: string;
+  focus?: string;
+  category?: string;
+  exerciseIds: readonly string[];
+  photoKey: string;
+}) {
+  const curated = program.id ? PROGRAM_HERO_STILL[program.id] : undefined;
+  if (curated) return exercisePhotos[curated];
+
+  const hint = [program.title, program.focus, program.category].filter(Boolean).join(' ');
+  const fitted = pickFittingStill(hint, program.exerciseIds);
+  if (fitted) return exercisePhotos[fitted];
+
+  const fallback = stillFromIds(program.exerciseIds);
+  if (fallback) return exercisePhotos[fallback];
+  return programPhoto(program.photoKey);
+}
+
+/**
+ * Today's plan / session hero — still must match the day label (lower/upper/hiit/…)
+ * using planned exercise ids when present.
+ */
+export function sessionStill(label: string, exerciseIds?: readonly string[]) {
+  const fitted = pickFittingStill(label, exerciseIds ?? []);
+  if (fitted) return exercisePhotos[fitted];
+  return sessionPhoto(label);
+}
+
+/** Resolve a themed exercise still or a lifestyle photo key into an Image source. */
+export function stillSource(key: string) {
+  if (key in exercisePhotos) return exercisePhotos[key as ExercisePhotoId];
+  if (key in photos) return photos[key as PhotoKey];
+  return photos.woman_lift;
+}
+
+export function hasExercisePhoto(id: string): id is ExercisePhotoId {
+  return id in exercisePhotos;
+}
+
+/** Heuristic fallback when an exercise id has no generated still yet. */
+export function exerciseStillKey(name: string, muscle?: string, pattern?: string): PhotoKey {
+  const hay = `${name} ${muscle ?? ''} ${pattern ?? ''}`.toLowerCase();
+  if (hay.includes('squat') || hay.includes('leg') || hay.includes('glute') || hay.includes('lunge') || hay.includes('step-up') || hay.includes('wall sit')) return 'squat';
+  if (hay.includes('row') || hay.includes('pull') || hay.includes('back') || hay.includes('lat') || hay.includes('face pull')) return 'man_row';
+  if (hay.includes('jack') || hay.includes('burpee') || hay.includes('climber') || hay.includes('hiit')) return 'hiit_hd';
   if (hay.includes('run') || hay.includes('cardio') || hay.includes('bike') || hay.includes('jump')) return 'outdoor_run';
-  if (hay.includes('hiit') || hay.includes('burpee')) return 'hiit_hd';
-  if (hay.includes('stretch') || hay.includes('mobility') || hay.includes('yoga') || hay.includes('core')) return 'yoga_mat';
-  if (hay.includes('dead')) return 'deadlift';
-  if (hay.includes('kettle')) return 'kettlebell';
-  if (hay.includes('press') || hay.includes('bench') || hay.includes('chest')) return 'press';
-  if (hay.includes('strength') || hay.includes('barbell') || hay.includes('curl')) return 'strength_bar';
+  if (
+    hay.includes('stretch') ||
+    hay.includes('mobility') ||
+    hay.includes('yoga') ||
+    hay.includes('core') ||
+    hay.includes('plank') ||
+    hay.includes('bird') ||
+    hay.includes('dead bug') ||
+    hay.includes('bridge')
+  ) {
+    return 'yoga_mat';
+  }
+  if (hay.includes('dead') || hay.includes('rdl') || hay.includes('hinge') || hay.includes('good morning') || hay.includes('hip thrust')) return 'deadlift';
+  if (hay.includes('carry') || hay.includes('farmer') || hay.includes('kettle') || hay.includes('grip')) return 'kettlebell';
+  if (hay.includes('press') || hay.includes('bench') || hay.includes('chest') || hay.includes('push') || hay.includes('fly')) return 'press';
+  if (hay.includes('shoulder') || hay.includes('raise') || hay.includes('curl') || hay.includes('tricep') || hay.includes('barbell')) return 'strength_bar';
   return 'woman_lift';
 }
 
-export function exerciseStill(name: string, muscle?: string) {
-  return photos[exerciseStillKey(name, muscle)];
+export function exerciseStill(idOrName: string, muscle?: string, pattern?: string) {
+  if (hasExercisePhoto(idOrName)) return exercisePhotos[idOrName];
+  return photos[exerciseStillKey(idOrName, muscle, pattern)];
 }
 
 export function progressActionPhoto(label: string) {

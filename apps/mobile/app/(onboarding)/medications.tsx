@@ -36,7 +36,7 @@ export default function MedicationsScreen() {
     return rows;
   }, [picked, otherNote]);
 
-  const story = { ...storyOf(profile), medicationNames: medications.map((item) => item.name) };
+  const story = { ...storyOf(profile, account), medicationNames: medications.map((item) => item.name) };
   const { chapter, step } = intake.position('medications');
   const needsOtherName = picked.includes('other') && !otherNote.trim() && !picked.includes('none');
   const canContinue = !needsOtherName;
@@ -72,6 +72,7 @@ export default function MedicationsScreen() {
       copy={intake.copy('medications', story)}
       echo={intake.echo('medications', story)}
       onBack={leaveStage}
+      chapterCard={!profile?.onboardingComplete}
       footer={
         <StageCTA
           id="medications"

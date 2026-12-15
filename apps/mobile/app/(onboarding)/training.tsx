@@ -49,7 +49,7 @@ export default function Training() {
   const [minutes, setMinutes] = useState(profile?.sessionMinutes ?? 45);
   const [experience, setExperience] = useState<Experience>(profile?.experience ?? 'beginner');
   const { beat } = pager;
-  const story = { ...storyOf(profile), kit, daysPerWeek: days, sessionMinutes: minutes, experience };
+  const story = { ...storyOf(profile, account), kit, daysPerWeek: days, sessionMinutes: minutes, experience };
   const { chapter, step } = intake.position(beat);
 
   async function save() {
@@ -77,6 +77,7 @@ export default function Training() {
       echo={intake.echo(beat, story)}
       atStart={pager.atStart}
       onBack={pager.atStart ? leaveStage : pager.back}
+      chapterCard={!profile?.onboardingComplete}
       footer={<StageCTA id={beat} {...intake.cta(beat, story)} onPress={advance} />}
     >
       <Beat id={beat} direction={pager.direction}>

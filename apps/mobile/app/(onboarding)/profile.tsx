@@ -41,7 +41,7 @@ export default function ProfileSetup() {
   const savedHeight = profile?.heightCm ?? null;
   const savedWeight = profile?.weightKg ?? null;
   const { beat } = pager;
-  const story = { ...storyOf(profile), name, unitSystem: unit, ageYears, heightCm, weightKg };
+  const story = { ...storyOf(profile, account), name, unitSystem: unit, ageYears, heightCm, weightKg };
   const { chapter, step } = intake.position(beat);
 
   async function save() {
@@ -91,6 +91,7 @@ export default function ProfileSetup() {
       copy={intake.copy(beat, story)}
       echo={intake.echo(beat, story)}
       atStart={pager.atStart}
+      chapterCard={!profile?.onboardingComplete}
       onBack={
         pager.atStart
           ? leaveStage
@@ -112,7 +113,7 @@ export default function ProfileSetup() {
             label="Your name"
             value={name}
             onChangeText={setName}
-            placeholder="First name"
+            placeholder={story.alias ?? 'First name'}
             autoFocus={!name}
             autoCapitalize="words"
             autoComplete="given-name"

@@ -16,7 +16,7 @@ const GOALS: ChoiceOption<Goal>[] = [
 export default function GoalScreen() {
   const { db, account, profile, refresh } = useApp();
   const [goal, setGoal] = useState<Goal | null>(profile?.goal ?? 'strength');
-  const story = { ...storyOf(profile), goal };
+  const story = { ...storyOf(profile, account), goal };
   const { chapter, step } = intake.position('goal');
 
   async function next() {
@@ -35,6 +35,7 @@ export default function GoalScreen() {
       copy={intake.copy('goal', story)}
       echo={intake.echo('goal', story)}
       onBack={leaveStage}
+      chapterCard={!profile?.onboardingComplete}
       footer={<StageCTA id="goal" {...intake.cta('goal', story)} onPress={next} disabled={!goal} />}
     >
       <MarqueeChoice label="Training focus" options={GOALS} value={goal} onChange={setGoal} />

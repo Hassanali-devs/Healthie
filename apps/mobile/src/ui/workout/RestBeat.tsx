@@ -13,6 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import { formatClock } from '../../data/dates';
+import { useRestGoCue, useRestSense } from '../../sense';
 import { useStageMetrics } from '../cinematic/metrics';
 import { PressScale } from '../motion';
 import { useTheme } from '../theme';
@@ -67,6 +68,7 @@ export function RestBeat({
   const clock = useClockType(BEAT_SCALE);
   const left = useRestDrain(deadline, total);
   const fill = useAnimatedStyle(() => ({ width: `${left.value * 100}%` }));
+  useRestSense(remaining, { ticks: true, go: false });
 
   return (
     <Animated.View entering={FadeIn.duration(420)} exiting={FadeOut.duration(260)}>
@@ -103,6 +105,7 @@ export function RestBeat({
 export function GoBeat({ caption }: { caption: string }) {
   const theme = useTheme();
   const clock = useClockType(BEAT_SCALE);
+  useRestGoCue();
 
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility(`Rest done. ${caption}`);
@@ -132,6 +135,7 @@ export function RestRing({ deadline, remaining, total, size }: { deadline: numbe
   const arc = useAnimatedProps(() => ({ strokeDasharray: [circumference * left.value, circumference] }));
   const done = remaining <= 0;
   const center = size / 2;
+  useRestSense(remaining, { ticks: true, go: true });
 
   return (
     <View

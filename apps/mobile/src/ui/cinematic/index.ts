@@ -6,5 +6,5 @@ export { useStageMetrics } from './metrics';
 export { FinePrint, MirrorCopy } from './MirrorCopy';
 export { NumberDial } from './NumberDial';
 export { OpeningStage } from './Opening';
-export { Backdrop, Stage, StageCTA, StageError, StageLink, leaveStage } from './Stage';
+export { Backdrop, ChapterCard, Stage, StageCTA, StageError, StageLink, leaveStage, useChapterCard } from './Stage';
 export * from './narrative';

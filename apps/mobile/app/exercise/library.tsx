@@ -1,10 +1,11 @@
 import { EXERCISES } from '@formiq/fitness-engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Image, Pressable, Text, TextInput, View } from 'react-native';
+import { Text, TextInput } from 'react-native';
 import { useUiStore } from '@/src/state/ui';
-import { Card, Screen, StackHeader, Title } from '@/src/ui/kit';
-import { exerciseStill } from '@/src/ui/photos';
+import { Screen, StackHeader, Title } from '@/src/ui/kit';
+import { PressScale } from '@/src/ui/motion';
+import { ExercisePreviewCard } from '@/src/ui/workout';
 import { useTheme } from '@/src/ui/theme';
 
 export default function Library() {
@@ -20,27 +21,25 @@ export default function Library() {
   });
   return (
     <Screen>
-      <StackHeader title="Library" right={<Pressable accessibilityRole="button" onPress={() => router.push('/exercise/filters')}><Text style={{ color: theme.primary }}>Filter</Text></Pressable>} />
+      <StackHeader
+        title="Library"
+        right={
+          <PressScale accessibilityRole="button" onPress={() => router.push('/exercise/filters')}>
+            <Text style={{ color: theme.primary }}>Filter</Text>
+          </PressScale>
+        }
+      />
       <Title subtitle="Real movement stills. Licensed demo video is not attached.">Exercises</Title>
       <TextInput accessibilityLabel="Search exercises" value={query} onChangeText={setQuery} placeholder="Search" placeholderTextColor={theme.muted} style={{ minHeight: 48, borderRadius: 14, backgroundColor: theme.input, color: theme.ink, paddingHorizontal: 14, marginBottom: 12 }} />
       {results.length === 0 ? <Text style={{ color: theme.muted }}>No exercises match.</Text> : null}
-      {results.map((exercise) => (
-        <Pressable key={exercise.id} accessibilityRole="button" onPress={() => router.push(`/exercise/${exercise.id}`)}>
-          <Card>
-            <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-              <Image
-                source={exerciseStill(exercise.name, exercise.primaryMuscle)}
-                style={{ width: 64, height: 64, borderRadius: 16 }}
-                resizeMode="cover"
-                accessibilityIgnoresInvertColors
-              />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ color: theme.ink, fontWeight: '700' }}>{exercise.name}</Text>
-                <Text style={{ color: theme.muted, marginTop: 4 }}>{exercise.primaryMuscle} · {exercise.equipment.join(', ')}</Text>
-              </View>
-            </View>
-          </Card>
-        </Pressable>
+      {results.map((exercise, index) => (
+        <ExercisePreviewCard
+          key={exercise.id}
+          exercise={exercise}
+          index={index}
+          detail={`${exercise.primaryMuscle} · ${exercise.equipment.join(', ') || 'bodyweight'}`}
+          onPress={() => router.push(`/exercise/${exercise.id}`)}
+        />
       ))}
     </Screen>
   );

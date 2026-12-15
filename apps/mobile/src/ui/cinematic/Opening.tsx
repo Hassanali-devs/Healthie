@@ -2,7 +2,6 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  Easing,
   Extrapolation,
   interpolate,
   useAnimatedStyle,
@@ -12,17 +11,16 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { settleIn } from '../motion';
 import type { PhotoKey } from '../photos';
 import { useTheme } from '../theme';
 import { ChapterRail } from './ChapterRail';
 import { useStageMetrics } from './metrics';
-import type { Chapter } from './narrative';
+import { sceneHeading, type Chapter } from './narrative';
 import { Backdrop } from './Stage';
 
-const settleIn = Easing.bezier(0.16, 1, 0.3, 1);
-
-/** The opening sequence, in ms after mount: brand, title lines, logline, call to action, then the chapters ahead. */
-const CUE = { brand: 180, title: 340, line: 140, logline: 760, action: 920, chapters: 1100 } as const;
+/** The opening sequence, in ms after mount: curtain, slug line, brand, title lines, logline, call to action, then the chapters ahead. */
+const CUE = { curtain: 120, slug: 620, brand: 760, title: 900, line: 150, logline: 1340, action: 1500, chapters: 1680 } as const;
 /** How long each lead holds the frame before the reel dissolves to the next. */
 const SCENE_HOLD = 7000;
 /** Room inside each title line's mask so the text shadow isn't clipped. */
@@ -108,9 +106,41 @@ function TitleLine({ line, delay }: { line: string; delay: number }) {
   );
 }
 
+/** Two letterbox bars meet over a black frame, then part — the reel is uncovered like a film starting. */
+function Curtain() {
+  const reduceMotion = useReducedMotion();
+  const { height } = useStageMetrics();
+  const progress = useCue(CUE.curtain, 1250);
+  const half = Math.ceil(height / 2) + 2;
+  const top = useAnimatedStyle(() => ({ transform: [{ translateY: -progress.value * half }] }));
+  const bottom = useAnimatedStyle(() => ({ transform: [{ translateY: progress.value * half }] }));
+  if (reduceMotion) return null;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Animated.View style={[styles.bar, { top: 0, height: half }, top]} />
+      <Animated.View style={[styles.bar, { bottom: 0, height: half }, bottom]} />
+    </View>
+  );
+}
+
+/** A screenplay-style slug line in lime: where and when this story opens. */
+function Slug() {
+  const theme = useTheme();
+  const [heading] = useState(() => sceneHeading(new Date()));
+  return (
+    <Cue delay={CUE.slug} rise={8}>
+      <View style={styles.slug}>
+        <View style={[styles.slugRule, { backgroundColor: theme.primary }]} />
+        <Text style={[styles.slugText, { color: theme.primary }]}>{heading}</Text>
+      </View>
+    </Cue>
+  );
+}
+
 function TitleCard({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <View style={styles.card}>
+      <Slug />
       <Brand />
       <View accessible accessibilityRole="header" accessibilityLabel={title.replace(/\*/g, '').replace(/\n/g, ' ')}>
         {title.split('\n').map((line, index) => (
@@ -165,6 +195,7 @@ export function OpeningStage({ scenes, chapters, title, subtitle, footer }: Open
           </View>
         </View>
       </ScrollView>
+      <Curtain />
     </View>
   );
 }
@@ -182,6 +213,10 @@ const styles = StyleSheet.create({
   topBar: { width: '100%', minHeight: 48, justifyContent: 'center' },
   body: { flexGrow: 1, paddingTop: 24 },
   card: { marginBottom: 26 },
+  bar: { position: 'absolute', left: 0, right: 0, backgroundColor: '#000000' },
+  slug: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
+  slugRule: { width: 22, height: 2, borderRadius: 1 },
+  slugText: { fontSize: 11.5, fontWeight: '800', letterSpacing: 1.8, textTransform: 'uppercase' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 18 },
   mark: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   markGlyph: { fontSize: 20, lineHeight: 22, fontWeight: '800' },

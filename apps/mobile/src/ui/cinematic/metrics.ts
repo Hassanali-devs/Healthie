@@ -16,6 +16,6 @@ export function useStageMetrics() {
     displaySize: isDesktop ? 72 : dual ? 60 : compact || narrow ? 44 : 52,
     labelSize: dual ? 34 : compact || narrow ? 25 : 29,
     numeralSize: dual ? 96 : compact ? 64 : 78,
-    posterHeight: compact ? 104 : 128,
+    posterHeight: compact ? 132 : 158,
   };
 }

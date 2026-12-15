@@ -4,8 +4,12 @@ import { Text } from 'react-native';
 import { getActiveSession, startSession } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
-import { Button, Card, Screen, StackHeader, Title } from '@/src/ui/kit';
+import { HeroCard } from '@/src/ui/HeroCard';
+import { Button, Screen, Section, StackHeader, Title } from '@/src/ui/kit';
+import { StaggerItem } from '@/src/ui/motion';
+import { sessionStill } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
+import { ExercisePreviewCard } from '@/src/ui/workout';
 
 export default function WorkoutDetail() {
   const theme = useTheme();
@@ -30,20 +34,54 @@ export default function WorkoutDetail() {
     );
   }
 
+  const training = day.kind === 'training';
+  const count = day.exerciseIds.length;
+
   return (
-    <Screen footer={day.kind === 'training' ? <Button label="Start session" onPress={start} /> : undefined}>
+    <Screen footer={training ? <Button label="Start session" onPress={start} /> : undefined}>
       <StackHeader title={day.label} />
-      <Title subtitle={day.kind === 'rest' ? 'Rest day. You can still train from the library.' : `${day.minutes} min · confirm sets as you go`}>{day.label}</Title>
-      {day.exerciseIds.map((exerciseId) => {
-        const exercise = exerciseById(exerciseId);
-        return (
-          <Card key={exerciseId}>
-            <Text style={{ color: theme.ink, fontWeight: '700' }}>{exercise?.name ?? exerciseId}</Text>
-            <Text style={{ color: theme.muted, marginTop: 4 }}>{exercise ? `${exercise.sets} sets · ${exercise.repLow}–${exercise.repHigh} ${exercise.measure}` : ''}</Text>
-            <Text style={{ color: theme.primary, marginTop: 8 }} onPress={() => router.push(`/exercise/${exerciseId}`)}>Instructions</Text>
-          </Card>
-        );
-      })}
+
+      <StaggerItem index={0}>
+        <HeroCard
+          title={day.label}
+          subtitle={
+            day.kind === 'rest'
+              ? 'Rest day. You can still train from the library.'
+              : `${day.minutes} min · confirm sets as you go`
+          }
+          minutes={day.kind === 'rest' ? 0 : day.minutes}
+          level={training ? `${count} exercises` : 'Recovery'}
+          image={sessionStill(day.label, day.exerciseIds)}
+        />
+      </StaggerItem>
+
+      {training ? (
+        <>
+          <Section title="Exercises" />
+          {day.exerciseIds.map((exerciseId, index) => {
+            const exercise = exerciseById(exerciseId);
+            if (!exercise) {
+              return (
+                <StaggerItem key={exerciseId} index={1 + index}>
+                  <Text style={{ color: theme.muted, marginBottom: 12 }}>{exerciseId}</Text>
+                </StaggerItem>
+              );
+            }
+            return (
+              <ExercisePreviewCard
+                key={exerciseId}
+                exercise={exercise}
+                index={1 + index}
+                onPress={() => router.push(`/exercise/${exerciseId}`)}
+              />
+            );
+          })}
+        </>
+      ) : (
+        <Text style={{ color: '#8A8A8A', lineHeight: 20 }}>
+          No programmed lifts today. Browse the library if you still want to move.
+        </Text>
+      )}
     </Screen>
   );
 }
