@@ -1,0 +1,160 @@
+import { motion } from '@formiq/design-tokens';
+import { type ReactNode, useEffect } from 'react';
+import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, {
+  Easing,
+  FadeInDown,
+  FadeInRight,
+  FadeOut,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+export const enterUp = (index = 0) =>
+  FadeInDown.delay(Math.min(index, 8) * 55)
+    .springify()
+    .damping(motion.spring.damping)
+    .stiffness(motion.spring.stiffness)
+    .mass(motion.spring.mass);
+
+export const enterRight = (index = 0) =>
+  FadeInRight.delay(Math.min(index, 8) * 45)
+    .springify()
+    .damping(motion.softSpring.damping)
+    .stiffness(motion.softSpring.stiffness);
+
+export const exitFade = FadeOut.duration(motion.duration.fast);
+
+export function StaggerItem({
+  index = 0,
+  children,
+  style,
+}: {
+  index?: number;
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Animated.View entering={enterUp(index)} style={style}>
+      {children}
+    </Animated.View>
+  );
+}
+
+export function FadeMount({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <Animated.View entering={enterUp(0)} exiting={exitFade} style={style}>
+      {children}
+    </Animated.View>
+  );
+}
+
+export function PressScale({
+  children,
+  style,
+  scaleTo = 0.96,
+  ...props
+}: PressableProps & { children: ReactNode; style?: StyleProp<ViewStyle>; scaleTo?: number }) {
+  const scale = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
+  return (
+    <AnimatedPressable
+      {...props}
+      onPressIn={(e) => {
+        scale.value = withSpring(scaleTo, motion.snappy);
+        props.onPressIn?.(e);
+      }}
+      onPressOut={(e) => {
+        scale.value = withSpring(1, motion.spring);
+        props.onPressOut?.(e);
+      }}
+      style={[style, animatedStyle]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+}
+
+export function useProgress(value: number, delay = 0): SharedValue<number> {
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withDelay(
+      delay,
+      withTiming(Math.max(0, Math.min(1, value)), {
+        duration: motion.duration.slow,
+        easing: Easing.out(Easing.cubic),
+      }),
+    );
+  }, [value, delay, progress]);
+  return progress;
+}
+
+export function useBarHeight(target: number, max = 1, delay = 0): SharedValue<number> {
+  const height = useSharedValue(0);
+  useEffect(() => {
+    const floor = target > 0 ? 0.14 : 0.05;
+    const ratio = max > 0 ? Math.max(floor, Math.min(1, target / max)) : floor;
+    height.value = withDelay(delay, withSpring(ratio, motion.softSpring));
+  }, [target, max, delay, height]);
+  return height;
+}
+
+export function AnimatedBar({
+  value,
+  max,
+  delay = 0,
+  active,
+  height = 120,
+  width = 28,
+  activeColor,
+  inactiveColor,
+}: {
+  value: number;
+  max: number;
+  delay?: number;
+  active?: boolean;
+  height?: number;
+  width?: number;
+  activeColor: string;
+  inactiveColor: string;
+}) {
+  const ratio = useBarHeight(value, max, delay);
+  const activeProgress = useSharedValue(active ? 1 : 0);
+
+  useEffect(() => {
+    activeProgress.value = withSpring(active ? 1 : 0, motion.softSpring);
+  }, [active, activeProgress]);
+
+  const style = useAnimatedStyle(() => {
+    const emphasis = activeProgress.value;
+    return {
+      height: interpolate(ratio.value, [0, 1], [6, height]),
+      opacity: interpolate(emphasis, [0, 1], [0.72, 1]),
+      transform: [{ scaleX: interpolate(emphasis, [0, 1], [0.9, 1]) }],
+    };
+  });
+
+  return (
+    <Animated.View
+      style={[
+        {
+          width,
+          borderRadius: width / 2,
+          overflow: 'hidden',
+          justifyContent: 'flex-end',
+          backgroundColor: active ? activeColor : inactiveColor,
+        },
+        style,
+      ]}
+    />
+  );
+}
+

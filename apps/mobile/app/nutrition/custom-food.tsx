@@ -1,0 +1,118 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { addCustomFood } from '@/src/data/db';
+import { useApp } from '@/src/state/app';
+import { Beat, BigInput, FinePrint, NumberDial, Stage, StageCTA, StageError, leaveStage, useBeats } from '@/src/ui/cinematic';
+
+const BEATS = ['name', 'kcal', 'protein', 'carbs', 'fat'] as const;
+
+export default function CustomFood() {
+  const { db, account } = useApp();
+  const pager = useBeats(BEATS);
+  const [name, setName] = useState('');
+  const [kcal, setKcal] = useState<number | null>(null);
+  const [protein, setProtein] = useState<number | null>(null);
+  const [carbs, setCarbs] = useState<number | null>(null);
+  const [fat, setFat] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { beat } = pager;
+
+  async function save() {
+    if (!db || !account) return;
+    const values = [kcal, protein, carbs, fat];
+    if (!name.trim() || values.some((value) => value == null || !Number.isFinite(value) || value < 0)) {
+      return setError('Name is required. Nutrients per 100 g must be zero or greater.');
+    }
+    const id = await addCustomFood(db, account.id, {
+      name,
+      per100g: { kcal: kcal!, proteinG: protein!, carbsG: carbs!, fatG: fat! },
+      allergens: [],
+    });
+    router.replace(`/nutrition/food/${id}`);
+  }
+
+  function advance() {
+    setError(null);
+    if (beat === 'name' && !name.trim()) return setError('Give the food a name.');
+    if (beat === 'kcal' && (kcal == null || kcal < 0)) return setError('Enter calories per 100 g (0 or more).');
+    if (beat === 'protein' && (protein == null || protein < 0)) return setError('Enter protein per 100 g.');
+    if (beat === 'carbs' && (carbs == null || carbs < 0)) return setError('Enter carbs per 100 g.');
+    if (pager.atEnd) return save();
+    pager.next();
+  }
+
+  const copy =
+    beat === 'name'
+      ? { key: 'name', eyebrow: 'Custom food', title: 'Name this *food*', subtitle: 'Your entry, per 100 g — not a verified database record.' }
+      : beat === 'kcal'
+        ? { key: 'kcal', eyebrow: name || 'Custom food', title: 'Calories per *100 g*', subtitle: 'Zero is fine for water-like entries.' }
+        : beat === 'protein'
+          ? { key: 'protein', eyebrow: name || 'Custom food', title: 'Protein per *100 g*', subtitle: 'Grams of protein in 100 g.' }
+          : beat === 'carbs'
+            ? { key: 'carbs', eyebrow: name || 'Custom food', title: 'Carbs per *100 g*', subtitle: 'Total carbohydrate, including fiber and sugar.' }
+            : { key: 'fat', eyebrow: name || 'Custom food', title: 'Fat per *100 g*', subtitle: 'Next you’ll set the serving size.' };
+
+  return (
+    <Stage
+      photo="breakfast"
+      chapters={[
+        { id: 'capture', label: 'Capture' },
+        { id: 'confirm', label: 'Confirm' },
+      ]}
+      active={0}
+      step={{ index: pager.index, count: pager.count }}
+      copy={copy}
+      atStart={pager.atStart}
+      onBack={
+        pager.atStart
+          ? leaveStage
+          : () => {
+              setError(null);
+              pager.back();
+            }
+      }
+      footer={
+        <>
+          <StageError message={error ?? undefined} />
+          <StageCTA
+            id={beat}
+            label={pager.atEnd ? 'Save & set serving' : 'Continue'}
+            tone={beat === 'name' && !name.trim() ? 'skip' : 'commit'}
+            onPress={advance}
+          />
+        </>
+      }
+    >
+      <Beat id={beat} direction={pager.direction}>
+        {beat === 'name' ? (
+          <BigInput
+            label="Food name"
+            value={name}
+            onChangeText={(value) => {
+              setError(null);
+              setName(value);
+            }}
+            placeholder="Homemade bowl"
+            autoFocus
+            autoCapitalize="sentences"
+            returnKeyType="next"
+            onSubmitEditing={advance}
+          />
+        ) : null}
+        {beat === 'kcal' ? (
+          <NumberDial label="Calories" value={kcal} onChange={setKcal} min={0} max={900} placeholder={150} unit="kcal" spacing={10} onClear={() => setKcal(null)} clearLabel="Clear" />
+        ) : null}
+        {beat === 'protein' ? (
+          <NumberDial label="Protein" value={protein} onChange={setProtein} min={0} max={100} placeholder={10} unit="g" spacing={8} onClear={() => setProtein(null)} clearLabel="Clear" />
+        ) : null}
+        {beat === 'carbs' ? (
+          <NumberDial label="Carbs" value={carbs} onChange={setCarbs} min={0} max={100} placeholder={20} unit="g" spacing={8} onClear={() => setCarbs(null)} clearLabel="Clear" />
+        ) : null}
+        {beat === 'fat' ? (
+          <NumberDial label="Fat" value={fat} onChange={setFat} min={0} max={100} placeholder={5} unit="g" spacing={8} onClear={() => setFat(null)} clearLabel="Clear" />
+        ) : null}
+      </Beat>
+      <FinePrint>All values are per 100 g. Serving size comes next.</FinePrint>
+    </Stage>
+  );
+}

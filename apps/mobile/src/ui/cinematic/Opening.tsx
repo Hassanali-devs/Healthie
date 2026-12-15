@@ -1,0 +1,192 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { PhotoKey } from '../photos';
+import { useTheme } from '../theme';
+import { ChapterRail } from './ChapterRail';
+import { useStageMetrics } from './metrics';
+import type { Chapter } from './narrative';
+import { Backdrop } from './Stage';
+
+const settleIn = Easing.bezier(0.16, 1, 0.3, 1);
+
+/** The opening sequence, in ms after mount: brand, title lines, logline, call to action, then the chapters ahead. */
+const CUE = { brand: 180, title: 340, line: 140, logline: 760, action: 920, chapters: 1100 } as const;
+/** How long each lead holds the frame before the reel dissolves to the next. */
+const SCENE_HOLD = 7000;
+/** Room inside each title line's mask so the text shadow isn't clipped. */
+const MASK_PAD = 12;
+
+// Shared values rather than entering keyframes: Reanimated web freezes custom keyframes at their snapshot size.
+function useCue(delay: number, duration = 760) {
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withDelay(delay, withTiming(1, { duration, easing: settleIn }));
+  }, [delay, duration, progress]);
+  return progress;
+}
+
+function Cue({ delay, rise = 16, children }: { delay: number; rise?: number; children: ReactNode }) {
+  const progress = useCue(delay);
+  const style = useAnimatedStyle(() => ({ opacity: progress.value, transform: [{ translateY: (1 - progress.value) * rise }] }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
+/** Steps through the leads while the screen has focus; Reduce Motion holds the first frame. */
+function useReel(scenes: readonly [PhotoKey, ...PhotoKey[]]) {
+  const reduceMotion = useReducedMotion();
+  const [index, setIndex] = useState(0);
+  const count = scenes.length;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (reduceMotion || count < 2) return undefined;
+      const timer = setInterval(() => setIndex((current) => (current + 1) % count), SCENE_HOLD);
+      return () => clearInterval(timer);
+    }, [reduceMotion, count]),
+  );
+
+  return scenes[index % count] ?? scenes[0];
+}
+
+function Brand() {
+  const theme = useTheme();
+  const progress = useCue(CUE.brand, 900);
+  const mark = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ rotate: `${(progress.value - 1) * 90}deg` }, { scale: 0.6 + progress.value * 0.4 }],
+  }));
+  const word = useAnimatedStyle(() => ({ opacity: progress.value, transform: [{ translateX: (progress.value - 1) * 12 }] }));
+
+  return (
+    <View style={styles.brand}>
+      <Animated.View aria-hidden style={[styles.mark, { backgroundColor: theme.primary }, mark]}>
+        <Text style={[styles.markGlyph, { color: theme.onPrimary }]}>+</Text>
+      </Animated.View>
+      <Animated.Text style={[styles.wordmark, word]}>formiq</Animated.Text>
+    </View>
+  );
+}
+
+/** One line of the title rising out of its own mask; *asterisks* mark the lime word, as in MirrorCopy. */
+function TitleLine({ line, delay }: { line: string; delay: number }) {
+  const theme = useTheme();
+  const { displaySize } = useStageMetrics();
+  const lineHeight = Math.round(displaySize * 1.04);
+  const travel = lineHeight + MASK_PAD;
+  const progress = useCue(delay, 980);
+  const rise = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.4], [0, 1], Extrapolation.CLAMP),
+    transform: [{ translateY: (1 - progress.value) * travel }],
+  }));
+
+  return (
+    <View style={styles.mask}>
+      <Animated.Text style={[styles.title, { fontSize: displaySize, lineHeight, letterSpacing: -displaySize * 0.035 }, rise]}>
+        {line.split('*').map((part, index) =>
+          index % 2 ? (
+            <Text key={index} style={{ color: theme.primary }}>
+              {part}
+            </Text>
+          ) : (
+            part
+          ),
+        )}
+      </Animated.Text>
+    </View>
+  );
+}
+
+function TitleCard({ title, subtitle }: { title: string; subtitle?: string }) {
+  return (
+    <View style={styles.card}>
+      <Brand />
+      <View accessible accessibilityRole="header" accessibilityLabel={title.replace(/\*/g, '').replace(/\n/g, ' ')}>
+        {title.split('\n').map((line, index) => (
+          <TitleLine key={index} line={line} delay={CUE.title + index * CUE.line} />
+        ))}
+      </View>
+      {subtitle ? (
+        <Cue delay={CUE.logline} rise={10}>
+          <Text style={styles.subtitle}>{subtitle}</Text>
+        </Cue>
+      ) : null}
+    </View>
+  );
+}
+
+type OpeningStageProps = {
+  scenes: readonly [PhotoKey, ...PhotoKey[]];
+  /** Drawn unlit, with the first one live, as a hint of the story ahead. */
+  chapters: Chapter[];
+  /** Each `\n` starts a new line of the title reveal. */
+  title: string;
+  subtitle?: string;
+  footer: ReactNode;
+};
+
+/** The story's title card: a breathing reel of the leads, the chapters still to come and one call to action. */
+export function OpeningStage({ scenes, chapters, title, subtitle, footer }: OpeningStageProps) {
+  const insets = useSafeAreaInsets();
+  const { width, dual, isDesktop, gutter, column } = useStageMetrics();
+  const scene = useReel(scenes);
+  const lead = dual ? width * 0.5 : 0;
+
+  return (
+    <View style={styles.root}>
+      <Backdrop photo={scene} poster />
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={[
+          styles.frame,
+          { paddingTop: insets.top + 6, paddingBottom: Math.max(insets.bottom, 16), paddingLeft: gutter + lead, paddingRight: gutter },
+        ]}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        <View aria-hidden style={[styles.topBar, { maxWidth: column }]}>
+          <ChapterRail chapters={chapters} active={0} revealAt={CUE.chapters} />
+        </View>
+        <View style={[styles.body, { justifyContent: isDesktop ? 'center' : 'flex-end' }]}>
+          <View style={{ width: '100%', maxWidth: column }}>
+            <TitleCard title={title} subtitle={subtitle} />
+            <Cue delay={CUE.action}>{footer}</Cue>
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const shade = {
+  textShadowColor: 'rgba(0,0,0,0.35)',
+  textShadowOffset: { width: 0, height: 2 },
+  textShadowRadius: 14,
+};
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#000000' },
+  fill: { flex: 1 },
+  frame: { flexGrow: 1 },
+  topBar: { width: '100%', minHeight: 48, justifyContent: 'center' },
+  body: { flexGrow: 1, paddingTop: 24 },
+  card: { marginBottom: 26 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 18 },
+  mark: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  markGlyph: { fontSize: 20, lineHeight: 22, fontWeight: '800' },
+  wordmark: { color: '#FFFFFF', fontSize: 22, fontWeight: '800', letterSpacing: -0.5, ...shade },
+  mask: { overflow: 'hidden', paddingVertical: MASK_PAD, marginVertical: -MASK_PAD },
+  title: { color: '#FFFFFF', fontWeight: '800', ...shade },
+  subtitle: { color: 'rgba(255,255,255,0.74)', fontSize: 16, lineHeight: 22, marginTop: 14, maxWidth: 420 },
+});

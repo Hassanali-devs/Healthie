@@ -1,0 +1,22 @@
+{
+  "reference_count": 61,
+  "png_dimensions": [
+    1206,
+    2622
+  ],
+  "all_ids_unique_and_sequential": true,
+  "original_20_match_v2_png_and_html": true,
+  "original_60_match_v3_png_and_html": true,
+  "route_map_rows": 61,
+  "master_prompt_rows": 61,
+  "gallery_cards": 61,
+  "manifest_records": 61,
+  "all_local_html_links_resolve": true,
+  "new_screen_render_check": {
+    "id": 61,
+    "contentBottom": 733,
+    "controlTop": 763,
+    "broken": 0
+  },
+  "native_implementation_and_device_tests": "not performed; design handoff only"
+}
