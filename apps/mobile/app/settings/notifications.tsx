@@ -90,9 +90,17 @@ export default function Notifications() {
     setSaved(true);
   }
 
-  function advance() {
-    if (pager.atEnd) return save();
-    pager.next();
+  async function advance() {
+    if (!pager.atEnd) {
+      pager.next();
+      return;
+    }
+    // After a successful save the CTA becomes "Done" — leave instead of re-saving.
+    if (saved) {
+      leaveStage();
+      return;
+    }
+    await save();
   }
 
   const selected = [
@@ -109,7 +117,7 @@ export default function Notifications() {
       copy={reminders.copy(beat, draft)}
       atStart={pager.atStart}
       onBack={pager.atStart ? leaveStage : pager.back}
-      footer={<StageCTA id={beat} {...reminders.cta(beat, draft)} onPress={advance} />}
+      footer={<StageCTA id={`${beat}-${saved ? 'done' : 'save'}`} {...reminders.cta(beat, draft)} onPress={advance} />}
     >
       <Beat id={beat} direction={pager.direction}>
         {beat === 'nudges' ? (
