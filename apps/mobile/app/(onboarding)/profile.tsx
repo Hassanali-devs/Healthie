@@ -41,6 +41,7 @@ export default function ProfileSetup() {
   const [error, setError] = useState<string | null>(null);
   const savedHeight = profile?.heightCm ?? null;
   const savedWeight = profile?.weightKg ?? null;
+  const savedTarget = profile?.targetWeightKg ?? null;
   const { beat } = pager;
   const story = {
     ...storyOf(profile, account),
