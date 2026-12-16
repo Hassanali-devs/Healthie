@@ -33,7 +33,8 @@ const backdropIn =
   Platform.OS === 'web'
     ? FadeIn.duration(1000)
     : new Keyframe({
-        0: { opacity: 0, transform: [{ scale: 1.1 }] },
+        // Stay ≤ 1 — scaling a still above 1 rasterizes it blurry on iOS until it settles.
+        0: { opacity: 0, transform: [{ scale: 0.985 }] },
         100: { opacity: 1, transform: [{ scale: 1 }], easing: settleIn },
       }).duration(1300);
 
@@ -53,22 +54,18 @@ function useCue(delay: number, duration = 640): SharedValue<number> {
   return progress;
 }
 
-/** The last chapter a title card played for, so moving within a chapter or stepping back stays quiet. */
-const lastCard = { rail: '', active: -1 };
-
 export function useChapterCard(chapters: Chapter[], active: number, enabled: boolean) {
   const reduceMotion = useReducedMotion();
   const rail = chapters.map((chapter) => chapter.id).join('|');
   const label = chapters[active]?.label;
   const [card, setCard] = useState<{ key: string; number: number; label: string } | null>(null);
+  const [seen, setSeen] = useState({ rail: '', active: -1 });
 
-  useEffect(() => {
-    const fresh = rail !== lastCard.rail || active > lastCard.active;
-    lastCard.rail = rail;
-    lastCard.active = active;
-    if (!fresh || !enabled || reduceMotion || !label) return;
-    setCard({ key: `${rail}#${active}`, number: active + 1, label });
-  }, [rail, active, label, enabled, reduceMotion]);
+  if (enabled && !reduceMotion && label && (rail !== seen.rail || active !== seen.active)) {
+    const fresh = rail !== seen.rail || active > seen.active;
+    setSeen({ rail, active });
+    if (fresh) setCard({ key: `${rail}#${active}`, number: active + 1, label });
+  }
 
   return card;
 }
@@ -80,7 +77,7 @@ export function leaveStage() {
 }
 
 type StageProps = {
-  /** Lifestyle PhotoKey or a FORMIQ exercise still id. */
+  /** Lifestyle PhotoKey or a FLEX exercise still id. */
   photo: PhotoKey | string;
   chapters: Chapter[];
   active: number;
@@ -182,31 +179,43 @@ export function Stage({ photo, chapters, active, step, copy, echo, onBack, atSta
   );
 }
 
-/** Between acts the frame dims and the chapter's number and name rise out of the dark, then lift away. Never blocks a tap. */
+/**
+ * Chapter title plate: drops in under the top rail, then lifts away.
+ * Kept clear of the mirrored copy / inputs so the beat never covers what you're answering.
+ */
 export function ChapterCard({ number, label, total }: { number: number; label: string; total: number }) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { width, dual, gutter, displaySize } = useStageMetrics();
-  const reveal = useCue(0, 760);
-  const lift = useCue(1300, 560);
-  const numeralSize = Math.round(displaySize * 1.35);
+  const reveal = useCue(0, 720);
+  const lift = useCue(1180, 520);
+  const numeralSize = Math.round(displaySize * 0.92);
   const lead = dual ? width * 0.5 : 0;
+  // Sit just under the stage chrome (safe area + top bar) so the plate never lands on the form.
+  const top = insets.top + 58;
 
-  const veil = useAnimatedStyle(() => ({ opacity: Math.min(1, reveal.value * 3) * 0.62 * (1 - lift.value) }));
-  const frame = useAnimatedStyle(() => ({ opacity: 1 - lift.value, transform: [{ translateY: -lift.value * 18 }] }));
-  const numeral = useAnimatedStyle(() => {
-    const t = settleCurve(reveal.value * 1.1);
-    return { opacity: Math.min(1, t * 2), transform: [{ translateY: (1 - t) * numeralSize }] };
+  const veil = useAnimatedStyle(() => ({ opacity: Math.min(1, reveal.value * 2.4) * 0.34 * (1 - lift.value) }));
+  const frame = useAnimatedStyle(() => {
+    const enter = settleCurve(reveal.value);
+    return {
+      opacity: Math.min(1, enter * 1.35) * (1 - lift.value),
+      transform: [{ translateY: (1 - enter) * -36 - lift.value * 42 }],
+    };
   });
-  const rule = useAnimatedStyle(() => ({ transform: [{ scaleX: settleCurve((reveal.value - 0.15) * 1.4) }] }));
+  const numeral = useAnimatedStyle(() => {
+    const t = settleCurve(reveal.value * 1.15);
+    return { opacity: Math.min(1, t * 2), transform: [{ translateY: (1 - t) * -22 }] };
+  });
+  const rule = useAnimatedStyle(() => ({ transform: [{ scaleX: settleCurve((reveal.value - 0.12) * 1.45) }] }));
   const name = useAnimatedStyle(() => {
-    const t = settleCurve((reveal.value - 0.22) * 1.35);
-    return { opacity: t, transform: [{ translateY: (1 - t) * 34 }] };
+    const t = settleCurve((reveal.value - 0.18) * 1.4);
+    return { opacity: t, transform: [{ translateY: (1 - t) * -16 }] };
   });
 
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.cardVeil, veil]} />
-      <Animated.View style={[styles.cardFrame, { paddingLeft: gutter + lead, paddingRight: gutter }, frame]}>
+      <Animated.View style={[styles.cardVeil, { height: top + 168 }, veil]} />
+      <Animated.View style={[styles.cardFrame, { paddingTop: top, paddingLeft: gutter + lead, paddingRight: gutter }, frame]}>
         <Text style={[styles.cardKicker, { color: theme.primary }]}>Chapter</Text>
         <View style={styles.cardMask}>
           <Animated.Text style={[styles.cardNumeral, { color: theme.primary, fontSize: numeralSize, lineHeight: Math.round(numeralSize * 1.02), letterSpacing: -numeralSize * 0.05 }, numeral]}>
@@ -216,7 +225,7 @@ export function ChapterCard({ number, label, total }: { number: number; label: s
         </View>
         <Animated.View style={[styles.cardRule, { backgroundColor: theme.primary }, rule]} />
         <View style={styles.cardMask}>
-          <Animated.Text style={[styles.cardName, { fontSize: Math.round(displaySize * 0.62) }, name]}>{label}</Animated.Text>
+          <Animated.Text style={[styles.cardName, { fontSize: Math.round(displaySize * 0.48) }, name]}>{label}</Animated.Text>
         </View>
       </Animated.View>
     </View>
@@ -427,7 +436,11 @@ export function StageCTA({
     color: interpolateColor(commit.value, [0, 1], ['#FFFFFF', theme.onPrimary]),
     transform: [{ translateX: flare.value * 7 }],
   }));
-  const swell = useAnimatedStyle(() => ({ transform: [{ scale: 1 + flare.value * 0.035 }] }));
+  const swell = useAnimatedStyle(() => ({
+    // Opacity swell only — scale > 1 softens the CTA label on iOS.
+    opacity: 1 - flare.value * 0.04,
+    transform: [{ translateY: -flare.value * 1.5 }],
+  }));
 
   async function press() {
     if (busy || disabled) return;
@@ -499,14 +512,15 @@ const styles = StyleSheet.create({
   // Bundled stills carry their pixel size as a default width/height, which outranks absoluteFill's insets.
   ambient: { width: '100%', height: '100%', opacity: 0.85, transform: [{ scale: 1.15 }] },
   dip: { backgroundColor: '#000000' },
-  cardVeil: { backgroundColor: '#000000' },
-  cardFrame: { flex: 1, justifyContent: 'center' },
-  cardKicker: { fontSize: 12, fontWeight: '800', letterSpacing: 2.4, textTransform: 'uppercase', marginBottom: 2 },
-  cardMask: { overflow: 'hidden', paddingVertical: 6, marginVertical: -6 },
-  cardNumeral: { fontWeight: '800', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(0,0,0,0.4)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 18 },
-  cardTotal: { fontSize: 22, letterSpacing: 0.4, color: 'rgba(255,255,255,0.45)' },
-  cardRule: { width: 64, height: 2, borderRadius: 1, marginTop: 10, marginBottom: 14, transformOrigin: 'left' },
-  cardName: { color: '#FFFFFF', fontWeight: '800', letterSpacing: -0.8, textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 14 },
+  // Soft wash only behind the top plate — form copy below stays readable.
+  cardVeil: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: '#000000' },
+  cardFrame: { alignItems: 'flex-start' },
+  cardKicker: { fontSize: 11, fontWeight: '800', letterSpacing: 2.4, textTransform: 'uppercase', marginBottom: 0 },
+  cardMask: { overflow: 'hidden', paddingVertical: 4, marginVertical: -4 },
+  cardNumeral: { fontWeight: '800', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(0,0,0,0.4)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 14 },
+  cardTotal: { fontSize: 18, letterSpacing: 0.4, color: 'rgba(255,255,255,0.45)' },
+  cardRule: { width: 48, height: 2, borderRadius: 1, marginTop: 6, marginBottom: 8, transformOrigin: 'left' },
+  cardName: { color: '#FFFFFF', fontWeight: '800', letterSpacing: -0.6, textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 12 },
   topBar: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 8 },
   back: {
     width: 40,
@@ -534,7 +548,7 @@ const styles = StyleSheet.create({
   },
   ctaSurface: { borderRadius: 29, borderWidth: 1 },
   ctaGlow: {
-    shadowColor: '#C8FF32',
+    shadowColor: '#C7FF32',
     shadowOpacity: 0.32,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 6 },

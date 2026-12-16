@@ -1,4 +1,4 @@
-import { motion } from '@formiq/design-tokens';
+import { motion } from '@flex/design-tokens';
 import { type ReactNode, useEffect } from 'react';
 import { Pressable, type GestureResponderEvent, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
@@ -56,7 +56,7 @@ export function StaggerItem({
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Animated.View entering={enterUp(index, delay)} style={style}>
+    <Animated.View entering={enterUp(index, delay)} style={[{ alignSelf: 'stretch' }, style]}>
       {children}
     </Animated.View>
   );
@@ -70,6 +70,11 @@ export function FadeMount({ children, style }: { children: ReactNode; style?: St
   );
 }
 
+/** Reanimated shared values are mutable by design; keep writes out of the component body for the immutability rule. */
+function springShared(value: SharedValue<number>, to: number, config: Parameters<typeof withSpring>[1]) {
+  value.value = withSpring(to, config);
+}
+
 export function PressScale({
   children,
   style,
@@ -80,12 +85,21 @@ export function PressScale({
 }: PressableProps & {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
+  /**
+   * Kept for call-site compatibility. iOS pixelates text while scale ≠ 1, so press
+   * feedback uses opacity + a 1px settle instead of transforming the whole tree.
+   */
   scaleTo?: number;
   /** Semantic feedback; pass `none` when a parent already fires Sense. */
   sense?: SenseEvent | 'none';
 }) {
-  const scale = useSharedValue(1);
-  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const pressed = useSharedValue(0);
+  // Map historical scaleTo (e.g. 0.96) into a soft opacity dip — deeper shrink → stronger dim.
+  const dim = Math.min(0.18, Math.max(0.06, (1 - scaleTo) * 2.2));
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: 1 - pressed.value * dim,
+    transform: [{ translateY: pressed.value }],
+  }));
 
   function handlePress(event: GestureResponderEvent) {
     if (senseEvent !== 'none') void sense.play(senseEvent);
@@ -97,11 +111,11 @@ export function PressScale({
       {...props}
       onPress={onPress || senseEvent !== 'none' ? handlePress : undefined}
       onPressIn={(e) => {
-        scale.value = withSpring(scaleTo, motion.snappy);
+        springShared(pressed, 1, motion.snappy);
         props.onPressIn?.(e);
       }}
       onPressOut={(e) => {
-        scale.value = withSpring(1, motion.spring);
+        springShared(pressed, 0, motion.spring);
         props.onPressOut?.(e);
       }}
       style={[style, animatedStyle]}

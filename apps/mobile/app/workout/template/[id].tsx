@@ -1,4 +1,4 @@
-import { exerciseById } from '@formiq/fitness-engine';
+import { exerciseById } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Text } from 'react-native';
 import { getActiveSession, startSession } from '@/src/data/db';
@@ -9,12 +9,12 @@ import { Button, Screen, Section, StackHeader, Title } from '@/src/ui/kit';
 import { StaggerItem } from '@/src/ui/motion';
 import { sessionStill } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
-import { ExercisePreviewCard } from '@/src/ui/workout';
+import { ExercisePreviewCard, openSession } from '@/src/ui/workout';
 
 export default function WorkoutDetail() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, account, plan } = useApp();
+  const { db, account, plan, profile } = useApp();
   const weekday = id?.startsWith('plan-') ? Number(id.slice(5)) : -1;
   const day = plan?.plan.days[weekday];
 
@@ -22,7 +22,7 @@ export default function WorkoutDetail() {
     if (!db || !account || !day || day.kind !== 'training') return;
     const active = await getActiveSession(db, account.id);
     const session = active ?? (await startSession(db, account.id, day.label, day.exerciseIds, todayISO()));
-    router.push(`/workout/active/${session.id}`);
+    openSession(session.id);
   }
 
   if (!day) {
@@ -51,7 +51,7 @@ export default function WorkoutDetail() {
           }
           minutes={day.kind === 'rest' ? 0 : day.minutes}
           level={training ? `${count} exercises` : 'Recovery'}
-          image={sessionStill(day.label, day.exerciseIds)}
+          image={sessionStill(day.label, day.exerciseIds, profile?.sex)}
         />
       </StaggerItem>
 
@@ -72,6 +72,7 @@ export default function WorkoutDetail() {
                 key={exerciseId}
                 exercise={exercise}
                 index={1 + index}
+                sex={profile?.sex}
                 onPress={() => router.push(`/exercise/${exerciseId}`)}
               />
             );

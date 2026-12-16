@@ -1,0 +1,22 @@
+{
+  "brand": "FLEX",
+  "colors": {
+    "primary": "#C7FF32",
+    "background": "#000000",
+    "surface": "#1A1A1A",
+    "text": "#FFFFFF",
+    "textSecondary": "#A3A3A3",
+    "primaryOnLight": "#365600",
+    "textOnPrimary": "#000000"
+  },
+  "typography": {
+    "ios": "system",
+    "android": "system",
+    "wordmark": "outlined vector"
+  },
+  "logo": {
+    "clearSpace": "at least 10% of mark width",
+    "minMonogramPt": 24,
+    "minHorizontalPt": 100
+  }
+}

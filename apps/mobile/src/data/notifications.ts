@@ -50,7 +50,7 @@ export async function requestNotificationPermission(): Promise<'granted' | 'deni
 }
 
 /**
- * Cancels prior FORMIQ local schedules, then registers daily meal / workout / health nudges.
+ * Cancels prior FLEX local schedules, then registers daily meal / workout / health nudges.
  * Skips scheduling when permission is missing. Quiet hours are honored by shifting meal nudge out of the window.
  */
 export async function syncLocalNudges(prefs: NudgePrefs): Promise<{ scheduled: number; permission: string }> {
@@ -78,22 +78,22 @@ export async function syncLocalNudges(prefs: NudgePrefs): Promise<{ scheduled: n
   }
 
   if (prefs.meals) {
-    await daily('formiq.meals.lunch', 'Fuel check', 'Snap or log a meal when you can — nothing counts until you confirm.', 12, 30);
-    await daily('formiq.meals.evening', 'Evening plate?', 'A quick log keeps today’s balance honest.', 18, 30);
+    await daily('flex.meals.lunch', 'Fuel check', 'Snap or log a meal when you can — nothing counts until you confirm.', 12, 30);
+    await daily('flex.meals.evening', 'Evening plate?', 'A quick log keeps today’s balance honest.', 18, 30);
   }
   if (prefs.workouts) {
-    await daily('formiq.workouts.morning', 'Train today?', 'Open FORMIQ when you’re ready — your plan is on this device.', 9, 0);
+    await daily('flex.workouts.morning', 'Train today?', 'Open FLEX when you’re ready.', 9, 0);
   }
   if (prefs.health) {
-    await daily('formiq.health.midday', 'Health habit', 'After eating, a short walk is a lifestyle nudge — not a medical reading.', 13, 15);
+    await daily('flex.health.midday', 'Health habit', 'After eating, a short walk is a lifestyle nudge — not a medical reading.', 13, 15);
     await daily(
-      'formiq.health.meds',
+      'flex.health.meds',
       'Meds rhythm?',
-      'Optional check-in for timing habits only — FORMIQ never doses or changes meds.',
+      'Optional check-in for timing habits only — FLEX never doses or changes meds.',
       20,
       0,
     );
-    await daily('formiq.health.sleep', 'Sleep log', 'Self-report last night’s hours when you can — no wearable inventing.', 8, 0);
+    await daily('flex.health.sleep', 'Sleep log', 'How many hours did you sleep last night?', 8, 0);
   }
 
   return { scheduled, permission: 'granted' };

@@ -1,4 +1,4 @@
-import { validateNutritionGoal } from '@formiq/fitness-engine';
+import { validateNutritionGoal } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { getTargets, saveProfile, saveTargets } from '@/src/data/db';

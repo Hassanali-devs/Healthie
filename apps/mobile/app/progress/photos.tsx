@@ -63,19 +63,14 @@ export default function Photos() {
   return (
     <Screen>
       <StackHeader title="Photos" />
-      <Title subtitle="Private progress photos stay on this device. Nothing is uploaded.">Progress photos</Title>
+      <Title>Progress photos</Title>
 
       {!consented ? (
         <Note
           title="Consent required"
-          body="Photos are optional. FORMIQ will not estimate body fat from them. Grant consent only if you want local capture."
+          body="Photos are optional. FLEX will not estimate body fat from them."
         />
-      ) : (
-        <Note
-          title="Local only"
-          body="URIs are stored in on-device SQLite. Deleting a row removes the database entry; clear the camera roll separately if needed."
-        />
-      )}
+      ) : null}
 
       {!consented ? (
         <Button label="I consent to local progress photos" onPress={grantConsent} />

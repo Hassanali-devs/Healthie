@@ -1,20 +1,30 @@
-import { recipesAllowed, scaleRecipe, RECIPES } from '@formiq/fitness-engine';
+import { recipesAllowed, scaleRecipe, RECIPES } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { Pressable, Text } from 'react-native';
 import { addMeal } from '@/src/data/db';
-import { todayISO } from '@/src/data/dates';
+import { currentWeek, todayISO } from '@/src/data/dates';
+import { confirmMealPlanWeek, saveRecipeEvent } from '@/src/gamification';
 import { useApp } from '@/src/state/app';
-import { Card, Screen, StackHeader, Title } from '@/src/ui/kit';
+import { Button, Card, Screen, StackHeader, Title } from '@/src/ui/kit';
 import { useTheme } from '@/src/ui/theme';
 
 export default function MealPlan() {
   const theme = useTheme();
   const { db, account, profile } = useApp();
   const recipes = recipesAllowed(profile?.allergens ?? []);
+  const week = currentWeek();
   return (
     <Screen>
       <StackHeader title="Meal plan" right={<Pressable onPress={() => router.push('/nutrition/groceries')}><Text style={{ color: theme.primary }}>Grocery</Text></Pressable>} />
-      <Title subtitle="Recipes that contain a saved allergen are left out. Adding one logs it only after you tap Add.">Ideas</Title>
+      <Title>Ideas</Title>
+      <Button
+        label="Confirm this week’s meal plan"
+        variant="soft"
+        onPress={async () => {
+          if (!db || !account) return;
+          await confirmMealPlanWeek(db, account.id, `${week.from}_${week.to}`);
+        }}
+      />
       {recipes.map((recipe) => {
         const scaled = scaleRecipe(recipe, 1);
         return (
@@ -24,6 +34,7 @@ export default function MealPlan() {
             <Text style={{ color: theme.primary, marginTop: 8 }} onPress={() => router.push(`/nutrition/recipes/${recipe.id}`)}>Details</Text>
             <Text style={{ color: theme.primary, marginTop: 8 }} onPress={async () => {
               if (!db || !account) return;
+              await saveRecipeEvent(db, account.id, recipe.id);
               for (const item of scaled.items) {
                 await addMeal(db, account.id, { localDate: todayISO(), mealType: 'Lunch', food: { ...item.food, userId: null }, grams: item.grams, nutrients: item.nutrients });
               }

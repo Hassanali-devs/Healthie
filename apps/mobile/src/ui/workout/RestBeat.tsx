@@ -168,6 +168,47 @@ export function RestRing({ deadline, remaining, total, size }: { deadline: numbe
   );
 }
 
+/** Full-screen session clock: time since the start, ringed by the share of sets logged. */
+export function SessionRing({ elapsed, logged, total, size }: { elapsed: number; logged: number; total: number; size: number }) {
+  const theme = useTheme();
+  const clock = useClockType();
+  const stroke = 6;
+  const radius = size / 2 - stroke;
+  const circumference = 2 * Math.PI * radius;
+  const share = total > 0 ? Math.min(1, logged / total) : 0;
+  const center = size / 2;
+
+  return (
+    <View
+      accessible
+      accessibilityRole="timer"
+      accessibilityLabel={`${spokenClock(elapsed)} into the workout, ${logged} of ${total} sets logged`}
+      style={[styles.ring, { width: size, height: size }]}
+    >
+      <Svg width={size} height={size}>
+        <Circle cx={center} cy={center} r={radius} stroke="rgba(255,255,255,0.14)" strokeWidth={stroke} fill="rgba(0,0,0,0.32)" />
+        {share > 0 ? (
+          <Circle
+            cx={center}
+            cy={center}
+            r={radius}
+            stroke={theme.primary}
+            strokeWidth={stroke}
+            fill="none"
+            strokeLinecap="round"
+            strokeDasharray={[circumference * share, circumference]}
+            transform={`rotate(-90 ${center} ${center})`}
+          />
+        ) : null}
+      </Svg>
+      <View style={[StyleSheet.absoluteFill, styles.ringCenter]}>
+        <Text style={[styles.clock, clock, { color: '#FFFFFF' }]}>{formatClock(elapsed)}</Text>
+        <Text style={styles.ringCaption}>{`${logged} of ${total} sets`}</Text>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   beat: { alignSelf: 'stretch', paddingBottom: 18 },
   eyebrow: { fontSize: 11.5, fontWeight: '800', letterSpacing: 2.4, textTransform: 'uppercase', marginBottom: 2 },

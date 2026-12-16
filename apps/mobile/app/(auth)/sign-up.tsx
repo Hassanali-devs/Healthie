@@ -2,11 +2,11 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { createUser, saveVerifyCode } from '@/src/data/db';
 import { emailProblem, hashPassword, localCode, newSalt, passwordProblem } from '@/src/data/auth';
+import { cloudAuthEnabled, cloudSignUp } from '@/src/data/cloudAuth';
 import { useApp } from '@/src/state/app';
 import {
   Beat,
   BigInput,
-  FinePrint,
   MarqueeChoice,
   Stage,
   StageCTA,
@@ -22,7 +22,7 @@ import {
 const BEATS: readonly AuthBeat[] = ['email', 'password', 'gates'];
 
 const GATES: ChoiceOption<'adult' | 'consent'>[] = [
-  { value: 'adult', label: 'I am 18 or older', detail: 'FORMIQ is built for adults' },
+  { value: 'adult', label: 'I am 18 or older', detail: 'FLEX is built for adults' },
   { value: 'consent', label: 'I agree to terms & privacy', detail: 'Required before an account is created' },
 ];
 
@@ -58,13 +58,25 @@ export default function SignUp() {
     }
     if (!adult) {
       pager.goTo('gates');
-      return setError('FORMIQ is for adults. Confirm that you are 18 or older.');
+      return setError('FLEX is for adults. Confirm that you are 18 or older.');
     }
     if (!consent) {
       pager.goTo('gates');
       return setError('Consent is required before an account is created.');
     }
     try {
+      if (cloudAuthEnabled()) {
+        const cloud = await cloudSignUp({ db, email, password });
+        if (!cloud.ok) return setError(cloud.message);
+        await setSession(cloud.userId);
+        if (cloud.needsEmailConfirm) {
+          router.replace('/(auth)/verify');
+          return;
+        }
+        router.replace('/');
+        return;
+      }
+
       const salt = newSalt();
       const account = await createUser(db, {
         email,
@@ -77,7 +89,7 @@ export default function SignUp() {
       await setSession(account.id);
       router.replace({ pathname: '/(auth)/verify', params: { devCode: code } });
     } catch {
-      setError('An account with that email already exists, or it could not be saved on this device.');
+      setError('An account with that email already exists.');
     }
   }
 
@@ -143,26 +155,23 @@ export default function SignUp() {
         ) : null}
 
         {beat === 'password' ? (
-          <>
-            <BigInput
-              label="Password"
-              value={password}
-              onChangeText={(value) => {
-                setError(null);
-                setPassword(value);
-              }}
-              placeholder="••••••••"
-              autoFocus
-              autoCapitalize="none"
-              autoComplete="new-password"
-              autoCorrect={false}
-              secureTextEntry
-              textContentType="newPassword"
-              returnKeyType="next"
-              onSubmitEditing={advance}
-            />
-            <FinePrint>Password storage here is not a production identity system.</FinePrint>
-          </>
+          <BigInput
+            label="Password"
+            value={password}
+            onChangeText={(value) => {
+              setError(null);
+              setPassword(value);
+            }}
+            placeholder="••••••••"
+            autoFocus
+            autoCapitalize="none"
+            autoComplete="new-password"
+            autoCorrect={false}
+            secureTextEntry
+            textContentType="newPassword"
+            returnKeyType="next"
+            onSubmitEditing={advance}
+          />
         ) : null}
 
         {beat === 'gates' ? (

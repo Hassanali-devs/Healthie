@@ -1,4 +1,4 @@
-import { COMMON_MEDICATIONS, type MedicationEntry, type MedicationId } from '@formiq/fitness-engine';
+import { COMMON_MEDICATIONS, type MedicationEntry, type MedicationId } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { emptyProfile, saveProfile } from '@/src/data/db';
@@ -95,7 +95,7 @@ export default function MedicationsScreen() {
         />
       ) : null}
       <FinePrint title="Never dosing advice">
-        FORMIQ will not tell you to start, stop, or change a medication. Emergencies go to local care — not this app.
+        FLEX will not tell you to start, stop, or change a medication. Emergencies go to local care — not this app.
       </FinePrint>
     </Stage>
   );

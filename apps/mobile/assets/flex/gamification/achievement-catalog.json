@@ -1,0 +1,1642 @@
+[
+  {
+    "id": "first-spark",
+    "number": 1,
+    "title": "First Spark",
+    "category": "Training",
+    "unlockRule": "Complete and save first valid workout",
+    "target": 1,
+    "unit": "workouts",
+    "unlocked": "gamification/achievements/unlocked/01-first-spark.png",
+    "locked": "gamification/achievements/locked/01-first-spark.png",
+    "originalCrop": "gamification/achievements/original-crops/01-first-spark.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-01.png",
+    "sourceCrop": [
+      0,
+      0,
+      362,
+      362
+    ],
+    "sourceResolution": [
+      362,
+      362
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      },
+      {
+        "referenceId": 35,
+        "route": "/workout/history",
+        "screen": "Workout history"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "on-fire",
+    "number": 2,
+    "title": "On Fire",
+    "category": "Consistency",
+    "unlockRule": "Meet chosen activity or recovery plan on 7 consecutive local days",
+    "target": 7,
+    "unit": "days",
+    "unlocked": "gamification/achievements/unlocked/02-on-fire.png",
+    "locked": "gamification/achievements/locked/02-on-fire.png",
+    "originalCrop": "gamification/achievements/original-crops/02-on-fire.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-01.png",
+    "sourceCrop": [
+      362,
+      0,
+      724,
+      362
+    ],
+    "sourceResolution": [
+      362,
+      362
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 5,
+        "route": "/(tabs)/today",
+        "screen": "Today dashboard"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "unstoppable",
+    "number": 3,
+    "title": "Unstoppable",
+    "category": "Consistency",
+    "unlockRule": "Meet chosen activity or recovery plan on 30 consecutive local days",
+    "target": 30,
+    "unit": "days",
+    "unlocked": "gamification/achievements/unlocked/03-unstoppable.png",
+    "locked": "gamification/achievements/locked/03-unstoppable.png",
+    "originalCrop": "gamification/achievements/original-crops/03-unstoppable.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-01.png",
+    "sourceCrop": [
+      724,
+      0,
+      1086,
+      362
+    ],
+    "sourceResolution": [
+      362,
+      362
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 5,
+        "route": "/(tabs)/today",
+        "screen": "Today dashboard"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "early-rise",
+    "number": 4,
+    "title": "Early Rise",
+    "category": "Consistency",
+    "unlockRule": "Complete a planned workout or mobility session during a user-selected morning window on 5 distinct days",
+    "target": 5,
+    "unit": "days",
+    "unlocked": "gamification/achievements/unlocked/04-early-rise.png",
+    "locked": "gamification/achievements/locked/04-early-rise.png",
+    "originalCrop": "gamification/achievements/original-crops/04-early-rise.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-01.png",
+    "sourceCrop": [
+      1086,
+      0,
+      1448,
+      362
+    ],
+    "sourceResolution": [
+      362,
+      362
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "iron-mode",
+    "number": 5,
+    "title": "Iron Mode",
+    "category": "Training",
+    "unlockRule": "Save 50 qualifying strength workouts",
+    "target": 50,
+    "unit": "workouts",
+    "unlocked": "gamification/achievements/unlocked/05-iron-mode.png",
+    "locked": "gamification/achievements/locked/05-iron-mode.png",
+    "originalCrop": "gamification/achievements/original-crops/05-iron-mode.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-01.png",
+    "sourceCrop": [
+      0,
+      362,
+      362,
+      718
+    ],
+    "sourceResolution": [
+      362,
+      356
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      },
+      {
+        "referenceId": 35,
+        "route": "/workout/history",
+        "screen": "Workout history"
+      },
+      {
+        "referenceId": 37,
+        "route": "/workout/records",
+        "screen": "Personal records"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "barbell-club",
+    "number": 6,
+    "title": "Barbell Club",
+    "category": "Training",
+    "unlockRule": "Complete 10 sessions with at least one confirmed barbell set",
+    "target": 10,
+    "unit": "workouts",
+    "unlocked": "gamification/achievements/unlocked/06-barbell-club.png",
+    "locked": "gamification/achievements/locked/06-barbell-club.png",
+    "originalCrop": "gamification/achievements/original-crops/06-barbell-club.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-01.png",
+    "sourceCrop": [
+      362,
+      362,
+      724,
+      718
+    ],
+    "sourceResolution": [
+      362,
+      356
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      },
+      {
+        "referenceId": 35,
+        "route": "/workout/history",
+        "screen": "Workout history"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "kettlebell-club",
+    "number": 7,
+    "title": "Kettlebell Club",
+    "category": "Training",
+    "unlockRule": "Complete 10 sessions with at least one confirmed kettlebell set",
+    "target": 10,
+    "unit": "workouts",
+    "unlocked": "gamification/achievements/unlocked/07-kettlebell-club.png",
+    "locked": "gamification/achievements/locked/07-kettlebell-club.png",
+    "originalCrop": "gamification/achievements/original-crops/07-kettlebell-club.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-01.png",
+    "sourceCrop": [
+      724,
+      362,
+      1086,
+      718
+    ],
+    "sourceResolution": [
+      362,
+      356
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      },
+      {
+        "referenceId": 35,
+        "route": "/workout/history",
+        "screen": "Workout history"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "personal-best",
+    "number": 8,
+    "title": "Personal Best",
+    "category": "Strength",
+    "unlockRule": "Log first valid personal record compared with a comparable prior performance",
+    "target": 1,
+    "unit": "records",
+    "unlocked": "gamification/achievements/unlocked/08-personal-best.png",
+    "locked": "gamification/achievements/locked/08-personal-best.png",
+    "originalCrop": "gamification/achievements/original-crops/08-personal-best.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-01.png",
+    "sourceCrop": [
+      1086,
+      362,
+      1448,
+      718
+    ],
+    "sourceResolution": [
+      362,
+      356
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      },
+      {
+        "referenceId": 37,
+        "route": "/workout/records",
+        "screen": "Personal records"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "power-session",
+    "number": 9,
+    "title": "Power Session",
+    "category": "Training",
+    "unlockRule": "Complete 5 planned sessions with all required exercises or approved substitutions",
+    "target": 5,
+    "unit": "workouts",
+    "unlocked": "gamification/achievements/unlocked/09-power-session.png",
+    "locked": "gamification/achievements/locked/09-power-session.png",
+    "originalCrop": "gamification/achievements/original-crops/09-power-session.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-01.png",
+    "sourceCrop": [
+      0,
+      718,
+      362,
+      1086
+    ],
+    "sourceResolution": [
+      362,
+      368
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      },
+      {
+        "referenceId": 35,
+        "route": "/workout/history",
+        "screen": "Workout history"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "peak-performer",
+    "number": 10,
+    "title": "Peak Performer",
+    "category": "Progress",
+    "unlockRule": "Complete first personalized training program according to approved schedule and substitutions",
+    "target": 1,
+    "unit": "programs",
+    "unlocked": "gamification/achievements/unlocked/10-peak-performer.png",
+    "locked": "gamification/achievements/locked/10-peak-performer.png",
+    "originalCrop": "gamification/achievements/original-crops/10-peak-performer.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-01.png",
+    "sourceCrop": [
+      362,
+      718,
+      724,
+      1086
+    ],
+    "sourceResolution": [
+      362,
+      368
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 6,
+        "route": "/(tabs)/train",
+        "screen": "Training plan"
+      },
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "goal-crusher",
+    "number": 11,
+    "title": "Goal Crusher",
+    "category": "Progress",
+    "unlockRule": "Complete one user-selected eligible behavior goal (not a body-weight or calorie target)",
+    "target": 1,
+    "unit": "goals",
+    "unlocked": "gamification/achievements/unlocked/11-goal-crusher.png",
+    "locked": "gamification/achievements/locked/11-goal-crusher.png",
+    "originalCrop": "gamification/achievements/original-crops/11-goal-crusher.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-01.png",
+    "sourceCrop": [
+      724,
+      718,
+      1086,
+      1086
+    ],
+    "sourceResolution": [
+      362,
+      368
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 16,
+        "route": "/(tabs)/progress",
+        "screen": "Progress dashboard"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "locked-in",
+    "number": 12,
+    "title": "Locked In",
+    "category": "Consistency",
+    "unlockRule": "Complete one weekly plan including scheduled rest days",
+    "target": 1,
+    "unit": "weeks",
+    "unlocked": "gamification/achievements/unlocked/12-locked-in.png",
+    "locked": "gamification/achievements/locked/12-locked-in.png",
+    "originalCrop": "gamification/achievements/original-crops/12-locked-in.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-01.png",
+    "sourceCrop": [
+      1086,
+      718,
+      1448,
+      1086
+    ],
+    "sourceResolution": [
+      362,
+      368
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 5,
+        "route": "/(tabs)/today",
+        "screen": "Today dashboard"
+      },
+      {
+        "referenceId": 6,
+        "route": "/(tabs)/train",
+        "screen": "Training plan"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "hydration-habit",
+    "number": 13,
+    "title": "Hydration Habit",
+    "category": "Nutrition",
+    "unlockRule": "Record hydration on 7 distinct days; no volume threshold",
+    "target": 7,
+    "unit": "days",
+    "unlocked": "gamification/achievements/unlocked/13-hydration-habit.png",
+    "locked": "gamification/achievements/locked/13-hydration-habit.png",
+    "originalCrop": "gamification/achievements/original-crops/13-hydration-habit.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-02.png",
+    "sourceCrop": [
+      0,
+      0,
+      362,
+      362
+    ],
+    "sourceResolution": [
+      362,
+      362
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 46,
+        "route": "/nutrition/water",
+        "screen": "Water tracker"
+      },
+      {
+        "referenceId": 12,
+        "route": "/(tabs)/fuel",
+        "screen": "Nutrition dashboard"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "protein-aware",
+    "number": 14,
+    "title": "Protein Aware",
+    "category": "Nutrition",
+    "unlockRule": "Review protein information or log a meal with known protein on 7 distinct days; no intake quota",
+    "target": 7,
+    "unit": "days",
+    "unlocked": "gamification/achievements/unlocked/14-protein-aware.png",
+    "locked": "gamification/achievements/locked/14-protein-aware.png",
+    "originalCrop": "gamification/achievements/original-crops/14-protein-aware.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-02.png",
+    "sourceCrop": [
+      362,
+      0,
+      724,
+      362
+    ],
+    "sourceResolution": [
+      362,
+      362
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 12,
+        "route": "/(tabs)/fuel",
+        "screen": "Nutrition dashboard"
+      },
+      {
+        "referenceId": 43,
+        "route": "/nutrition/diary",
+        "screen": "Meal diary"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "food-journal",
+    "number": 15,
+    "title": "Food Journal",
+    "category": "Nutrition",
+    "unlockRule": "Confirm at least one food diary entry on 7 distinct days",
+    "target": 7,
+    "unit": "days",
+    "unlocked": "gamification/achievements/unlocked/15-food-journal.png",
+    "locked": "gamification/achievements/locked/15-food-journal.png",
+    "originalCrop": "gamification/achievements/original-crops/15-food-journal.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-02.png",
+    "sourceCrop": [
+      724,
+      0,
+      1086,
+      362
+    ],
+    "sourceResolution": [
+      362,
+      362
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 43,
+        "route": "/nutrition/diary",
+        "screen": "Meal diary"
+      },
+      {
+        "referenceId": 12,
+        "route": "/(tabs)/fuel",
+        "screen": "Nutrition dashboard"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "balanced-plate",
+    "number": 16,
+    "title": "Balanced Plate",
+    "category": "Nutrition",
+    "unlockRule": "Save 5 distinct recipes from the meal planner; no nutritional judgment",
+    "target": 5,
+    "unit": "recipes",
+    "unlocked": "gamification/achievements/unlocked/16-balanced-plate.png",
+    "locked": "gamification/achievements/locked/16-balanced-plate.png",
+    "originalCrop": "gamification/achievements/original-crops/16-balanced-plate.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-02.png",
+    "sourceCrop": [
+      1086,
+      0,
+      1448,
+      362
+    ],
+    "sourceResolution": [
+      362,
+      362
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 15,
+        "route": "/nutrition/meal-plan",
+        "screen": "Meal planner"
+      },
+      {
+        "referenceId": 44,
+        "route": "/nutrition/recipes/[id]",
+        "screen": "Recipe details"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "sleep-awareness",
+    "number": 17,
+    "title": "Sleep Awareness",
+    "category": "Recovery",
+    "unlockRule": "Record or import a valid sleep entry on 7 distinct days",
+    "target": 7,
+    "unit": "days",
+    "unlocked": "gamification/achievements/unlocked/17-sleep-awareness.png",
+    "locked": "gamification/achievements/locked/17-sleep-awareness.png",
+    "originalCrop": "gamification/achievements/original-crops/17-sleep-awareness.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-02.png",
+    "sourceCrop": [
+      0,
+      362,
+      362,
+      714
+    ],
+    "sourceResolution": [
+      362,
+      352
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 17,
+        "route": "/recovery",
+        "screen": "Recovery and sleep"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "recovery-first",
+    "number": 18,
+    "title": "Recovery First",
+    "category": "Recovery",
+    "unlockRule": "Complete a recovery check-in on 7 distinct days",
+    "target": 7,
+    "unit": "days",
+    "unlocked": "gamification/achievements/unlocked/18-recovery-first.png",
+    "locked": "gamification/achievements/locked/18-recovery-first.png",
+    "originalCrop": "gamification/achievements/original-crops/18-recovery-first.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-02.png",
+    "sourceCrop": [
+      362,
+      362,
+      724,
+      714
+    ],
+    "sourceResolution": [
+      362,
+      352
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 52,
+        "route": "/recovery/check-in",
+        "screen": "Recovery check-in"
+      },
+      {
+        "referenceId": 17,
+        "route": "/recovery",
+        "screen": "Recovery and sleep"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "move-freely",
+    "number": 19,
+    "title": "Move Freely",
+    "category": "Mobility",
+    "unlockRule": "Complete 5 planned mobility or stretching sessions",
+    "target": 5,
+    "unit": "sessions",
+    "unlocked": "gamification/achievements/unlocked/19-move-freely.png",
+    "locked": "gamification/achievements/locked/19-move-freely.png",
+    "originalCrop": "gamification/achievements/original-crops/19-move-freely.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-02.png",
+    "sourceCrop": [
+      724,
+      362,
+      1086,
+      714
+    ],
+    "sourceResolution": [
+      362,
+      352
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      },
+      {
+        "referenceId": 17,
+        "route": "/recovery",
+        "screen": "Recovery and sleep"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "run-club",
+    "number": 20,
+    "title": "Run Club",
+    "category": "Activity",
+    "unlockRule": "Save 5 completed running sessions at any pace or distance",
+    "target": 5,
+    "unit": "sessions",
+    "unlocked": "gamification/achievements/unlocked/20-run-club.png",
+    "locked": "gamification/achievements/locked/20-run-club.png",
+    "originalCrop": "gamification/achievements/original-crops/20-run-club.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-02.png",
+    "sourceCrop": [
+      1086,
+      362,
+      1448,
+      714
+    ],
+    "sourceResolution": [
+      362,
+      352
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 51,
+        "route": "/progress/activity",
+        "screen": "Daily activity"
+      },
+      {
+        "referenceId": 35,
+        "route": "/workout/history",
+        "screen": "Workout history"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "step-by-step",
+    "number": 21,
+    "title": "Step by Step",
+    "category": "Activity",
+    "unlockRule": "Log movement or an accessible equivalent on 7 distinct days; no fixed step target",
+    "target": 7,
+    "unit": "days",
+    "unlocked": "gamification/achievements/unlocked/21-step-by-step.png",
+    "locked": "gamification/achievements/locked/21-step-by-step.png",
+    "originalCrop": "gamification/achievements/original-crops/21-step-by-step.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-02.png",
+    "sourceCrop": [
+      0,
+      714,
+      362,
+      1086
+    ],
+    "sourceResolution": [
+      362,
+      372
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 51,
+        "route": "/progress/activity",
+        "screen": "Daily activity"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "week-planner",
+    "number": 22,
+    "title": "Week Planner",
+    "category": "Consistency",
+    "unlockRule": "Confirm a weekly plan on 4 distinct weeks",
+    "target": 4,
+    "unit": "weeks",
+    "unlocked": "gamification/achievements/unlocked/22-week-planner.png",
+    "locked": "gamification/achievements/locked/22-week-planner.png",
+    "originalCrop": "gamification/achievements/original-crops/22-week-planner.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-02.png",
+    "sourceCrop": [
+      362,
+      714,
+      724,
+      1086
+    ],
+    "sourceResolution": [
+      362,
+      372
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 6,
+        "route": "/(tabs)/train",
+        "screen": "Training plan"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "sync-ready",
+    "number": 23,
+    "title": "Sync Ready",
+    "category": "Connected health",
+    "unlockRule": "Complete first successful authorized health data sync; optional, no effect on XP or streaks",
+    "target": 1,
+    "unit": "syncs",
+    "unlocked": "gamification/achievements/unlocked/23-sync-ready.png",
+    "locked": "gamification/achievements/locked/23-sync-ready.png",
+    "originalCrop": "gamification/achievements/original-crops/23-sync-ready.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-02.png",
+    "sourceCrop": [
+      724,
+      714,
+      1086,
+      1086
+    ],
+    "sourceResolution": [
+      362,
+      372
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 19,
+        "route": "/settings/health",
+        "screen": "Health connections"
+      },
+      {
+        "referenceId": 56,
+        "route": "/settings/health/sync",
+        "screen": "Sync status"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": true,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "elite",
+    "number": 24,
+    "title": "Elite",
+    "category": "Training",
+    "unlockRule": "Complete 100 qualifying workouts over any time period",
+    "target": 100,
+    "unit": "workouts",
+    "unlocked": "gamification/achievements/unlocked/24-elite.png",
+    "locked": "gamification/achievements/locked/24-elite.png",
+    "originalCrop": "gamification/achievements/original-crops/24-elite.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-02.png",
+    "sourceCrop": [
+      1086,
+      714,
+      1448,
+      1086
+    ],
+    "sourceResolution": [
+      362,
+      372
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      },
+      {
+        "referenceId": 35,
+        "route": "/workout/history",
+        "screen": "Workout history"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "challenge-spark",
+    "number": 25,
+    "title": "Challenge Spark",
+    "category": "Challenges",
+    "unlockRule": "Complete first opt-in behavior-based challenge",
+    "target": 1,
+    "unit": "challenges",
+    "unlocked": "gamification/achievements/unlocked/25-challenge-spark.png",
+    "locked": "gamification/achievements/locked/25-challenge-spark.png",
+    "originalCrop": "gamification/achievements/original-crops/25-challenge-spark.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-03.png",
+    "sourceCrop": [
+      0,
+      0,
+      362,
+      362
+    ],
+    "sourceResolution": [
+      362,
+      362
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 5,
+        "route": "/(tabs)/today",
+        "screen": "Today dashboard"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "iron-chain",
+    "number": 26,
+    "title": "Iron Chain",
+    "category": "Challenges",
+    "unlockRule": "Complete an opt-in strength consistency challenge respecting rest days",
+    "target": 1,
+    "unit": "challenges",
+    "unlocked": "gamification/achievements/unlocked/26-iron-chain.png",
+    "locked": "gamification/achievements/locked/26-iron-chain.png",
+    "originalCrop": "gamification/achievements/original-crops/26-iron-chain.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-03.png",
+    "sourceCrop": [
+      362,
+      0,
+      724,
+      362
+    ],
+    "sourceResolution": [
+      362,
+      362
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 6,
+        "route": "/(tabs)/train",
+        "screen": "Training plan"
+      },
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Approved non-branded kettlebell substitute for incidental altered F; original crop reference only."
+  },
+  {
+    "id": "calendar-master",
+    "number": 27,
+    "title": "Calendar Master",
+    "category": "Consistency",
+    "unlockRule": "Meet chosen plan on 14 distinct days (not necessarily consecutive)",
+    "target": 14,
+    "unit": "days",
+    "unlocked": "gamification/achievements/unlocked/27-calendar-master.png",
+    "locked": "gamification/achievements/locked/27-calendar-master.png",
+    "originalCrop": "gamification/achievements/original-crops/27-calendar-master.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-03.png",
+    "sourceCrop": [
+      724,
+      0,
+      1086,
+      362
+    ],
+    "sourceResolution": [
+      362,
+      362
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 5,
+        "route": "/(tabs)/today",
+        "screen": "Today dashboard"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "target-master",
+    "number": 28,
+    "title": "Target Master",
+    "category": "Progress",
+    "unlockRule": "Complete 5 distinct eligible behavior goals",
+    "target": 5,
+    "unit": "goals",
+    "unlocked": "gamification/achievements/unlocked/28-target-master.png",
+    "locked": "gamification/achievements/locked/28-target-master.png",
+    "originalCrop": "gamification/achievements/original-crops/28-target-master.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-03.png",
+    "sourceCrop": [
+      1086,
+      0,
+      1448,
+      362
+    ],
+    "sourceResolution": [
+      362,
+      362
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 16,
+        "route": "/(tabs)/progress",
+        "screen": "Progress dashboard"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "momentum",
+    "number": 29,
+    "title": "Momentum",
+    "category": "Activity",
+    "unlockRule": "Complete 10 planned activity sessions of any supported type",
+    "target": 10,
+    "unit": "sessions",
+    "unlocked": "gamification/achievements/unlocked/29-momentum.png",
+    "locked": "gamification/achievements/locked/29-momentum.png",
+    "originalCrop": "gamification/achievements/original-crops/29-momentum.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-03.png",
+    "sourceCrop": [
+      0,
+      362,
+      362,
+      703
+    ],
+    "sourceResolution": [
+      362,
+      341
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 51,
+        "route": "/progress/activity",
+        "screen": "Daily activity"
+      },
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "legend",
+    "number": 30,
+    "title": "Legend",
+    "category": "Training",
+    "unlockRule": "Complete 250 qualifying workouts over any time period",
+    "target": 250,
+    "unit": "workouts",
+    "unlocked": "gamification/achievements/unlocked/30-legend.png",
+    "locked": "gamification/achievements/locked/30-legend.png",
+    "originalCrop": "gamification/achievements/original-crops/30-legend.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-03.png",
+    "sourceCrop": [
+      362,
+      362,
+      724,
+      703
+    ],
+    "sourceResolution": [
+      362,
+      341
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 35,
+        "route": "/workout/history",
+        "screen": "Workout history"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "summit",
+    "number": 31,
+    "title": "Summit",
+    "category": "Progress",
+    "unlockRule": "Complete 3 approved training programs",
+    "target": 3,
+    "unit": "programs",
+    "unlocked": "gamification/achievements/unlocked/31-summit.png",
+    "locked": "gamification/achievements/locked/31-summit.png",
+    "originalCrop": "gamification/achievements/original-crops/31-summit.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-03.png",
+    "sourceCrop": [
+      724,
+      362,
+      1086,
+      703
+    ],
+    "sourceResolution": [
+      362,
+      341
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 6,
+        "route": "/(tabs)/train",
+        "screen": "Training plan"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "time-well-spent",
+    "number": 32,
+    "title": "Time Well Spent",
+    "category": "Consistency",
+    "unlockRule": "Complete 10 planned sessions within the user-selected available time range, including adaptations",
+    "target": 10,
+    "unit": "sessions",
+    "unlocked": "gamification/achievements/unlocked/32-time-well-spent.png",
+    "locked": "gamification/achievements/locked/32-time-well-spent.png",
+    "originalCrop": "gamification/achievements/original-crops/32-time-well-spent.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-03.png",
+    "sourceCrop": [
+      1086,
+      362,
+      1448,
+      703
+    ],
+    "sourceResolution": [
+      362,
+      341
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 11,
+        "route": "/workout/summary/[id]",
+        "screen": "Workout summary"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "monthly-momentum",
+    "number": 33,
+    "title": "Monthly Momentum",
+    "category": "Consistency",
+    "unlockRule": "Complete 4 weekly plans, including approved recovery days",
+    "target": 4,
+    "unit": "weeks",
+    "unlocked": "gamification/achievements/unlocked/33-monthly-momentum.png",
+    "locked": "gamification/achievements/locked/33-monthly-momentum.png",
+    "originalCrop": "gamification/achievements/original-crops/33-monthly-momentum.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-03.png",
+    "sourceCrop": [
+      0,
+      703,
+      362,
+      1086
+    ],
+    "sourceResolution": [
+      362,
+      383
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 6,
+        "route": "/(tabs)/train",
+        "screen": "Training plan"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "growth-mindset",
+    "number": 34,
+    "title": "Growth Mindset",
+    "category": "Progress",
+    "unlockRule": "Review 4 weekly progress reports; not dependent on appearance or weight",
+    "target": 4,
+    "unit": "reports",
+    "unlocked": "gamification/achievements/unlocked/34-growth-mindset.png",
+    "locked": "gamification/achievements/locked/34-growth-mindset.png",
+    "originalCrop": "gamification/achievements/original-crops/34-growth-mindset.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-03.png",
+    "sourceCrop": [
+      362,
+      703,
+      724,
+      1086
+    ],
+    "sourceResolution": [
+      362,
+      383
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 16,
+        "route": "/(tabs)/progress",
+        "screen": "Progress dashboard"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "rest-and-reset",
+    "number": 35,
+    "title": "Rest and Reset",
+    "category": "Recovery",
+    "unlockRule": "Complete 4 planned recovery or rest days with optional check-in or manual confirmation",
+    "target": 4,
+    "unit": "days",
+    "unlocked": "gamification/achievements/unlocked/35-rest-and-reset.png",
+    "locked": "gamification/achievements/locked/35-rest-and-reset.png",
+    "originalCrop": "gamification/achievements/original-crops/35-rest-and-reset.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-03.png",
+    "sourceCrop": [
+      724,
+      703,
+      1086,
+      1086
+    ],
+    "sourceResolution": [
+      362,
+      383
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 17,
+        "route": "/recovery",
+        "screen": "Recovery and sleep"
+      },
+      {
+        "referenceId": 52,
+        "route": "/recovery/check-in",
+        "screen": "Recovery check-in"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  },
+  {
+    "id": "meal-prep-master",
+    "number": 36,
+    "title": "Meal Prep Master",
+    "category": "Nutrition",
+    "unlockRule": "Confirm a meal plan on 4 distinct weeks; no requirement to meet calorie targets",
+    "target": 4,
+    "unit": "weeks",
+    "unlocked": "gamification/achievements/unlocked/36-meal-prep-master.png",
+    "locked": "gamification/achievements/locked/36-meal-prep-master.png",
+    "originalCrop": "gamification/achievements/original-crops/36-meal-prep-master.png",
+    "sourceSheet": "gamification/reference-sheets/sheet-03.png",
+    "sourceCrop": [
+      1086,
+      703,
+      1448,
+      1086
+    ],
+    "sourceResolution": [
+      362,
+      383
+    ],
+    "runtimeResolution": [
+      512,
+      512
+    ],
+    "primarySurfaces": [
+      {
+        "referenceId": 15,
+        "route": "/nutrition/meal-plan",
+        "screen": "Meal planner"
+      },
+      {
+        "referenceId": 61,
+        "route": "/progress/weekly",
+        "screen": "Weekly insights"
+      }
+    ],
+    "alsoUse": [
+      "/achievements",
+      "/achievements/[id]"
+    ],
+    "optional": false,
+    "artNote": "Original source crop, soft exterior matte and standardized upscale; original black-backed crop retained."
+  }
+]

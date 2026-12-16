@@ -1,24 +1,35 @@
-import { restRemaining } from '@formiq/fitness-engine';
+import { restRemaining } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { getActiveSession, type SessionRecord } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
-import { FinePrint, Stage, StageCTA, StageLink, leaveStage, useStageMetrics } from '@/src/ui/cinematic';
-import { RestRing, blockPhoto, currentBlock, lastCompleted } from '@/src/ui/workout';
+import { wallClockMs } from '@/src/time';
+import { Stage, StageCTA, StageLink, leaveStage, useStageMetrics } from '@/src/ui/cinematic';
+import { RestRing, SessionRing, blockPhoto, currentBlock, lastCompleted } from '@/src/ui/workout';
 
 const CHAPTERS = [{ id: 'rest', label: 'Rest' }];
+const LIVE = [{ id: 'live', label: 'Live' }];
 
 export default function Rest() {
   const { db, account } = useApp();
   const { width, gutter, compact, dual } = useStageMetrics();
   const [session, setSession] = useState<SessionRecord | null | undefined>(undefined);
-  const [now, setNow] = useState(Date.now());
+  const [live, setLive] = useState(false);
+  const [now, setNow] = useState(0);
   useEffect(() => {
     if (!db || !account) return;
-    getActiveSession(db, account.id).then(setSession);
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
+    getActiveSession(db, account.id).then((row) => {
+      // Settled once on open, so a rest that runs out on this screen keeps its "Go." beat.
+      setLive(!!row && !(row.restDeadline && restRemaining(row.restDeadline, wallClockMs()) > 0));
+      setSession(row);
+    });
+    const kick = setTimeout(() => setNow(wallClockMs()), 0);
+    const timer = setInterval(() => setNow(wallClockMs()), 1000);
+    return () => {
+      clearTimeout(kick);
+      clearInterval(timer);
+    };
   }, [db, account]);
 
   const deadline = session?.restDeadline ?? null;
@@ -28,6 +39,10 @@ export default function Rest() {
   const nextSet = block?.sets.find((set) => !set.completedAt);
   const total = lastCompleted(session)?.block.restSeconds ?? block?.restSeconds ?? 0;
   const resting = remaining > 0;
+  const running = live && !!nextSet;
+  const sets = session?.exercises.flatMap((exercise) => exercise.sets) ?? [];
+  const logged = sets.filter((set) => set.completedAt).length;
+  const elapsed = session && now ? Math.floor((now - Date.parse(session.startedAt)) / 1000) : 0;
   const ring = Math.min(width - gutter * 2, dual ? 340 : compact ? 228 : 276);
 
   function backToWorkout() {
@@ -41,24 +56,33 @@ export default function Rest() {
   return (
     <Stage
       photo={blockPhoto(block, 'yoga_mat')}
-      chapters={CHAPTERS}
+      chapters={running ? LIVE : CHAPTERS}
       active={0}
       copy={{
-        key: resting ? 'resting' : session ? 'ready' : 'idle',
-        eyebrow: 'Rest',
-        title: resting ? 'Breathe. *Reset.*' : session ? 'Rest done. *Go.*' : 'No rest *running*.',
+        key: running ? 'running' : resting ? 'resting' : session ? 'ready' : 'idle',
+        eyebrow: running && session ? session.label : 'Rest',
+        title: running ? "Clock's running. *Move.*" : resting ? 'Breathe. *Reset.*' : session ? 'Rest done. *Go.*' : 'No rest *running*.',
         subtitle:
           block && nextSet
-            ? `Up next: ${block.name} · set ${nextSet.setIndex}`
+            ? `${running && !logged ? 'First up' : 'Up next'}: ${block.name} · set ${nextSet.setIndex}`
             : session
               ? 'Every set is logged. Head back to review your summary.'
               : 'No workout is running right now.',
       }}
       onBack={leaveStage}
-      footer={<StageCTA id="back" label="Back to workout" onPress={backToWorkout} />}
+      footer={
+        <StageCTA
+          id={running ? 'start' : 'back'}
+          label={running && nextSet ? `Start set ${nextSet.setIndex}` : 'Back to workout'}
+          onPress={backToWorkout}
+        />
+      }
     >
-      <RestRing deadline={deadline} remaining={remaining} total={total} size={ring} />
-      <FinePrint>The timer uses a saved end time, so leaving this screen does not reset it.</FinePrint>
+      {running ? (
+        <SessionRing elapsed={elapsed} logged={logged} total={sets.length} size={ring} />
+      ) : (
+        <RestRing deadline={deadline} remaining={remaining} total={total} size={ring} />
+      )}
       <StageLink label="Sound & haptics" onPress={() => router.push('/settings/sense')} />
     </Stage>
   );

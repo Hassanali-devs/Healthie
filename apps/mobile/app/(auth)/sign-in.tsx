@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { findUserAuth } from '@/src/data/db';
 import { emailProblem, hashPassword } from '@/src/data/auth';
+import { cloudAuthEnabled, cloudSignIn } from '@/src/data/cloudAuth';
 import { useApp } from '@/src/state/app';
 import {
   Beat,
@@ -34,10 +35,20 @@ export default function SignIn() {
       pager.goTo('email');
       return setError('Enter the email on your account.');
     }
+
+    if (cloudAuthEnabled()) {
+      const cloud = await cloudSignIn({ db, email, password });
+      if (!cloud.ok) return setError(cloud.message);
+      await setSession(cloud.userId);
+      if (cloud.needsEmailConfirm) router.replace('/(auth)/verify');
+      else router.replace('/');
+      return;
+    }
+
     const found = await findUserAuth(db, email);
-    if (!found) return setError('Those credentials were not recognized on this device.');
+    if (!found) return setError('Those credentials were not recognized.');
     const hash = await hashPassword(password, found.salt);
-    if (hash !== found.passwordHash) return setError('Those credentials were not recognized on this device.');
+    if (hash !== found.passwordHash) return setError('Those credentials were not recognized.');
     await setSession(found.account.id);
     if (!found.account.verified) router.replace('/(auth)/verify');
     else router.replace('/');

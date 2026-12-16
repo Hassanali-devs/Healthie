@@ -3,7 +3,7 @@ import {
   fallbackPlate,
   mapLabelsToCatalog,
   type MealVisionResult,
-} from '@formiq/fitness-engine';
+} from '@flex/fitness-engine';
 
 type VisionBody = {
   imageBase64?: string;
@@ -36,7 +36,13 @@ export async function analyzeMealPhoto(body: VisionBody): Promise<MealVisionResu
   const openai = await tryOpenAiVision(body.imageBase64, mime, system);
   if (openai) return openai;
 
-  return fallbackPlate(source);
+  // Prefer empty draft with an actionable notice over inventing foods.
+  const empty = fallbackPlate(source);
+  return {
+    ...empty,
+    notice:
+      'Vision providers failed or are unreachable. Nothing was guessed — retry when online, or add foods from search.',
+  };
 }
 
 async function tryAnthropicVision(
@@ -78,13 +84,17 @@ async function tryAnthropicVision(
         ],
       }),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      console.warn('[mealVision] anthropic status', response.status);
+      return null;
+    }
     const json = (await response.json()) as {
       content?: { type?: string; text?: string }[];
     };
     const content = json.content?.find((block) => block.type === 'text')?.text?.trim() ?? '';
     return mapVisionContent(content, 'anthropic');
-  } catch {
+  } catch (error) {
+    console.warn('[mealVision] anthropic error', error);
     return null;
   }
 }
@@ -127,11 +137,15 @@ async function tryOpenAiVision(
         ],
       }),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      console.warn('[mealVision] openai status', response.status);
+      return null;
+    }
     const json = (await response.json()) as { choices?: { message?: { content?: string } }[] };
     const content = json.choices?.[0]?.message?.content?.trim() ?? '';
     return mapVisionContent(content, 'openai');
-  } catch {
+  } catch (error) {
+    console.warn('[mealVision] openai error', error);
     return null;
   }
 }
@@ -160,7 +174,7 @@ function mapVisionContent(
   return {
     provider,
     notice:
-      'Vision estimate matched to the FORMIQ food catalog. Confirm every item before logging — not a lab measurement.',
+      'Vision estimate matched to the FLEX food catalog. Confirm every item before logging — not a lab measurement.',
     items: mapped,
   };
 }

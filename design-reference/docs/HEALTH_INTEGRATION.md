@@ -1,8 +1,8 @@
-# Health platform implementation contract — FORMIQ AI v4
+# Health platform implementation contract — FLEX v4
 
 ## Architecture and launch decision
 
-**iOS:** FORMIQ ← HealthKit ← Apple Health / Apple Watch and other authorized HealthKit sources. **Android:** FORMIQ ← Android Health Connect ← Samsung Health / Galaxy Watch and other authorized providers. Direct Samsung Health Data SDK is a separate feature-flagged integration, not a substitute for a working standard Android path. Samsung's partner process and signature registration are external dependencies. Support data that actually exists, not every device or metric. Never label unavailable or stale samples as real-time.
+**iOS:** FLEX ← HealthKit ← Apple Health / Apple Watch and other authorized HealthKit sources. **Android:** FLEX ← Android Health Connect ← Samsung Health / Galaxy Watch and other authorized providers. Direct Samsung Health Data SDK is a separate feature-flagged integration, not a substitute for a working standard Android path. Samsung's partner process and signature registration are external dependencies. Support data that actually exists, not every device or metric. Never label unavailable or stale samples as real-time.
 
 Use Expo development builds (not Expo Go), native Swift/Kotlin modules or tested maintained React Native bridges; implement config plugins for entitlements/manifests. Pin stable compatible versions after testing. Suggested minimum OS target iOS 17+ and Android 10+ subject to dependency compatibility; Liquid Glass on compatible iOS versions, fallback otherwise. Use a physical iPhone, Apple Watch where available, a Samsung Android phone with Samsung Health, Galaxy Watch where available, and a non-Samsung Android test phone. The UI screenshot is an iOS example with Android-only sources clearly labeled; Android shows Health Connect and Samsung setup instead of an Apple connect action.
 
@@ -12,7 +12,7 @@ Use Expo development builds (not Expo Go), native Swift/Kotlin modules or tested
 |---|---|---|---|
 | Steps, walking/running distance | Quantity types | StepsRecord, DistanceRecord | Read, aggregate by source/platform |
 | Active energy | Active energy burned | ActiveCaloriesBurnedRecord | Read; device estimate; never count as consumed food |
-| Exercise sessions | HKWorkout | ExerciseSessionRecord | Read; write FORMIQ-owned confirmed sessions when allowed |
+| Exercise sessions | HKWorkout | ExerciseSessionRecord | Read; write FLEX-owned confirmed sessions when allowed |
 | Sleep duration/stages | Sleep analysis category | SleepSessionRecord | Read; stages optional and not assumed |
 | Heart rate, resting HR | Quantity types | HeartRateRecord, RestingHeartRateRecord | Read where available |
 | HRV | HealthKit SDNN | HRV RMSSD where supported | Optional; distinct methods, no direct comparison |

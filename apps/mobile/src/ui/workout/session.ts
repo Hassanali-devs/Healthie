@@ -1,8 +1,15 @@
-import { displayWeight, exerciseById } from '@formiq/fitness-engine';
+import { displayWeight, exerciseById } from '@flex/fitness-engine';
+import { router } from 'expo-router';
 import type { LoggedSet, SessionBlock, SessionRecord } from '../../data/db';
 import { exerciseStillKey, hasExercisePhoto, type PhotoKey } from '../photos';
 
 export type Units = 'metric' | 'imperial';
+
+/** Starting or resuming a workout lands on the full-screen session clock, with the set logger one step back. */
+export function openSession(sessionId: string) {
+  router.push(`/workout/active/${sessionId}`);
+  router.push('/workout/rest');
+}
 
 /** The exercise being worked: the first one with an open set, otherwise the last. */
 export function currentBlock(session: SessionRecord | null | undefined): SessionBlock | undefined {
@@ -24,7 +31,7 @@ export function blockMuscle(block: SessionBlock | undefined): string | undefined
   return block ? exerciseById(block.exerciseId)?.primaryMuscle : undefined;
 }
 
-/** Photo key for Stage/Backdrop — prefers a FORMIQ exercise still id when available. */
+/** Photo key for Stage/Backdrop — prefers a FLEX exercise still id when available. */
 export function blockPhoto(block: SessionBlock | undefined, fallback: PhotoKey = 'woman_lift'): string {
   if (!block) return fallback;
   if (hasExercisePhoto(block.exerciseId)) return block.exerciseId;

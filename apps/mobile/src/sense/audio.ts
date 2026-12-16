@@ -1,7 +1,11 @@
-import { Platform } from 'react-native';
 import type { SenseClip } from './types';
 
-type AudioPlayer = { play: () => void; seekTo: (seconds: number) => void; volume: number; remove: () => void };
+type AudioPlayer = {
+  play: () => void;
+  seekTo: (seconds: number) => void | Promise<void>;
+  volume: number;
+  remove: () => void;
+};
 type AudioModule = {
   createAudioPlayer: (source: number, options?: { volume?: number }) => AudioPlayer;
   setAudioModeAsync: (mode: {
@@ -31,10 +35,10 @@ const VOLUME: Record<SenseClip, number> = {
 
 let audio: AudioModule | null = null;
 let ready = false;
+let loading: Promise<void> | null = null;
 const players = new Map<SenseClip, AudioPlayer>();
 
 async function load(): Promise<AudioModule | null> {
-  if (Platform.OS === 'web') return null;
   if (audio) return audio;
   try {
     audio = (await import('expo-audio')) as unknown as AudioModule;
@@ -45,42 +49,51 @@ async function load(): Promise<AudioModule | null> {
 }
 
 export async function preloadAudio(): Promise<void> {
-  if (ready || Platform.OS === 'web') return;
-  const mod = await load();
-  if (!mod) return;
+  if (ready) return;
+  if (loading) return loading;
+
+  loading = (async () => {
+    const mod = await load();
+    if (!mod) return;
+
+    try {
+      await mod.setAudioModeAsync({
+        playsInSilentMode: true,
+        shouldPlayInBackground: false,
+        interruptionMode: 'mixWithOthers',
+      });
+    } catch {
+      // Mode config is best-effort across platforms.
+    }
+
+    for (const clip of Object.keys(SOURCES) as SenseClip[]) {
+      if (players.has(clip)) continue;
+      try {
+        const player = mod.createAudioPlayer(SOURCES[clip], { volume: VOLUME[clip] });
+        player.volume = VOLUME[clip];
+        players.set(clip, player);
+      } catch {
+        // Skip clips that fail to load.
+      }
+    }
+    ready = players.size > 0;
+  })();
 
   try {
-    await mod.setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-      interruptionMode: 'mixWithOthers',
-    });
-  } catch {
-    // Mode config is best-effort.
+    await loading;
+  } finally {
+    loading = null;
   }
-
-  for (const clip of Object.keys(SOURCES) as SenseClip[]) {
-    if (players.has(clip)) continue;
-    try {
-      const player = mod.createAudioPlayer(SOURCES[clip], { volume: VOLUME[clip] });
-      player.volume = VOLUME[clip];
-      players.set(clip, player);
-    } catch {
-      // Skip clips that fail to load.
-    }
-  }
-  ready = true;
 }
 
 export async function playClip(clip: SenseClip): Promise<void> {
-  if (Platform.OS === 'web') return;
   if (!ready) await preloadAudio();
   const player = players.get(clip);
   if (!player) return;
   try {
-    player.seekTo(0);
+    await Promise.resolve(player.seekTo(0));
     player.play();
   } catch {
-    // Ignore play races / interrupted sessions.
+    // Ignore play races / interrupted sessions / autoplay blocks.
   }
 }

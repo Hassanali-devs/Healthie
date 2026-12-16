@@ -5,12 +5,13 @@ import { addWater, deleteWater, waterTotal } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
-import { FinePrint, Stage, StageCTA, StageLink, leaveStage } from '@/src/ui/cinematic';
+import { Stage, StageCTA, StageLink, leaveStage } from '@/src/ui/cinematic';
 import { useTheme } from '@/src/ui/theme';
+import { refreshHomeWidgets } from '@/src/widgets/sync';
 
 export default function Water() {
   const theme = useTheme();
-  const { db, account } = useApp();
+  const { db, account, profile, plan } = useApp();
   const [total, setTotal] = useState(0);
   const [lastId, setLastId] = useState<string | null>(null);
   const load = useCallback(() => {
@@ -37,7 +38,6 @@ export default function Water() {
         key: `water-${total}`,
         eyebrow: 'Water',
         title: `*${liters}* L today`,
-        subtitle: 'A simple log — not a prescription or universal target.',
       }}
       onBack={leaveStage}
       footer={
@@ -50,6 +50,7 @@ export default function Water() {
               await addWater(db, account.id, todayISO(), 250);
               void sense.play('success');
               load();
+              void refreshHomeWidgets(db, account.id, profile, plan);
             }}
           />
           <StageLink
@@ -58,6 +59,7 @@ export default function Water() {
               if (!db || !account || !lastId) return;
               await deleteWater(db, account.id, lastId);
               load();
+              void refreshHomeWidgets(db, account.id, profile, plan);
             }}
           />
         </>
@@ -78,9 +80,7 @@ export default function Water() {
         <View style={[styles.track, { backgroundColor: 'rgba(255,255,255,0.12)' }]}>
           <View style={[styles.fill, { backgroundColor: theme.primary, width: `${pct}%` }]} />
         </View>
-        <Text style={styles.meta}>Visual reference only — bar does not set a goal.</Text>
       </View>
-      <FinePrint>Water does not change calorie targets or meal confirmations.</FinePrint>
     </Stage>
   );
 }
@@ -118,5 +118,4 @@ const styles = StyleSheet.create({
   },
   track: { height: 8, borderRadius: 999, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 999 },
-  meta: { color: 'rgba(255,255,255,0.5)', marginTop: 12, fontSize: 13, fontWeight: '600', lineHeight: 18 },
 });

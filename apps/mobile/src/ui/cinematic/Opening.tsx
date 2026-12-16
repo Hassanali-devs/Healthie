@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -9,8 +9,10 @@ import Animated, {
   useSharedValue,
   withDelay,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { brandSplash, FlexWelcomeLogo } from '../../brand';
 import { settleIn } from '../motion';
 import type { PhotoKey } from '../photos';
 import { useTheme } from '../theme';
@@ -59,21 +61,32 @@ function useReel(scenes: readonly [PhotoKey, ...PhotoKey[]]) {
 }
 
 function Brand() {
-  const theme = useTheme();
   const progress = useCue(CUE.brand, 900);
-  const mark = useAnimatedStyle(() => ({
+  // Fade + scale only — never rotate or stretch official FLEX artwork.
+  const lockup = useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: [{ rotate: `${(progress.value - 1) * 90}deg` }, { scale: 0.6 + progress.value * 0.4 }],
+    transform: [{ scale: 0.92 + progress.value * 0.08 }],
   }));
-  const word = useAnimatedStyle(() => ({ opacity: progress.value, transform: [{ translateX: (progress.value - 1) * 12 }] }));
 
   return (
-    <View style={styles.brand}>
-      <Animated.View aria-hidden style={[styles.mark, { backgroundColor: theme.primary }, mark]}>
-        <Text style={[styles.markGlyph, { color: theme.onPrimary }]}>+</Text>
-      </Animated.View>
-      <Animated.Text style={[styles.wordmark, word]}>formiq</Animated.Text>
-    </View>
+    <Animated.View style={[styles.brand, lockup]}>
+      <FlexWelcomeLogo height={104} flush />
+    </Animated.View>
+  );
+}
+
+/** Kit in-app welcome frames: phone vs tablet canvas with the stacked mark centered on black. */
+function WelcomeBrandFrame() {
+  const { dual, isDesktop } = useStageMetrics();
+  const source = dual || isDesktop ? brandSplash.welcomeTablet : brandSplash.welcomePortrait;
+  return (
+    <Image
+      source={source}
+      style={StyleSheet.absoluteFill}
+      resizeMode="cover"
+      accessibilityIgnoresInvertColors
+      importantForAccessibility="no"
+    />
   );
 }
 
@@ -107,10 +120,9 @@ function TitleLine({ line, delay }: { line: string; delay: number }) {
 }
 
 /** Two letterbox bars meet over a black frame, then part — the reel is uncovered like a film starting. */
-function Curtain() {
+function Curtain({ progress }: { progress: SharedValue<number> }) {
   const reduceMotion = useReducedMotion();
   const { height } = useStageMetrics();
-  const progress = useCue(CUE.curtain, 1250);
   const half = Math.ceil(height / 2) + 2;
   const top = useAnimatedStyle(() => ({ transform: [{ translateY: -progress.value * half }] }));
   const bottom = useAnimatedStyle(() => ({ transform: [{ translateY: progress.value * half }] }));
@@ -169,13 +181,27 @@ type OpeningStageProps = {
 /** The story's title card: a breathing reel of the leads, the chapters still to come and one call to action. */
 export function OpeningStage({ scenes, chapters, title, subtitle, footer }: OpeningStageProps) {
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
   const { width, dual, isDesktop, gutter, column } = useStageMetrics();
   const scene = useReel(scenes);
   const lead = dual ? width * 0.5 : 0;
+  const curtain = useCue(CUE.curtain, 1250);
+  // Kit welcome frames hold the first beat, then yield to the photo reel as the curtain parts.
+  const brandFrame = useAnimatedStyle(() => ({
+    opacity: reduceMotion ? 0 : interpolate(curtain.value, [0, 0.55, 1], [1, 0.35, 0], Extrapolation.CLAMP),
+  }));
+  const reel = useAnimatedStyle(() => ({
+    opacity: reduceMotion ? 1 : interpolate(curtain.value, [0, 0.35, 1], [0, 0.55, 1], Extrapolation.CLAMP),
+  }));
 
   return (
     <View style={styles.root}>
-      <Backdrop photo={scene} poster />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, brandFrame]}>
+        <WelcomeBrandFrame />
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, reel]}>
+        <Backdrop photo={scene} poster />
+      </Animated.View>
       <ScrollView
         style={styles.fill}
         contentContainerStyle={[
@@ -195,7 +221,7 @@ export function OpeningStage({ scenes, chapters, title, subtitle, footer }: Open
           </View>
         </View>
       </ScrollView>
-      <Curtain />
+      <Curtain progress={curtain} />
     </View>
   );
 }
@@ -217,10 +243,7 @@ const styles = StyleSheet.create({
   slug: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
   slugRule: { width: 22, height: 2, borderRadius: 1 },
   slugText: { fontSize: 11.5, fontWeight: '800', letterSpacing: 1.8, textTransform: 'uppercase' },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 18 },
-  mark: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  markGlyph: { fontSize: 20, lineHeight: 22, fontWeight: '800' },
-  wordmark: { color: '#FFFFFF', fontSize: 22, fontWeight: '800', letterSpacing: -0.5, ...shade },
+  brand: { alignSelf: 'flex-start', marginBottom: 14, transformOrigin: 'left center' },
   mask: { overflow: 'hidden', paddingVertical: MASK_PAD, marginVertical: -MASK_PAD },
   title: { color: '#FFFFFF', fontWeight: '800', ...shade },
   subtitle: { color: 'rgba(255,255,255,0.74)', fontSize: 16, lineHeight: 22, marginTop: 14, maxWidth: 420 },

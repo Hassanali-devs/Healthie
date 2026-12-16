@@ -1,4 +1,4 @@
-import type { Equipment, Experience } from '@formiq/fitness-engine';
+import type { Equipment, Experience } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { emptyProfile, saveProfile } from '@/src/data/db';
@@ -26,8 +26,8 @@ import { equipmentPhotoKey } from '@/src/ui/photos';
 const BEATS: readonly IntakeBeat[] = ['equipment', 'days', 'minutes', 'experience'];
 
 const EQUIPMENT: (PosterOption<Kit> & { equipment: Equipment[] })[] = [
-  { value: 'gym', equipment: ['dumbbells', 'barbell', 'machines'], label: 'Full gym', detail: 'Barbells, machines, and free weights', photo: equipmentPhotoKey('gym'), glyph: (color) => <GoalGlyph kind="gym" color={color} size={18} /> },
-  { value: 'dumbbells', equipment: ['dumbbells'], label: 'Dumbbells', detail: 'Home or hotel-friendly loads', photo: equipmentPhotoKey('dumbbells'), glyph: (color) => <GoalGlyph kind="dumbbells" color={color} size={18} /> },
+  { value: 'gym', equipment: ['dumbbells', 'barbell', 'kettlebell', 'machines'], label: 'Full gym', detail: 'Barbells, kettlebells, machines, and free weights', photo: equipmentPhotoKey('gym'), glyph: (color) => <GoalGlyph kind="gym" color={color} size={18} /> },
+  { value: 'dumbbells', equipment: ['dumbbells', 'kettlebell'], label: 'Dumbbells / KB', detail: 'Home or hotel-friendly loads', photo: equipmentPhotoKey('dumbbells'), glyph: (color) => <GoalGlyph kind="dumbbells" color={color} size={18} /> },
   { value: 'bodyweight', equipment: [], label: 'Bodyweight', detail: 'No gear required', photo: equipmentPhotoKey('bodyweight'), glyph: (color) => <GoalGlyph kind="bodyweight" color={color} size={18} /> },
   { value: 'bands', equipment: ['bands'], label: 'Bands', detail: 'Light resistance anywhere', photo: equipmentPhotoKey('bands'), glyph: (color) => <GoalGlyph kind="bands" color={color} size={18} /> },
 ];

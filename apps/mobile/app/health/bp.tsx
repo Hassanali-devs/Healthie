@@ -69,7 +69,7 @@ export default function BloodPressureScreen() {
         key: 'bp',
         eyebrow: 'Health map · vitals',
         title: 'Log *blood pressure*',
-        subtitle: 'Home cuff only. Stored on this device. Never used to diagnose or change meds.',
+        subtitle: 'Home cuff reading.',
       }}
       onBack={leaveStage}
       footer={
@@ -87,7 +87,7 @@ export default function BloodPressureScreen() {
       <TagChoice label="Context" options={CONTEXTS} value={[context]} onChange={(value) => setContext(value)} />
       {error ? <Text style={{ color: '#FFB84D', marginBottom: 8 }}>{error}</Text> : null}
       <FinePrint title="Not a medical device">
-        FORMIQ will not interpret this as hypertension diagnosis or change medication. Share trends with your clinician.
+        FLEX will not interpret this as hypertension diagnosis or change medication. Share trends with your clinician.
       </FinePrint>
 
       {rows.length ? (

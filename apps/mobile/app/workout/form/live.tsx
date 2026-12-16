@@ -6,7 +6,7 @@ export default function FormLive() {
     <Screen footer={<Button label="Log the set manually" onPress={() => router.back()} />}>
       <StackHeader title="Form coach" />
       <Title>Camera stays off</Title>
-      <Note title="Unsupported in this build" body="No frames are captured, stored, or sent. Rep counts are not estimated. Use the set logger." />
+      <Note title="Coming soon" body="Live form cues aren’t available yet. Use the set logger." />
     </Screen>
   );
 }

@@ -1,4 +1,4 @@
-import { nutrientsForGrams } from '@formiq/fitness-engine';
+import { nutrientsForGrams } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -103,7 +103,7 @@ export default function FoodServing() {
           <MacroCell label="Fat" value={`${nutrients.fatG} g`} />
         </View>
       ) : null}
-      <FinePrint>{food?.note || 'Fixture or custom entry — not a lab analysis.'}</FinePrint>
+      {food?.note ? <FinePrint>{food.note}</FinePrint> : null}
     </Stage>
   );
 }

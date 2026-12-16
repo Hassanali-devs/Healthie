@@ -1,4 +1,4 @@
-import { displayWeight } from '@formiq/fitness-engine';
+import { displayWeight } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Text } from 'react-native';
@@ -25,7 +25,6 @@ export default function SessionDetail() {
           {exercise.sets.filter((set) => set.completedAt).map((set) => <Text key={set.id} style={{ color: theme.muted }}>{set.setIndex}. {displayWeight(set.weightKg ?? 0, unit)} × {set.reps}</Text>)}
         </Card>
       ))}
-      <Text style={{ color: theme.muted }}>Health write-back was not attempted.</Text>
     </Screen>
   );
 }

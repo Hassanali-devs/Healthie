@@ -1,15 +1,17 @@
-import { EXERCISES } from '@formiq/fitness-engine';
+import { EXERCISES } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, TextInput } from 'react-native';
 import { useUiStore } from '@/src/state/ui';
 import { Screen, StackHeader, Title } from '@/src/ui/kit';
 import { PressScale } from '@/src/ui/motion';
+import { useApp } from '@/src/state/app';
 import { ExercisePreviewCard } from '@/src/ui/workout';
 import { useTheme } from '@/src/ui/theme';
 
 export default function Library() {
   const theme = useTheme();
+  const { profile } = useApp();
   const equipment = useUiStore((state) => state.equipment);
   const muscle = useUiStore((state) => state.muscle);
   const [query, setQuery] = useState('');
@@ -29,7 +31,7 @@ export default function Library() {
           </PressScale>
         }
       />
-      <Title subtitle="Real movement stills. Licensed demo video is not attached.">Exercises</Title>
+      <Title>Exercises</Title>
       <TextInput accessibilityLabel="Search exercises" value={query} onChangeText={setQuery} placeholder="Search" placeholderTextColor={theme.muted} style={{ minHeight: 48, borderRadius: 14, backgroundColor: theme.input, color: theme.ink, paddingHorizontal: 14, marginBottom: 12 }} />
       {results.length === 0 ? <Text style={{ color: theme.muted }}>No exercises match.</Text> : null}
       {results.map((exercise, index) => (
@@ -37,6 +39,7 @@ export default function Library() {
           key={exercise.id}
           exercise={exercise}
           index={index}
+          sex={profile?.sex}
           detail={`${exercise.primaryMuscle} · ${exercise.equipment.join(', ') || 'bodyweight'}`}
           onPress={() => router.push(`/exercise/${exercise.id}`)}
         />

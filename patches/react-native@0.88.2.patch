@@ -1,0 +1,14 @@
+diff --git a/package.json b/package.json
+index bb0aeeaa2c9971c13a43dc61b5eebcb933448657..39270e51d1ca243c429b2cab1d620cc0cd08dde8 100644
+--- a/package.json
++++ b/package.json
+@@ -206,9 +206,6 @@
+             "PlatformConstants": {
+               "unstableRequiresMainQueueSetup": true
+             },
+-            "SampleTurboModule": {
+-              "unstableRequiresMainQueueSetup": true
+-            },
+             "StatusBarManager": {
+               "unstableRequiresMainQueueSetup": true
+             }

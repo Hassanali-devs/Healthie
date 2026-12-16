@@ -1,4 +1,4 @@
-import { localDateISO } from '@formiq/fitness-engine';
+import { localDateISO } from '@flex/fitness-engine';
 
 export function timeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';

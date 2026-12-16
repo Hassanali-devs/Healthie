@@ -1,4 +1,4 @@
-import { displayWeight } from '@formiq/fitness-engine';
+import { displayWeight } from '@flex/fitness-engine';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text } from 'react-native';

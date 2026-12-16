@@ -5,7 +5,7 @@ import { addSleepLog, listSleepLogs, type SleepRow } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
-import { BigInput, FinePrint, Stage, StageCTA, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
+import { BigInput, Stage, StageCTA, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
 
 const QUALITY = [
   { value: '1', label: 'Rough' },
@@ -60,7 +60,6 @@ export default function SleepScreen() {
         key: 'sleep',
         eyebrow: 'Health map · vitals',
         title: 'How did you *sleep*?',
-        subtitle: 'Self-report only. We never invent wearable sleep stages.',
       }}
       onBack={leaveStage}
       footer={
@@ -76,9 +75,6 @@ export default function SleepScreen() {
       <BigInput label="Hours" value={hours} onChangeText={setHours} placeholder="7.5" keyboardType="decimal-pad" maxLength={4} />
       <TagChoice label="Felt like" options={QUALITY} value={[quality]} onChange={(value) => setQuality(value)} />
       {error ? <Text style={{ color: '#FFB84D', marginBottom: 8 }}>{error}</Text> : null}
-      <FinePrint title="Lifestyle signal">
-        Sleep logs help coaching tone intensity — they are not a medical sleep study.
-      </FinePrint>
 
       {rows.length ? (
         <View style={{ marginTop: 8, gap: 8 }}>

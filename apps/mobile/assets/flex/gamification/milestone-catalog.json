@@ -1,0 +1,44 @@
+[
+  {
+    "count": 10,
+    "asset": "gamification/milestones/workouts-10.png",
+    "sourceAchievement": "first-spark",
+    "displayLabel": "10 workouts",
+    "rule": "10 unique valid completed workouts; lifetime count"
+  },
+  {
+    "count": 25,
+    "asset": "gamification/milestones/workouts-25.png",
+    "sourceAchievement": "power-session",
+    "displayLabel": "25 workouts",
+    "rule": "25 unique valid completed workouts; lifetime count"
+  },
+  {
+    "count": 50,
+    "asset": "gamification/milestones/workouts-50.png",
+    "sourceAchievement": "iron-mode",
+    "displayLabel": "50 workouts",
+    "rule": "50 unique valid completed workouts; lifetime count"
+  },
+  {
+    "count": 100,
+    "asset": "gamification/milestones/workouts-100.png",
+    "sourceAchievement": "elite",
+    "displayLabel": "100 workouts",
+    "rule": "100 unique valid completed workouts; lifetime count"
+  },
+  {
+    "count": 250,
+    "asset": "gamification/milestones/workouts-250.png",
+    "sourceAchievement": "legend",
+    "displayLabel": "250 workouts",
+    "rule": "250 unique valid completed workouts; lifetime count"
+  },
+  {
+    "count": 500,
+    "asset": "gamification/milestones/workouts-500.png",
+    "sourceAchievement": "peak-performer",
+    "displayLabel": "500 workouts",
+    "rule": "500 unique valid completed workouts; lifetime count"
+  }
+]

@@ -21,7 +21,7 @@ export default function SyncStatus() {
       load();
     }} />}>
       <StackHeader title="Sync" />
-      <Title subtitle="Retries do not invent samples. A failed sync leaves local workouts, meals, and glucose logs in place.">Status</Title>
+      <Title>Status</Title>
       {rows.length === 0 ? <Text style={{ color: theme.muted }}>No sync has been attempted.</Text> : rows.map((row) => (
         <Card key={row.provider}><Text style={{ color: theme.ink, fontWeight: '700' }}>{row.provider} · {row.state}</Text><Text style={{ color: theme.muted, marginTop: 6 }}>{row.detail}</Text><Text style={{ color: theme.muted, marginTop: 6 }}>{row.updatedAt}</Text></Card>
       ))}

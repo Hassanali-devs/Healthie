@@ -1,11 +1,14 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
+import { cloudRestoreSession, cloudSignOut } from '../data/cloudAuth';
 import { getAccount, getCurrentPlan, getProfile, openDatabase, type Account, type Profile, type StoredPlan } from '../data/db';
+import { isSupabaseConfigured } from '../data/supabase';
 import { DEFAULT_SENSE_PREFS, loadSensePrefs, sense, setCachedSensePrefs } from '../sense';
+import { refreshHomeWidgets } from '../widgets/sync';
 import type * as SQLite from 'expo-sqlite';
 
-const SESSION_KEY = 'formiq.user';
+const SESSION_KEY = 'flex.user';
 
 async function readSession(): Promise<string | null> {
   if (Platform.OS === 'web') return globalThis.localStorage?.getItem(SESSION_KEY) ?? null;
@@ -60,10 +63,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setCachedSensePrefs({ ...DEFAULT_SENSE_PREFS });
       return;
     }
+    const nextProfile = await getProfile(database, userId);
+    const nextPlan = await getCurrentPlan(database, userId);
     setAccount(nextAccount);
-    setProfile(await getProfile(database, userId));
-    setPlan(await getCurrentPlan(database, userId));
+    setProfile(nextProfile);
+    setPlan(nextPlan);
     await loadSensePrefs(database, userId);
+    void refreshHomeWidgets(database, userId, nextProfile, nextPlan);
   }
 
   useEffect(() => {
@@ -72,7 +78,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .then(async (database) => {
         if (cancelled) return;
         setDb(database);
-        const userId = await readSession();
+        let userId = await readSession();
+        if (isSupabaseConfigured()) {
+          try {
+            const cloudId = await cloudRestoreSession(database);
+            if (cloudId) {
+              userId = cloudId;
+              await writeSession(cloudId);
+            }
+          } catch (cause: unknown) {
+            if (!cancelled) {
+              setError(cause instanceof Error ? cause.message : 'Cloud session restore failed.');
+            }
+          }
+        }
         await load(database, userId);
         void sense.preload();
         setReady(true);
@@ -87,6 +106,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!ready || !db || !account) return;
+    void refreshHomeWidgets(db, account.id, profile, plan);
+  }, [ready, db, account, profile, plan]);
+
+  useEffect(() => {
+    if (!db || !account) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshHomeWidgets(db, account.id, profile, plan);
+    });
+    return () => sub.remove();
+  }, [db, account, profile, plan]);
+
   const value = useMemo<AppValue>(
     () => ({
       ready,
@@ -99,6 +131,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (db) await load(db, account?.id ?? (await readSession()));
       },
       setSession: async (userId) => {
+        if (!userId && isSupabaseConfigured()) await cloudSignOut();
         await writeSession(userId);
         if (db) await load(db, userId);
       },

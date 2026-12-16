@@ -1,4 +1,4 @@
-import { exerciseById, programById } from '@formiq/fitness-engine';
+import { exerciseById, programById } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
@@ -11,19 +11,19 @@ import { StaggerItem } from '@/src/ui/motion';
 import { programStill } from '@/src/ui/photos';
 import { useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
-import { ExercisePreviewCard } from '@/src/ui/workout';
+import { ExercisePreviewCard, openSession } from '@/src/ui/workout';
 
 export default function ProgramDetail() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
   const program = id ? programById(id) : undefined;
 
   async function start() {
     if (!db || !account || !program || program.exerciseIds.length === 0) return;
     const active = await getActiveSession(db, account.id);
     const session = active ?? (await startSession(db, account.id, program.title, program.exerciseIds, todayISO()));
-    router.push(`/workout/active/${session.id}`);
+    openSession(session.id);
   }
 
   if (!program) {
@@ -46,7 +46,7 @@ export default function ProgramDetail() {
           subtitle={program.subtitle}
           minutes={program.minutes}
           level={program.level}
-          image={programStill(program)}
+          image={programStill(program, profile?.sex)}
         />
       </StaggerItem>
 
@@ -81,6 +81,7 @@ export default function ProgramDetail() {
             key={exerciseId}
             exercise={exercise}
             index={3 + index}
+            sex={profile?.sex}
             detail={`${exercise.sets} sets · ${exercise.repLow}–${exercise.repHigh} ${exercise.measure} · rest ${exercise.restSeconds}s`}
             onPress={() => router.push(`/exercise/${exerciseId}`)}
           />

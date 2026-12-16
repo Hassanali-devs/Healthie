@@ -1,4 +1,4 @@
-import { EXERCISES } from '@formiq/fitness-engine';
+import { EXERCISES } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Text } from 'react-native';
 import { swapExercise } from '@/src/data/db';
@@ -15,7 +15,7 @@ export default function Swap() {
   return (
     <Screen>
       <StackHeader title="Swap" />
-      <Title subtitle="Completed sets on the current exercise stay. If any set is done, the new exercise is added after it.">Replace exercise</Title>
+      <Title>Replace exercise</Title>
       {EXERCISES.map((exercise) => (
         <PressScale
           key={exercise.id}

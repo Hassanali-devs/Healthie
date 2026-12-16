@@ -1,4 +1,4 @@
-import { consolidateGroceries, recipesAllowed, RECIPES } from '@formiq/fitness-engine';
+import { consolidateGroceries, recipesAllowed, RECIPES } from '@flex/fitness-engine';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text } from 'react-native';
@@ -19,7 +19,7 @@ export default function Groceries() {
   return (
     <Screen>
       <StackHeader title="Groceries" />
-      <Title subtitle="One serving of each allowed recipe. Oil you add yourself is not included.">List</Title>
+      <Title>List</Title>
       {items.length === 0 ? <Text style={{ color: theme.muted }}>No ingredients after allergen filters.</Text> : null}
       {items.map((item) => (
         <PressScale

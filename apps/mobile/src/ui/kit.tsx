@@ -14,18 +14,31 @@ import {
 import Animated, { useAnimatedProps, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { FlexAiLockup, FlexBrandLoader, FlexHeaderLogo, FlexMark, FLEX_IDENTITY, useBrandLaunch } from '../brand';
 import { FadeMount, PressScale, StaggerItem, useProgress } from './motion';
 import { ResponsiveShell, useResponsive } from './responsive';
 import { useTheme, type AppTheme } from './theme';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-export function BootScreen({ label = 'FORMIQ' }: { label?: string }) {
+/** Shown only while real work is pending. Pulse loops here; launch reveal lives in BrandLaunchProvider. */
+export function BootScreen({ label }: { label?: string }) {
   const theme = useTheme();
+  const { revealing } = useBrandLaunch();
+  const status = label && label !== FLEX_IDENTITY.displayName ? label : null;
   return (
     <View style={[styles.fill, styles.center, { backgroundColor: theme.background }]}>
       <FadeMount>
-        <Text style={{ color: theme.primary, fontSize: 32, fontWeight: '800', letterSpacing: -1 }}>{label}</Text>
+        {status ? (
+          <View style={styles.center}>
+            <FlexMark size={64} />
+            <Text style={{ color: theme.ink, fontSize: 18, fontWeight: '700', textAlign: 'center', paddingHorizontal: 24, marginTop: 16 }}>
+              {status}
+            </Text>
+          </View>
+        ) : revealing ? null : (
+          <FlexBrandLoader loading mode="pulse" size={112} />
+        )}
       </FadeMount>
     </View>
   );
@@ -41,14 +54,18 @@ export function Screen({
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useResponsive();
   return (
-    <View style={[styles.fill, { backgroundColor: theme.background }]}>
+    <View style={[styles.fill, { backgroundColor: theme.background, width: '100%' }]}>
       <ScrollView
+        style={{ flex: 1, width: '100%' }}
         contentContainerStyle={{
-          flexGrow: 1,
+          alignItems: 'stretch',
           paddingTop: insets.top + 8,
           paddingBottom: (footer ? 28 : 28) + insets.bottom,
-          width: '100%',
+          // Numeric width — percentage width inside ScrollView shrink-wraps on iOS.
+          width,
+          minWidth: width,
         }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -64,23 +81,34 @@ export function Screen({
   );
 }
 
-export function TabScreen({ children }: { children: ReactNode }) {
+/** A tab's page. Every tab opens with the brand: the FLEX logo, or the FLEX AI lockup on the coach. */
+export function TabScreen({ children, brand = 'flex' }: { children: ReactNode; brand?: 'flex' | 'ai' }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { tabBottomPad } = useResponsive();
+  const { tabBottomPad, width } = useResponsive();
   return (
-    <View style={[styles.fill, { backgroundColor: theme.background }]}>
+    <View style={[styles.fill, { backgroundColor: theme.background, width: '100%' }]}>
       <ScrollView
+        style={{ flex: 1, width: '100%' }}
         contentContainerStyle={{
-          flexGrow: 1,
-          paddingTop: insets.top + 12,
+          // Do not use flexGrow:1 — it gives percentage-height children a leftover
+          // viewport to expand into (RowProgramCard became a full-screen blank slab).
+          alignItems: 'stretch',
+          paddingTop: insets.top + 6,
           paddingBottom: tabBottomPad + insets.bottom,
-          width: '100%',
+          // Numeric width — percentage width inside ScrollView shrink-wraps on iOS.
+          width,
+          minWidth: width,
         }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <ResponsiveShell>{children}</ResponsiveShell>
+        <ResponsiveShell>
+          <View style={styles.brandRow}>
+            {brand === 'ai' ? <FlexAiLockup height={44} flush /> : <FlexHeaderLogo height={36} flush />}
+          </View>
+          {children}
+        </ResponsiveShell>
       </ScrollView>
     </View>
   );
@@ -380,7 +408,27 @@ export function Icon({
   color,
   size = 22,
 }: {
-  name: 'back' | 'home' | 'train' | 'fuel' | 'progress' | 'coach' | 'bell' | 'bolt' | 'clock' | 'explore' | 'profile';
+  name:
+    | 'back'
+    | 'home'
+    | 'train'
+    | 'fuel'
+    | 'progress'
+    | 'coach'
+    | 'bell'
+    | 'bolt'
+    | 'clock'
+    | 'explore'
+    | 'profile'
+    | 'camera'
+    | 'gallery'
+    | 'flash'
+    | 'snaps'
+    | 'mic'
+    | 'play'
+    | 'pause'
+    | 'plan'
+    | 'bars';
   color: string;
   size?: number;
 }) {
@@ -388,19 +436,100 @@ export function Icon({
   if (name === 'back') return <Svg {...common}><Path d="M15 5 8 12l7 7" /></Svg>;
   if (name === 'home') return <Svg {...common}><Path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" /></Svg>;
   if (name === 'train') return <Svg {...common}><Path d="M4 7v10M7 4v16M17 4v16M20 7v10M7 12h10" /></Svg>;
+  if (name === 'plan') {
+    return (
+      <Svg {...common}>
+        <Path d="M7 4v2M17 4v2" />
+        <Path d="M5 8.5A1.5 1.5 0 0 1 6.5 7h11A1.5 1.5 0 0 1 19 8.5v10A1.5 1.5 0 0 1 17.5 20h-11A1.5 1.5 0 0 1 5 18.5z" />
+        <Path d="M5 11h14" />
+        <Path d="M9 14h.01M12 14h.01M15 14h.01M9 17h.01M12 17h.01" />
+      </Svg>
+    );
+  }
+  if (name === 'bars') {
+    return (
+      <Svg {...common}>
+        <Path d="M6 19V11M12 19V6M18 19v-5" />
+      </Svg>
+    );
+  }
   if (name === 'fuel') return <Svg {...common}><Path d="M12 21s-7-4.4-7-10a7 7 0 0 1 14 0c0 5.6-7 10-7 10z" /></Svg>;
   if (name === 'progress') return <Svg {...common}><Path d="M4 19V5m0 14h16M7 15l4-5 3 2 5-7" /></Svg>;
   if (name === 'bell') return <Svg {...common}><Path d="M6 16h12l-1.5-2V9a4.5 4.5 0 0 0-9 0v5zM10 18a2 2 0 0 0 4 0" /></Svg>;
   if (name === 'bolt') return <Svg {...common}><Path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /></Svg>;
   if (name === 'clock') return <Svg {...common}><Path d="M12 7v5l3 2" /><Path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z" /></Svg>;
   if (name === 'explore') return <Svg {...common}><Path d="m12 3 2.2 6.6L21 12l-6.8 2.4L12 21l-2.2-6.6L3 12l6.8-2.4z" /></Svg>;
+  if (name === 'coach') {
+    return (
+      <Svg {...common}>
+        <Path d="M5 7.5A2.5 2.5 0 0 1 7.5 5h6A2.5 2.5 0 0 1 16 7.5v4A2.5 2.5 0 0 1 13.5 14H10l-3.2 2.4c-.5.4-1.3 0-1.3-.6V7.5z" />
+        <Path d="M16 9.5h.5A2.5 2.5 0 0 1 19 12v3.2c0 .6-.8 1-1.3.6L16 14.5" />
+      </Svg>
+    );
+  }
+  if (name === 'mic') {
+    return (
+      <Svg {...common}>
+        <Path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z" />
+        <Path d="M5 11a7 7 0 0 0 14 0" />
+        <Path d="M12 18v3" />
+      </Svg>
+    );
+  }
+  if (name === 'play') {
+    return (
+      <Svg {...common} fill={color} stroke="none">
+        <Path d="M8 5.5v13l11-6.5z" />
+      </Svg>
+    );
+  }
+  if (name === 'pause') {
+    return (
+      <Svg {...common} fill={color} stroke="none">
+        <Path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
+      </Svg>
+    );
+  }
   if (name === 'profile') return <Svg {...common}><Path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zM4 21a8 8 0 0 1 16 0" /></Svg>;
+  if (name === 'camera') {
+    return (
+      <Svg {...common}>
+        <Path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2l1.2-1.6A1.5 1.5 0 0 1 10.9 4h2.2a1.5 1.5 0 0 1 1.2.4L15.5 6H17.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" />
+        <Circle cx="12" cy="12.5" r="3.2" stroke={color} strokeWidth={1.8} fill="none" />
+      </Svg>
+    );
+  }
+  if (name === 'gallery') {
+    return (
+      <Svg {...common}>
+        <Path d="M5 6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 17.5z" />
+        <Path d="m5 15 3.5-3.5L12 15l2.5-2.5L19 17" />
+        <Circle cx="9" cy="9" r="1.2" fill={color} stroke="none" />
+      </Svg>
+    );
+  }
+  if (name === 'flash') {
+    return (
+      <Svg {...common}>
+        <Path d="M13 2 5 13h6l-1 9 9-12h-6l0-8z" />
+      </Svg>
+    );
+  }
+  if (name === 'snaps') {
+    return (
+      <Svg {...common}>
+        <Path d="M7 8.5A1.5 1.5 0 0 1 8.5 7h9A1.5 1.5 0 0 1 19 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 7 17.5z" />
+        <Path d="M5 15.5V6.5A1.5 1.5 0 0 1 6.5 5H16" />
+      </Svg>
+    );
+  }
   return <Svg {...common}><Path d="m12 3 2.2 6.6L21 12l-6.8 2.4L12 21l-2.2-6.6L3 12l6.8-2.4z" /></Svg>;
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
+  brandRow: { height: 44, justifyContent: 'center', marginBottom: 10 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   headerTitle: { fontSize: 16, fontWeight: '700' },
   circle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

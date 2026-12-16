@@ -1,4 +1,4 @@
-import type { ConditionId, Goal } from '@formiq/fitness-engine';
+import type { ConditionId, Goal } from '@flex/fitness-engine';
 
 /**
  * Professional HD stills (Unsplash, ~1600×2400).
@@ -66,6 +66,7 @@ export const photos = {
   avatar: require('../../assets/photos/avatar.jpg'),
   avatar_hd: require('../../assets/photos/avatar_hd.jpg'),
   coach_hd: require('../../assets/photos/coach_hd.jpg'),
+  coach_hero: require('../../assets/photos/coach_hero.jpg'),
   portrait: require('../../assets/photos/portrait.jpg'),
 
   // Health-map condition cues (lifestyle coaching angles — not clinical imagery)
@@ -109,6 +110,24 @@ export type ProgramPhotoKey = 'press' | 'squat' | 'strength' | 'row' | 'stretch'
 export function programPhoto(key: ProgramPhotoKey | string) {
   if (key in photos) return photos[key as PhotoKey];
   return photos.press;
+}
+
+/** Hero stills for multi-week transformation journeys. */
+const JOURNEY_HERO_STILL: Record<string, PhotoKey> = {
+  '90-days-hot': 'composition_lift',
+  'sugar-steady-12': 'cond_diabetes',
+  'desi-plate-reset': 'cond_weight',
+  'lean-strong-8': 'strength',
+  'home-shape-60': 'equip_body',
+  'heart-light-pace': 'cond_pressure',
+  'pcos-steady': 'cond_pcos',
+  'beginner-rebuild-6': 'mobility_yoga',
+};
+
+export function journeyStill(journey: { id: string; photoKey: string }) {
+  const curated = JOURNEY_HERO_STILL[journey.id];
+  if (curated) return photos[curated];
+  return programPhoto(journey.photoKey);
 }
 
 export function goalPhotoKey(goal: Goal): PhotoKey {
@@ -164,7 +183,7 @@ export function mealPhoto(name: string) {
 }
 
 /**
- * FORMIQ-themed generated exercise stills (see assets/photos/theme/FORMIQ_STILL_STYLE.md).
+ * FLEX-themed generated exercise stills (see assets/photos/theme/FLEX_STILL_STYLE.md).
  * Prefer these over stock lifestyle photos for any exercise-facing UI.
  */
 export const exercisePhotos = {
@@ -207,6 +226,60 @@ export const exercisePhotos = {
 } as const;
 
 export type ExercisePhotoId = keyof typeof exercisePhotos;
+
+
+/** Same catalog ids as `exercisePhotos`, shot with the female FLEX athlete. */
+export const exercisePhotosFemale = {
+  'bodyweight-squat': require('../../assets/photos/exercises/female/bodyweight-squat.jpg'),
+  'push-up': require('../../assets/photos/exercises/female/push-up.jpg'),
+  'incline-push-up': require('../../assets/photos/exercises/female/incline-push-up.jpg'),
+  'glute-bridge': require('../../assets/photos/exercises/female/glute-bridge.jpg'),
+  'bird-dog': require('../../assets/photos/exercises/female/bird-dog.jpg'),
+  'dead-bug': require('../../assets/photos/exercises/female/dead-bug.jpg'),
+  plank: require('../../assets/photos/exercises/female/plank.jpg'),
+  'calf-raise': require('../../assets/photos/exercises/female/calf-raise.jpg'),
+  'walking-lunge': require('../../assets/photos/exercises/female/walking-lunge.jpg'),
+  'step-up': require('../../assets/photos/exercises/female/step-up.jpg'),
+  'goblet-squat': require('../../assets/photos/exercises/female/goblet-squat.jpg'),
+  'dumbbell-rdl': require('../../assets/photos/exercises/female/dumbbell-rdl.jpg'),
+  'dumbbell-press': require('../../assets/photos/exercises/female/dumbbell-press.jpg'),
+  'one-arm-row': require('../../assets/photos/exercises/female/one-arm-row.jpg'),
+  'dumbbell-shoulder-press': require('../../assets/photos/exercises/female/dumbbell-shoulder-press.jpg'),
+  'split-squat': require('../../assets/photos/exercises/female/split-squat.jpg'),
+  'farmer-carry': require('../../assets/photos/exercises/female/farmer-carry.jpg'),
+  'band-row': require('../../assets/photos/exercises/female/band-row.jpg'),
+  'band-pull-apart': require('../../assets/photos/exercises/female/band-pull-apart.jpg'),
+  'lat-pulldown': require('../../assets/photos/exercises/female/lat-pulldown.jpg'),
+  'seated-row': require('../../assets/photos/exercises/female/seated-row.jpg'),
+  'leg-press': require('../../assets/photos/exercises/female/leg-press.jpg'),
+  'barbell-squat': require('../../assets/photos/exercises/female/barbell-squat.jpg'),
+  'barbell-bench': require('../../assets/photos/exercises/female/barbell-bench.jpg'),
+  'hip-thrust': require('../../assets/photos/exercises/female/hip-thrust.jpg'),
+  'lateral-raise': require('../../assets/photos/exercises/female/lateral-raise.jpg'),
+  'bicep-curl': require('../../assets/photos/exercises/female/bicep-curl.jpg'),
+  'tricep-extension': require('../../assets/photos/exercises/female/tricep-extension.jpg'),
+  'reverse-lunge': require('../../assets/photos/exercises/female/reverse-lunge.jpg'),
+  'side-plank': require('../../assets/photos/exercises/female/side-plank.jpg'),
+  'mountain-climber': require('../../assets/photos/exercises/female/mountain-climber.jpg'),
+  'jumping-jack': require('../../assets/photos/exercises/female/jumping-jack.jpg'),
+  'wall-sit': require('../../assets/photos/exercises/female/wall-sit.jpg'),
+  'good-morning': require('../../assets/photos/exercises/female/good-morning.jpg'),
+  'chest-fly': require('../../assets/photos/exercises/female/chest-fly.jpg'),
+  'face-pull': require('../../assets/photos/exercises/female/face-pull.jpg'),
+} as const;
+
+
+export type AthleteSex = 'female' | 'male';
+
+/** Null / unknown sex keeps the existing male stills (the original set). */
+export function athleteSex(sex: AthleteSex | null | undefined): AthleteSex {
+  return sex === 'female' ? 'female' : 'male';
+}
+
+function exercisePhoto(id: ExercisePhotoId, sex?: AthleteSex | null) {
+  return athleteSex(sex) === 'female' ? exercisePhotosFemale[id] : exercisePhotos[id];
+}
+
 
 /**
  * Curated hero still per program — must read as that workout (movement + intent),
@@ -309,16 +382,16 @@ export function programStill(program: {
   category?: string;
   exerciseIds: readonly string[];
   photoKey: string;
-}) {
+}, sex?: AthleteSex | null) {
   const curated = program.id ? PROGRAM_HERO_STILL[program.id] : undefined;
-  if (curated) return exercisePhotos[curated];
+  if (curated) return exercisePhoto(curated, sex);
 
   const hint = [program.title, program.focus, program.category].filter(Boolean).join(' ');
   const fitted = pickFittingStill(hint, program.exerciseIds);
-  if (fitted) return exercisePhotos[fitted];
+  if (fitted) return exercisePhoto(fitted, sex);
 
   const fallback = stillFromIds(program.exerciseIds);
-  if (fallback) return exercisePhotos[fallback];
+  if (fallback) return exercisePhoto(fallback, sex);
   return programPhoto(program.photoKey);
 }
 
@@ -326,15 +399,15 @@ export function programStill(program: {
  * Today's plan / session hero — still must match the day label (lower/upper/hiit/…)
  * using planned exercise ids when present.
  */
-export function sessionStill(label: string, exerciseIds?: readonly string[]) {
+export function sessionStill(label: string, exerciseIds?: readonly string[], sex?: AthleteSex | null) {
   const fitted = pickFittingStill(label, exerciseIds ?? []);
-  if (fitted) return exercisePhotos[fitted];
+  if (fitted) return exercisePhoto(fitted, sex);
   return sessionPhoto(label);
 }
 
 /** Resolve a themed exercise still or a lifestyle photo key into an Image source. */
-export function stillSource(key: string) {
-  if (key in exercisePhotos) return exercisePhotos[key as ExercisePhotoId];
+export function stillSource(key: string, sex?: AthleteSex | null) {
+  if (key in exercisePhotos) return exercisePhoto(key as ExercisePhotoId, sex);
   if (key in photos) return photos[key as PhotoKey];
   return photos.woman_lift;
 }
@@ -369,9 +442,53 @@ export function exerciseStillKey(name: string, muscle?: string, pattern?: string
   return 'woman_lift';
 }
 
-export function exerciseStill(idOrName: string, muscle?: string, pattern?: string) {
-  if (hasExercisePhoto(idOrName)) return exercisePhotos[idOrName];
+export function exerciseStill(idOrName: string, muscle?: string, pattern?: string, sex?: AthleteSex | null) {
+  if (hasExercisePhoto(idOrName)) return exercisePhoto(idOrName, sex);
   return photos[exerciseStillKey(idOrName, muscle, pattern)];
+}
+
+/**
+ * One photoreal figure with a single muscle group lit in lime, keyed by the catalog's
+ * `primaryMuscle` label. Baked by `scripts/bake-muscle-stills.py` from two source photos,
+ * so the athlete is identical in every still and only the lit region changes.
+ */
+export const musclePhotos = {
+  chest: require('../../assets/photos/muscles/chest.jpg'),
+  shoulders: require('../../assets/photos/muscles/shoulders.jpg'),
+  biceps: require('../../assets/photos/muscles/biceps.jpg'),
+  triceps: require('../../assets/photos/muscles/triceps.jpg'),
+  grip: require('../../assets/photos/muscles/grip.jpg'),
+  core: require('../../assets/photos/muscles/core.jpg'),
+  'upper back': require('../../assets/photos/muscles/upper-back.jpg'),
+  back: require('../../assets/photos/muscles/back.jpg'),
+  glutes: require('../../assets/photos/muscles/glutes.jpg'),
+  quads: require('../../assets/photos/muscles/quads.jpg'),
+  hamstrings: require('../../assets/photos/muscles/hamstrings.jpg'),
+  calves: require('../../assets/photos/muscles/calves.jpg'),
+  'full body': require('../../assets/photos/muscles/full-body.jpg'),
+};
+
+export const musclePhotosFemale = {
+  chest: require('../../assets/photos/muscles/female/chest.jpg'),
+  shoulders: require('../../assets/photos/muscles/female/shoulders.jpg'),
+  biceps: require('../../assets/photos/muscles/female/biceps.jpg'),
+  triceps: require('../../assets/photos/muscles/female/triceps.jpg'),
+  grip: require('../../assets/photos/muscles/female/grip.jpg'),
+  core: require('../../assets/photos/muscles/female/core.jpg'),
+  'upper back': require('../../assets/photos/muscles/female/upper-back.jpg'),
+  back: require('../../assets/photos/muscles/female/back.jpg'),
+  glutes: require('../../assets/photos/muscles/female/glutes.jpg'),
+  quads: require('../../assets/photos/muscles/female/quads.jpg'),
+  hamstrings: require('../../assets/photos/muscles/female/hamstrings.jpg'),
+  calves: require('../../assets/photos/muscles/female/calves.jpg'),
+  'full body': require('../../assets/photos/muscles/female/full-body.jpg'),
+};
+
+/** Null when the label has no baked still — callers leave the picture out rather than show the wrong muscle. */
+export function muscleStill(primaryMuscle: string, sex?: AthleteSex | null) {
+  const key = primaryMuscle.trim().toLowerCase();
+  const set = athleteSex(sex) === 'female' ? musclePhotosFemale : musclePhotos;
+  return Object.prototype.hasOwnProperty.call(set, key) ? set[key as keyof typeof set] : null;
 }
 
 export function progressActionPhoto(label: string) {

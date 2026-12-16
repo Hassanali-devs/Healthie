@@ -7,7 +7,7 @@ On 14 Dec 2026, `create-expo-app` installed the official `tabs@sdk-58` template:
 The repo is a pnpm workspace. The phone app is Expo Router. The API is Fastify and does not accept imported health payloads. Workouts, meals, accounts, and plans persist in on-device SQLite. Supabase SQL is drafted and not applied. There is no hosted project in this slice.
 
 ## ADR-3 — Deterministic engines, not an LLM, own the numbers
-`@formiq/fitness-engine` calculates nutrients, energy estimates, plans, load suggestions, records, and weekly coverage. The coach reply in this slice is that same module. A remote model is not called. Proposals do nothing until the person applies them.
+`@flex/fitness-engine` calculates nutrients, energy estimates, plans, load suggestions, records, and weekly coverage. The coach reply in this slice is that same module. A remote model is not called. Proposals do nothing until the person applies them.
 
 ## ADR-4 — Health adapters report unavailable instead of demo data
 HealthKit, Health Connect, and the direct Samsung Health SDK are not linked. Screens record an error or unsupported state and never show invented steps, sleep, or a connected badge. Manual logs keep working. Direct Samsung remains off until partner approval, package name, and release signing are real.

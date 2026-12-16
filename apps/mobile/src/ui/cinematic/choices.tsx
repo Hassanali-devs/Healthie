@@ -1,4 +1,4 @@
-import { motion } from '@formiq/design-tokens';
+import { motion } from '@flex/design-tokens';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -34,7 +34,10 @@ function useLit(on: boolean): SharedValue<number> {
   return lit;
 }
 
-/** Overshoots once when switched on (and dips when switched off) so each tap lands with weight. */
+/**
+ * Soft settle on toggle. Keep scale ≤ 1 — iOS rasterizes text/bitmaps when scale > 1,
+ * which reads as a brief pixelate before the spring lands.
+ */
 function usePop(on: boolean): SharedValue<number> {
   const pop = useSharedValue(1);
   const mounted = useRef(false);
@@ -44,8 +47,8 @@ function usePop(on: boolean): SharedValue<number> {
       return;
     }
     pop.value = on
-      ? withSequence(withTiming(1.2, { duration: 110 }), withSpring(1, motion.spring))
-      : withSequence(withTiming(0.86, { duration: 90 }), withSpring(1, motion.spring));
+      ? withSequence(withTiming(0.92, { duration: 90 }), withSpring(1, motion.spring))
+      : withSequence(withTiming(0.94, { duration: 80 }), withSpring(1, motion.spring));
   }, [on, pop]);
   return pop;
 }
@@ -182,16 +185,17 @@ function Numeral({ size, on, label, onPress, children }: { size: number; on: boo
   const pop = usePop(on);
   const figure = useAnimatedStyle(() => ({
     color: interpolateColor(lit.value, [0, 1], ['rgba(255,255,255,0.3)', theme.primary]),
-    transform: [{ scale: pop.value * (1 + lit.value * 0.06) }],
+    opacity: 0.88 + lit.value * 0.12,
   }));
   const bar = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(lit.value, [0, 1], ['rgba(255,255,255,0.12)', theme.primary]),
-    transform: [{ scaleY: 1 + lit.value }],
+    transform: [{ scaleY: 0.55 + lit.value * 0.45 }],
   }));
+  const tick = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <PressScale accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ selected: on, checked: on }} sense="select" onPress={onPress} scaleTo={0.92} style={styles.numeral}>
       <Animated.Text style={[styles.numeralText, { fontSize: size, lineHeight: Math.round(size * 1.1), letterSpacing: -size * 0.04 }, figure]}>{children}</Animated.Text>
-      <Animated.View style={[styles.numeralBar, bar]} />
+      <Animated.View style={[styles.numeralBar, bar, tick]} />
     </PressScale>
   );
 }
@@ -276,7 +280,8 @@ function Poster<T extends string>({
   const lit = useLit(on);
   const hush = useLit(hushed);
 
-  const pushIn = useAnimatedStyle(() => ({ transform: [{ scale: 1 + lit.value * 0.08 }] }));
+  // Brighten the still instead of scaling it — scale > 1 pixelates photos on iOS.
+  const pushIn = useAnimatedStyle(() => ({ opacity: 0.92 + lit.value * 0.08 }));
   const veil = useAnimatedStyle(() => ({ opacity: 0.18 * (1 - lit.value) + hush.value * 0.4 }));
   const ring = useAnimatedStyle(() => ({ opacity: lit.value }));
   const underline = useAnimatedStyle(() => ({ opacity: lit.value, transform: [{ scaleX: lit.value }] }));
@@ -358,7 +363,7 @@ function Tag({ label, on, strike, onPress }: { label: string; on: boolean; strik
   const surface = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(lit.value, [0, 1], ['rgba(255,255,255,0.08)', theme.primary]),
     borderColor: interpolateColor(lit.value, [0, 1], ['rgba(255,255,255,0.3)', theme.primary]),
-    transform: [{ scale: pop.value }],
+    opacity: 0.92 + lit.value * 0.08 * pop.value,
   }));
   const ink = useAnimatedStyle(() => ({ color: interpolateColor(lit.value, [0, 1], ['#FFFFFF', theme.onPrimary]) }));
   return (
@@ -397,7 +402,7 @@ export function ScaleChoice({ value, onChange, words, label }: { value: number; 
                 styles.scaleBar,
                 {
                   height: Math.round(tallest * (0.3 + (0.7 * index) / Math.max(1, words.length - 1))),
-                  backgroundColor: on ? theme.primary : filled ? 'rgba(200,255,50,0.38)' : 'rgba(255,255,255,0.1)',
+                  backgroundColor: on ? theme.primary : filled ? 'rgba(199,255,50,0.38)' : 'rgba(255,255,255,0.1)',
                   borderColor: on ? theme.primary : 'rgba(255,255,255,0.14)',
                 },
               ]}
@@ -412,9 +417,9 @@ export function ScaleChoice({ value, onChange, words, label }: { value: number; 
 
 const limeGlow = (radius: number, opacity: number) =>
   Platform.select({
-    ios: { shadowColor: '#C8FF32', shadowOpacity: opacity, shadowRadius: radius, shadowOffset: { width: 0, height: 0 } },
+    ios: { shadowColor: '#C7FF32', shadowOpacity: opacity, shadowRadius: radius, shadowOffset: { width: 0, height: 0 } },
     android: {},
-    default: { boxShadow: `0 0 ${radius}px rgba(200,255,50,${opacity})` } as object,
+    default: { boxShadow: `0 0 ${radius}px rgba(199,255,50,${opacity})` } as object,
   });
 
 const styles = StyleSheet.create({
@@ -460,7 +465,7 @@ const styles = StyleSheet.create({
     ...Platform.select({
       ios: { shadowOpacity: 0.55, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
       android: { elevation: 10 },
-      default: { boxShadow: '0 8px 30px rgba(200,255,50,0.3)' } as object,
+      default: { boxShadow: '0 8px 30px rgba(199,255,50,0.3)' } as object,
     }),
   },
   poster: {

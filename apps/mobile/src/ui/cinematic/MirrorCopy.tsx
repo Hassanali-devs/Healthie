@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
@@ -48,7 +48,8 @@ function wordsOf(title: string): Run[][] {
 function useEntrance(duration: number, delay = 0): SharedValue<number> {
   const reduceMotion = useReducedMotion();
   const progress = useSharedValue(reduceMotion ? 1 : 0);
-  const startDelay = useRef(delay).current;
+  // Freeze the mount-time delay so later parent re-renders do not restart the cue.
+  const [startDelay] = useState(delay);
   useEffect(() => {
     if (reduceMotion) return;
     progress.value = withDelay(startDelay, withTiming(1, { duration, easing: Easing.linear }));
@@ -83,7 +84,7 @@ function TitleReveal({ title, plain }: { title: string; plain: string }) {
   const { titleSize } = useStageMetrics();
   const lineHeight = Math.round(titleSize * 1.06);
   const words = useMemo(() => wordsOf(title), [title]);
-  const total = useRef(WORD_MS + Math.min(words.length - 1, WORD_CAP) * WORD_GAP).current;
+  const total = useMemo(() => WORD_MS + Math.min(words.length - 1, WORD_CAP) * WORD_GAP, [words.length]);
   const clock = useEntrance(total);
 
   return (
@@ -127,12 +128,15 @@ export function MirrorCopy({ copy, echo }: { copy: Copy; echo?: string[] }) {
   const theme = useTheme();
   const plain = copy.title.replace(/\*/g, '');
   const announced = useRef(copy.key);
-  const shownKey = useRef<string | null>(null);
-  // A reply arriving with a new beat waits for its headline; one rewritten by a tap answers at once.
-  const replyDelay = shownKey.current === copy.key ? 60 : 520;
+  // Track the last rendered beat so a reply rewritten on the same key answers quickly.
+  const [beat, setBeat] = useState({ key: copy.key, reply: copy.reply });
+  let replyDelay = 520;
+  if (copy.key === beat.key && copy.reply !== beat.reply) replyDelay = 60;
+  if (copy.key !== beat.key || copy.reply !== beat.reply) {
+    setBeat({ key: copy.key, reply: copy.reply });
+  }
 
   useEffect(() => {
-    shownKey.current = copy.key;
     if (announced.current === copy.key) return;
     announced.current = copy.key;
     AccessibilityInfo.announceForAccessibility(plain);

@@ -1,0 +1,56 @@
+[
+  {
+    "id": "first-week",
+    "title": "First Week",
+    "rule": "Complete the personal weekly plan, including recovery days",
+    "target": 7,
+    "unit": "days",
+    "artwork": "gamification/achievements/unlocked/12-locked-in.png",
+    "screen": "/challenges/[id]"
+  },
+  {
+    "id": "two-week-rhythm",
+    "title": "Two-week Rhythm",
+    "rule": "Follow chosen daily activity or recovery plan for 14 days, with optional pause",
+    "target": 14,
+    "unit": "days",
+    "artwork": "gamification/achievements/unlocked/27-calendar-master.png",
+    "screen": "/challenges/[id]"
+  },
+  {
+    "id": "strength-consistency",
+    "title": "Strength Consistency",
+    "rule": "Complete 3 scheduled strength sessions at your chosen pace",
+    "target": 3,
+    "unit": "sessions",
+    "artwork": "gamification/achievements/unlocked/05-iron-mode.png",
+    "screen": "/challenges/[id]"
+  },
+  {
+    "id": "mobility-week",
+    "title": "Mobility Week",
+    "rule": "Complete 3 planned mobility sessions",
+    "target": 3,
+    "unit": "sessions",
+    "artwork": "gamification/achievements/unlocked/19-move-freely.png",
+    "screen": "/challenges/[id]"
+  },
+  {
+    "id": "meal-planning",
+    "title": "Meal Planning",
+    "rule": "Review and confirm one personalized weekly meal plan",
+    "target": 1,
+    "unit": "plans",
+    "artwork": "gamification/achievements/unlocked/36-meal-prep-master.png",
+    "screen": "/challenges/[id]"
+  },
+  {
+    "id": "recovery-week",
+    "title": "Recovery Week",
+    "rule": "Complete 3 recovery check-ins or planned rest confirmations",
+    "target": 3,
+    "unit": "days",
+    "artwork": "gamification/achievements/unlocked/18-recovery-first.png",
+    "screen": "/challenges/[id]"
+  }
+]

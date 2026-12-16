@@ -16,6 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { FlexMark } from '@/src/brand';
 import { emptyProfile, saveProfile } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
 import { ChapterCard, ChapterRail, MirrorCopy, StageCTA, intake, storyOf, useChapterCard } from '@/src/ui/cinematic';
@@ -191,9 +192,7 @@ export default function SexScreen() {
         pointerEvents="box-none"
       >
         <View style={styles.topRow}>
-          <View style={[styles.mark, { backgroundColor: theme.primary }]}>
-            <Text style={[styles.markText, { color: theme.onPrimary }]}>+</Text>
-          </View>
+          <FlexMark size={34} flush />
           <View style={styles.railSlot}>
             <ChapterRail chapters={intake.chapters} active={chapter} step={step} />
           </View>
@@ -258,9 +257,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   topRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  mark: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  markText: { fontSize: 20, lineHeight: 22, fontWeight: '800' },
-  railSlot: { flex: 1, alignItems: 'center', paddingRight: 44 },
+  // The right padding mirrors the mark and its gap, so the rail stays centred on the screen.
+  railSlot: { flex: 1, alignItems: 'center', paddingRight: 52 },
   copy: { marginTop: 14 },
   overlayBottom: {
     position: 'absolute',

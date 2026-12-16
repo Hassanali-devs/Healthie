@@ -43,13 +43,13 @@ export default function CustomFood() {
 
   const copy =
     beat === 'name'
-      ? { key: 'name', eyebrow: 'Custom food', title: 'Name this *food*', subtitle: 'Your entry, per 100 g — not a verified database record.' }
+      ? { key: 'name', eyebrow: 'Custom food', title: 'Name this *food*', subtitle: 'Per 100 g.' }
       : beat === 'kcal'
-        ? { key: 'kcal', eyebrow: name || 'Custom food', title: 'Calories per *100 g*', subtitle: 'Zero is fine for water-like entries.' }
+        ? { key: 'kcal', eyebrow: name || 'Custom food', title: 'Calories per *100 g*' }
         : beat === 'protein'
-          ? { key: 'protein', eyebrow: name || 'Custom food', title: 'Protein per *100 g*', subtitle: 'Grams of protein in 100 g.' }
+          ? { key: 'protein', eyebrow: name || 'Custom food', title: 'Protein per *100 g*' }
           : beat === 'carbs'
-            ? { key: 'carbs', eyebrow: name || 'Custom food', title: 'Carbs per *100 g*', subtitle: 'Total carbohydrate, including fiber and sugar.' }
+            ? { key: 'carbs', eyebrow: name || 'Custom food', title: 'Carbs per *100 g*' }
             : { key: 'fat', eyebrow: name || 'Custom food', title: 'Fat per *100 g*', subtitle: 'Next you’ll set the serving size.' };
 
   return (

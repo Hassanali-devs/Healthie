@@ -1,4 +1,4 @@
-/** Semantic feedback events for FORMIQ Sense. */
+/** Semantic feedback events for FLEX Sense. */
 export type SenseEvent =
   | 'tap'
   | 'select'

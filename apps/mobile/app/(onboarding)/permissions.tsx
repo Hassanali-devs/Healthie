@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useApp } from '@/src/state/app';
-import { FinePrint, Stage, StageCTA, StageLink, energyEstimate, intake, leaveStage, storyOf } from '@/src/ui/cinematic';
+import { Stage, StageCTA, StageLink, energyEstimate, intake, leaveStage, storyOf } from '@/src/ui/cinematic';
 
 export default function Permissions() {
   const { account, profile } = useApp();
@@ -23,10 +23,6 @@ export default function Permissions() {
           <StageLink label="Review health setup later" onPress={() => router.push('/settings/health')} />
         </>
       }
-    >
-      <FinePrint title="Not connected">
-        Apple Health and Health Connect are not included in this build. No permission prompt will be shown, and no steps or sleep will be invented.
-      </FinePrint>
-    </Stage>
+    />
   );
 }

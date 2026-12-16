@@ -1,263 +1,737 @@
-import { conditionCoachLines, energyBalance, type Goal } from '@formiq/fitness-engine';
+import { sanitizeCoachMessage } from '@flex/fitness-engine';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, TextInput, View } from 'react-native';
-import Animated from 'react-native-reanimated';
-import { askCoach } from '@/src/data/coachClient';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { buildCoachContext } from '@/src/data/buildCoachContext';
+import { applyCoachMemoryUpdates } from '@/src/data/coachMemory';
+import { askCoach, transcribeCoachAudio } from '@/src/data/coachClient';
+import { persistCoachVoice } from '@/src/data/coachVoiceFiles';
 import {
   addMessage,
   addProposal,
-  countCompletedSessions,
-  getTargets,
-  latestBp,
-  latestCheckIn,
-  latestGlucose,
-  latestMedCheckIn,
-  latestSleep,
-  listMeals,
+  listCoachMemories,
   listMessages,
+  type CoachMemoryRow,
+  type CoachMessageRow,
 } from '@/src/data/db';
-import { currentWeek, todayISO } from '@/src/data/dates';
+import { createId } from '@/src/data/auth';
+import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
-import { GOAL_LABEL } from '@/src/ui/cinematic';
-import { TabScreen, Title } from '@/src/ui/kit';
-import { SceneBanner } from '@/src/ui/media';
-import { PressScale, StaggerItem, enterUp } from '@/src/ui/motion';
+import { HoldToTalkMic, RecordingStrip, type VoiceDraft } from '@/src/ui/coach/CoachVoiceRecorder';
+import { ProposalActionCard, type CoachActionCard } from '@/src/ui/coach/ProposalActionCard';
+import { VoiceNoteBubble } from '@/src/ui/coach/VoiceNoteBubble';
+import { Icon } from '@/src/ui/kit';
+import { PressScale, enterUp } from '@/src/ui/motion';
 import { photos } from '@/src/ui/photos';
+import { ResponsiveShell, useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
+import Animated from 'react-native-reanimated';
 
 const PROMPTS = [
   'How am I doing this week?',
   'What should I eat next?',
   'Should I train today?',
   'How are my vitals looking?',
-  'Remind me about my meds boundary',
 ];
+
+const TAB_BAR_HEIGHT = 88;
+
+function CoachFace({ size, ring = false }: { size: number; ring?: boolean }) {
+  const theme = useTheme();
+  const outer = ring ? size + 10 : size;
+  return (
+    <View
+      style={{
+        width: outer,
+        height: outer,
+        borderRadius: outer / 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: ring ? 'rgba(199,255,50,0.18)' : 'transparent',
+      }}
+    >
+      <View
+        style={{
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          overflow: 'hidden',
+          borderWidth: ring ? 2.5 : 1.5,
+          borderColor: ring ? theme.primary : 'rgba(199,255,50,0.35)',
+          backgroundColor: '#111',
+          shadowColor: theme.primary,
+          shadowOpacity: ring ? 0.35 : 0,
+          shadowRadius: ring ? 12 : 0,
+          shadowOffset: { width: 0, height: 4 },
+        }}
+      >
+        <Image source={photos.coach_hero} style={{ width: size, height: size }} resizeMode="cover" />
+      </View>
+    </View>
+  );
+}
 
 export default function Coach() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const { dual, isTablet } = useResponsive();
   const { db, account, plan, profile } = useApp();
-  const [messages, setMessages] = useState<{ id: string; role: string; body: string }[]>([]);
+  const listRef = useRef<FlatList>(null);
+  const [messages, setMessages] = useState<CoachMessageRow[]>([]);
+  const [memories, setMemories] = useState<CoachMemoryRow[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [provider, setProvider] = useState<string>('local');
   const [pendingFollowUps, setPendingFollowUps] = useState<string[]>([]);
+  const [pendingActions, setPendingActions] = useState<CoachActionCard[]>([]);
+  const [showMemory, setShowMemory] = useState(false);
+  const [showTools, setShowTools] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [canGoBack, setCanGoBack] = useState(false);
+  const [holdingVoice, setHoldingVoice] = useState(false);
+  const [holdMs, setHoldMs] = useState(0);
 
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     if (!db || !account) return;
-    listMessages(db, account.id).then(setMessages);
-  }, [db, account]);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
-
-  const goalLabel = useMemo(() => {
-    const goal = profile?.goal as Goal | null | undefined;
-    return goal ? GOAL_LABEL[goal] : undefined;
-  }, [profile?.goal]);
-
-  async function send(raw?: string) {
-    if (!db || !account || busy) return;
-    const message = (raw ?? text).trim();
-    if (!message) return;
-    setText('');
-    setBusy(true);
-    setPendingFollowUps([]);
-    try {
-      await addMessage(db, account.id, 'user', message);
-      load();
-      const week = currentWeek();
-      const today = todayISO();
-      const completed = await countCompletedSessions(db, account.id, week.from, week.to);
-      const meals = await listMeals(db, account.id, today, today);
-      const checkIn = await latestCheckIn(db, account.id);
-      const targets = await getTargets(db, account.id);
-      const glucose = await latestGlucose(db, account.id);
-      const bp = await latestBp(db, account.id);
-      const sleep = await latestSleep(db, account.id);
-      const medCheck = await latestMedCheckIn(db, account.id);
-      const planned = plan?.plan.days.filter((day) => day.kind === 'training').length ?? 0;
-      const loggedKcal = meals.reduce((sum, meal) => sum + meal.kcal, 0);
-      const balance = energyBalance({
-        loggedKcal,
-        targetKcal: targets?.kcal ?? null,
-        hideCalories: profile?.hideCalorieTargets || targets?.hideCalories,
-        mealsLogged: meals.length,
-      });
-      const reply = await askCoach({
-        message,
-        completedSessionsThisWeek: completed,
-        plannedSessionsThisWeek: planned,
-        mealsLoggedToday: meals.length,
-        latestCheckIn: checkIn ? { energy: checkIn.energy, soreness: checkIn.soreness, stress: checkIn.stress } : null,
-        conditionHints: conditionCoachLines(profile?.conditionIds ?? []),
-        medicationNames: (profile?.medications ?? []).map((item) => item.name),
-        displayName: profile?.displayName,
-        goalLabel,
-        balance: {
-          status: balance.status,
-          headline: balance.headline,
-          detail: balance.detail,
-          loggedKcal: balance.loggedKcal,
-          targetKcal: balance.targetKcal,
-        },
-        latestGlucoseLabel: glucose ? `${Math.round(glucose.mgDl)} mg/dL` : null,
-        latestBpLabel: bp ? `${bp.systolic}/${bp.diastolic}` : null,
-        latestSleepLabel: sleep ? `${sleep.hours}h` : null,
-        medRhythmToday: !!medCheck && medCheck.localDate === today,
-      });
-      setProvider(reply.provider);
-      await addMessage(db, account.id, 'coach', reply.message);
-      setPendingFollowUps(reply.followUpQuestions ?? []);
-      if (reply.proposedActions[0]) {
-        const action = reply.proposedActions[0];
-        if (action.type === 'open-train') {
-          setPendingFollowUps((current) => ['Open Train', ...current.filter((item) => item !== 'Open Train')]);
-        } else if (action.type === 'log-meal') {
-          setPendingFollowUps((current) => ['Open Meal Snap', ...current.filter((item) => item !== 'Open Meal Snap')]);
-        } else if (action.type === 'open-health') {
-          const href = action.id === 'meds-rhythm' ? '/health/meds' : '/settings/health';
-          setPendingFollowUps((current) => [`Open ${action.title}`, ...current]);
-          router.push(href as never);
-        } else {
-          const id = await addProposal(db, account.id, { kind: action.type, title: action.title, rationale: action.rationale, payload: {} });
-          await addMessage(db, account.id, 'coach', `Proposal ready: ${action.title}`);
-          router.push(`/coach/proposal/${id}`);
+    const [nextMessages, nextMemories] = await Promise.all([
+      listMessages(db, account.id),
+      listCoachMemories(db, account.id),
+    ]);
+    setMessages(
+      nextMessages.map((item) => {
+        if (item.role !== 'coach') return item;
+        const body = sanitizeCoachMessage(item.body);
+        // Drop schema-junk bubbles instead of showing "message"/"proposedActions" keys.
+        if (!body || /proposedActions|followUpQuestions|memoryUpdates|"message"\s*:/.test(body)) {
+          return { ...item, body: 'Sorry — that reply got scrambled. Ask me again?' };
         }
-      }
-      load();
-    } finally {
-      setBusy(false);
+        return { ...item, body };
+      }),
+    );
+    setMemories(nextMemories);
+  }, [db, account]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setCanGoBack(router.canGoBack());
+      void load();
+      return () => {
+        Keyboard.dismiss();
+        setKeyboardVisible(false);
+      };
+    }, [load]),
+  );
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const scrollToLatest = useCallback((animated = true) => {
+    requestAnimationFrame(() => {
+      listRef.current?.scrollToEnd({ animated });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!messages.length && !busy) return;
+    const timer = setTimeout(() => scrollToLatest(true), 60);
+    return () => clearTimeout(timer);
+  }, [messages.length, pendingActions.length, pendingFollowUps.length, busy, scrollToLatest]);
+
+  const firstName = useMemo(() => {
+    const name = profile?.displayName?.trim();
+    if (!name) return null;
+    return name.split(/\s+/)[0];
+  }, [profile?.displayName]);
+
+  const tools = useMemo(
+    () => [
+      { id: 'meal', label: 'Snap', onPress: () => router.push('/snap') },
+      { id: 'snaps', label: 'Snap media', onPress: () => router.push('/snaps') },
+      { id: 'train', label: 'Train', onPress: () => router.push('/(tabs)/train') },
+      { id: 'recovery', label: 'Recovery', onPress: () => router.push('/recovery') },
+      { id: 'health', label: 'Health map', onPress: () => router.push('/settings/health') },
+      { id: 'meds', label: 'Meds rhythm', onPress: () => router.push('/health/meds') },
+      { id: 'memory', label: 'Memory', onPress: () => setShowMemory(true) },
+    ],
+    [],
+  );
+
+  async function handleAction(action: CoachActionCard) {
+    if (!db || !account) return;
+    Keyboard.dismiss();
+    const href = typeof action.payload?.href === 'string' ? action.payload.href : null;
+    if (action.type === 'open-train') return router.push((href as never) || '/(tabs)/train');
+    if (action.type === 'log-meal') return router.push((href as never) || '/snap');
+    if (action.type === 'open-recovery') return router.push((href as never) || '/recovery');
+    if (action.type === 'open-health') {
+      return router.push((href as never) || (action.id === 'meds-rhythm' ? '/health/meds' : '/settings/health'));
+    }
+    if (action.type === 'adjust-session' || action.type === 'weekly') {
+      const id = await addProposal(db, account.id, {
+        kind: action.type,
+        title: action.title,
+        rationale: action.rationale,
+        payload: action.payload ?? {},
+      });
+      router.push(`/coach/proposal/${id}`);
     }
   }
 
-  return (
-    <TabScreen>
-      <Title subtitle="Hybrid coach — on-device brain, optional cloud LLM. Not a medical device.">Coach</Title>
-      <SceneBanner
-        source={photos.coach_hd}
-        height={132}
-        eyebrow={
-          provider === 'openai' || provider === 'anthropic' ? 'Cloud + local safety' : 'On-device'
-        }
-        title="Your health-aware coach"
-        body="Trained on your logs, conditions, and balance — never on dosing."
-      />
+  useEffect(() => {
+    if (!holdingVoice) {
+      setHoldMs(0);
+      return;
+    }
+    const started = Date.now();
+    const tick = setInterval(() => setHoldMs(Date.now() - started), 100);
+    return () => clearInterval(tick);
+  }, [holdingVoice]);
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
+  async function send(raw?: string, voice?: VoiceDraft) {
+    if (!db || !account || busy) return;
+    const typed = (raw ?? text).trim();
+    if (!typed && !voice) return;
+
+    setText('');
+    setBusy(true);
+    setPendingFollowUps([]);
+    setPendingActions([]);
+    setHoldingVoice(false);
+    scrollToLatest(true);
+
+    try {
+      let message = typed;
+      let audioUri: string | null = null;
+      let durationMs: number | null = null;
+      let kind: 'text' | 'voice' = 'text';
+      const messageId = createId();
+
+      if (voice) {
+        // Persist first so the bubble can appear immediately while we transcribe quietly.
+        audioUri = await persistCoachVoice(voice.uri, messageId);
+        durationMs = voice.durationMs;
+        kind = 'voice';
+        await addMessage(db, account.id, 'user', 'Voice note', {
+          id: messageId,
+          kind,
+          audioUri,
+          durationMs,
+        });
+        await load();
+        scrollToLatest(true);
+
+        const transcribed = await transcribeCoachAudio({ uri: voice.uri, mimeType: 'audio/m4a' });
+        if (!transcribed.ok) {
+          sense.play('error');
+          // Keep the voice bubble; coach will explain the miss.
+          message = 'I sent a voice note but it couldn’t be transcribed.';
+          await addMessage(
+            db,
+            account.id,
+            'coach',
+            transcribed.message || 'I couldn’t catch that voice note — try holding the mic and speaking again?',
+          );
+          await load();
+          return;
+        }
+        message = transcribed.text;
+        // Refresh the same bubble body with transcript (replace via new coach path: update row).
+        await db.runAsync('UPDATE coach_messages SET body = ? WHERE id = ?', message, messageId);
+        await load();
+      } else {
+        await addMessage(db, account.id, 'user', message);
+        await load();
+        scrollToLatest(true);
+      }
+
+      const context = await buildCoachContext({
+        db,
+        userId: account.id,
+        message,
+        profile,
+        plan,
+      });
+      const reply = await askCoach(context);
+      await applyCoachMemoryUpdates(db, account.id, reply.memoryUpdates);
+      const coachBody = sanitizeCoachMessage(reply.message) || 'I hit a snag formatting that reply. Try asking once more?';
+      await addMessage(db, account.id, 'coach', coachBody);
+      setPendingFollowUps((reply.followUpQuestions ?? []).slice(0, 1));
+      setPendingActions(
+        (reply.proposedActions ?? []).slice(0, 1).map((action) => ({
+          id: action.id,
+          type: action.type,
+          title: action.title,
+          rationale: action.rationale,
+          payload: action.payload,
+        })),
+      );
+      await load();
+      scrollToLatest(true);
+    } finally {
+      setBusy(false);
+      scrollToLatest(true);
+    }
+  }
+
+  const composerPad = keyboardVisible
+    ? Math.max(insets.bottom > 0 ? 8 : 12, 10)
+    : Math.max(insets.bottom, 12) + TAB_BAR_HEIGHT + 16;
+
+  const emptyState = (
+    <View style={styles.emptyWrap}>
+      <Text style={{ color: theme.ink, fontSize: isTablet ? 22 : 20, fontWeight: '800', letterSpacing: -0.4 }}>
+        {firstName ? `Ready when you are, ${firstName}` : 'Ask me anything'}
+      </Text>
+      <Text style={{ color: theme.muted, marginTop: 6, marginBottom: 16, lineHeight: 20 }}>
+        Training, fuel, recovery, or what I remember about you.
+      </Text>
+      <Text style={{ color: theme.muted, fontSize: 12, fontWeight: '700', marginBottom: 10 }}>Try asking</Text>
+      <View style={{ gap: 8 }}>
         {PROMPTS.map((prompt) => (
           <PressScale
             key={prompt}
             accessibilityRole="button"
             disabled={busy}
-            onPress={() => send(prompt)}
+            onPress={() => {
+              void send(prompt);
+            }}
             style={{
-              paddingHorizontal: 14,
-              paddingVertical: 10,
-              borderRadius: 999,
+              paddingHorizontal: 16,
+              paddingVertical: 14,
+              borderRadius: 18,
               backgroundColor: theme.card,
               borderWidth: 1,
               borderColor: 'rgba(255,255,255,0.06)',
             }}
           >
-            <Text style={{ color: theme.ink, fontWeight: '700', fontSize: 13 }}>{prompt}</Text>
+            <Text style={{ color: theme.ink, fontWeight: '600', fontSize: 14 }}>{prompt}</Text>
           </PressScale>
         ))}
-      </ScrollView>
+      </View>
+    </View>
+  );
 
-      {messages.length === 0 ? (
-        <StaggerItem index={1}>
-          <View style={{ backgroundColor: theme.card, borderRadius: 28, padding: 18, marginBottom: 12 }}>
-            <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.1 }}>START HERE</Text>
-            <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '800', marginTop: 8, letterSpacing: -0.4 }}>Ask anything about this week</Text>
-            <Text style={{ color: theme.muted, marginTop: 8, lineHeight: 20 }}>
-              Training coverage, meal balance, or habits around your health map. Tap a chip or type below.
-            </Text>
+  const footerExtras = (
+    <View style={{ paddingTop: 4, paddingBottom: 8 }}>
+      {busy ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 8, paddingLeft: 4 }}>
+          <CoachFace size={28} />
+          <View
+            style={{
+              backgroundColor: theme.card,
+              borderRadius: 18,
+              paddingHorizontal: 14,
+              paddingVertical: 12,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <ActivityIndicator color={theme.primary} size="small" />
+            <Text style={{ color: theme.muted, fontSize: 13 }}>Coach is thinking…</Text>
           </View>
-        </StaggerItem>
+        </View>
       ) : null}
 
-      {messages.map((message, index) => (
-        <Animated.View
-          key={message.id}
-          entering={enterUp(Math.min(index, 6))}
-          style={{
-            alignSelf: message.role === 'user' ? 'flex-end' : 'flex-start',
-            backgroundColor: message.role === 'user' ? theme.primary : theme.card,
-            borderRadius: 22,
-            padding: 14,
-            marginVertical: 6,
-            maxWidth: '88%',
-          }}
-        >
-          <Text style={{ color: message.role === 'user' ? theme.onPrimary : theme.ink, lineHeight: 20 }}>{message.body}</Text>
-        </Animated.View>
+      {pendingActions.map((action) => (
+        <ProposalActionCard key={`${action.id}-${action.title}`} action={action} onPress={() => handleAction(action)} />
       ))}
 
       {pendingFollowUps.length ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 8, paddingVertical: 8 }}
+          keyboardShouldPersistTaps="handled"
+        >
           {pendingFollowUps.map((item) => (
             <PressScale
               key={item}
               accessibilityRole="button"
-              onPress={() => {
-                if (item === 'Open Train') return router.push('/(tabs)/train');
-                if (item === 'Open Meal Snap') return router.push('/nutrition/scan');
-                return send(item);
-              }}
-              style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: theme.primarySoft }}
+              onPress={() => send(item)}
+              style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: theme.primarySoft }}
             >
               <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 13 }}>{item}</Text>
             </PressScale>
           ))}
-        </View>
+        </ScrollView>
       ) : null}
+    </View>
+  );
 
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 8 }}>
-        <PressScale
-          accessibilityRole="button"
-          onPress={() => router.push('/nutrition/scan')}
-          style={{ flex: 1, minHeight: 44, borderRadius: 22, backgroundColor: theme.card, alignItems: 'center', justifyContent: 'center' }}
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: theme.background }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={0}
+    >
+      <View style={{ flex: 1, paddingTop: insets.top + 4 }}>
+        <ResponsiveShell style={styles.header}>
+          <View style={styles.coachHeader}>
+            {canGoBack ? (
+              <PressScale
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                onPress={() => {
+                  Keyboard.dismiss();
+                  if (router.canGoBack()) router.back();
+                  else router.replace('/(tabs)/today');
+                }}
+                style={styles.backBtn}
+              >
+                <Icon name="back" color={theme.ink} />
+              </PressScale>
+            ) : null}
+            <CoachFace size={76} ring />
+            <View style={styles.coachHeaderCopy}>
+              <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.1 }}>FLEX COACH</Text>
+              <Text style={{ color: theme.ink, fontSize: 24, fontWeight: '800', letterSpacing: -0.6, marginTop: 2 }}>
+                {firstName ? `Hey ${firstName}` : 'Your coach'}
+              </Text>
+              <Text style={{ color: theme.muted, fontSize: 13, marginTop: 3 }}>
+                {busy ? 'Typing…' : 'Here for you'}
+              </Text>
+            </View>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Coach tools"
+              onPress={() => {
+                Keyboard.dismiss();
+                setShowTools(true);
+              }}
+              style={styles.headerChip}
+            >
+              <Text style={{ color: theme.ink, fontWeight: '700', fontSize: 12 }}>Tools</Text>
+            </PressScale>
+          </View>
+        </ResponsiveShell>
+
+        <ResponsiveShell style={{ flex: 1 }} noPad={false}>
+          <FlatList
+            ref={listRef}
+            data={messages}
+            keyExtractor={(item) => item.id}
+            style={{ flex: 1 }}
+            contentContainerStyle={{
+              paddingBottom: 12,
+              flexGrow: 1,
+              justifyContent: messages.length === 0 ? 'flex-start' : undefined,
+            }}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            onScrollBeginDrag={() => Keyboard.dismiss()}
+            onContentSizeChange={() => {
+              if (messages.length > 0 || busy) scrollToLatest(false);
+            }}
+            ListHeaderComponent={messages.length === 0 ? emptyState : undefined}
+            ListFooterComponent={footerExtras}
+            renderItem={({ item, index }) => (
+              <Animated.View
+                entering={enterUp(Math.min(index, 6))}
+                style={{
+                  alignSelf: item.role === 'user' ? 'flex-end' : 'flex-start',
+                  flexDirection: 'row',
+                  alignItems: 'flex-end',
+                  gap: 8,
+                  marginVertical: 5,
+                  maxWidth: dual ? '72%' : '88%',
+                }}
+              >
+                {item.role === 'user' ? null : <CoachFace size={28} />}
+                <View
+                  style={{
+                    flexShrink: 1,
+                    backgroundColor: item.role === 'user' ? theme.primary : theme.card,
+                    borderRadius: 20,
+                    borderBottomRightRadius: item.role === 'user' ? 6 : 20,
+                    borderBottomLeftRadius: item.role === 'user' ? 20 : 6,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                  }}
+                >
+                  {item.kind === 'voice' && item.audioUri ? (
+                    <VoiceNoteBubble
+                      uri={item.audioUri}
+                      durationMs={item.durationMs}
+                      transcript={item.body}
+                      mine={item.role === 'user'}
+                    />
+                  ) : (
+                    <Text style={{ color: item.role === 'user' ? theme.onPrimary : theme.ink, lineHeight: 20, fontSize: 15 }}>
+                      {item.body}
+                    </Text>
+                  )}
+                </View>
+              </Animated.View>
+            )}
+          />
+        </ResponsiveShell>
+
+        <ResponsiveShell
+          style={{
+            paddingBottom: composerPad,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: 'rgba(255,255,255,0.08)',
+            paddingTop: 10,
+            backgroundColor: theme.background,
+          }}
         >
-          <Text style={{ color: theme.ink, fontWeight: '700' }}>Meal Snap</Text>
-        </PressScale>
-        <PressScale
-          accessibilityRole="button"
-          onPress={() => router.push('/(tabs)/train')}
-          style={{ flex: 1, minHeight: 44, borderRadius: 22, backgroundColor: theme.card, alignItems: 'center', justifyContent: 'center' }}
-        >
-          <Text style={{ color: theme.ink, fontWeight: '700' }}>Train</Text>
-        </PressScale>
+          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-end' }}>
+            <HoldToTalkMic
+              disabled={busy}
+              recording={holdingVoice}
+              onRecordingChange={(active) => {
+                if (active) Keyboard.dismiss();
+                setHoldingVoice(active);
+              }}
+              onRecorded={(draft) => {
+                void send(undefined, draft);
+              }}
+            />
+            {holdingVoice ? (
+              <RecordingStrip durationMs={holdMs} />
+            ) : (
+              <>
+                <TextInput
+                  value={text}
+                  onChangeText={setText}
+                  placeholder="Message your coach"
+                  placeholderTextColor={theme.muted}
+                  multiline
+                  blurOnSubmit={false}
+                  onFocus={() => {
+                    setKeyboardVisible(true);
+                    scrollToLatest(true);
+                  }}
+                  onBlur={() => setKeyboardVisible(false)}
+                  onSubmitEditing={() => {
+                    if (Platform.OS !== 'ios') void send();
+                  }}
+                  style={{
+                    flex: 1,
+                    minHeight: 48,
+                    maxHeight: 120,
+                    borderRadius: 24,
+                    backgroundColor: theme.input,
+                    color: theme.ink,
+                    paddingHorizontal: 16,
+                    paddingTop: Platform.OS === 'ios' ? 13 : 12,
+                    paddingBottom: Platform.OS === 'ios' ? 13 : 12,
+                    fontSize: 16,
+                    lineHeight: 20,
+                  }}
+                />
+                <PressScale
+                  accessibilityRole="button"
+                  accessibilityLabel="Send"
+                  sense="commit"
+                  disabled={busy || !text.trim()}
+                  onPress={() => {
+                    void send();
+                  }}
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 24,
+                    backgroundColor: theme.primary,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    opacity: busy || !text.trim() ? 0.45 : 1,
+                  }}
+                >
+                  {busy ? (
+                    <ActivityIndicator color={theme.onPrimary} />
+                  ) : (
+                    <Text style={{ color: theme.onPrimary, fontWeight: '800', fontSize: 18 }}>↑</Text>
+                  )}
+                </PressScale>
+              </>
+            )}
+          </View>
+        </ResponsiveShell>
       </View>
 
-      <StaggerItem index={2}>
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 4, alignItems: 'center' }}>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder="Message your coach"
-            placeholderTextColor={theme.muted}
-            editable={!busy}
-            onSubmitEditing={() => send()}
-            style={{ flex: 1, minHeight: 52, borderRadius: 26, backgroundColor: theme.input, color: theme.ink, paddingHorizontal: 16 }}
-          />
-          <PressScale
-            accessibilityRole="button"
-            accessibilityLabel="Send"
-            disabled={busy || !text.trim()}
-            onPress={() => send()}
+      <Modal visible={showTools} animationType="slide" transparent onRequestClose={() => setShowTools(false)}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' }}>
+          <View
             style={{
-              width: 52,
-              height: 52,
-              borderRadius: 26,
-              backgroundColor: theme.primary,
-              alignItems: 'center',
-              justifyContent: 'center',
-              opacity: busy || !text.trim() ? 0.45 : 1,
+              backgroundColor: theme.background,
+              borderTopLeftRadius: 28,
+              borderTopRightRadius: 28,
+              padding: 20,
+              paddingBottom: Math.max(insets.bottom, 20),
             }}
           >
-            {busy ? <ActivityIndicator color={theme.onPrimary} /> : <Text style={{ color: theme.onPrimary, fontWeight: '800', fontSize: 18 }}>↑</Text>}
-          </PressScale>
+            <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '800' }}>Coach tools</Text>
+            <Text style={{ color: theme.muted, marginTop: 6, marginBottom: 16, lineHeight: 19 }}>
+              Jump into logs and plans without leaving the conversation.
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {tools.map((tool) => (
+                <PressScale
+                  key={tool.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setShowTools(false);
+                    if (tool.id === 'memory') {
+                      setShowMemory(true);
+                      return;
+                    }
+                    tool.onPress();
+                  }}
+                  style={{
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                    borderRadius: 18,
+                    backgroundColor: theme.card,
+                    borderWidth: 1,
+                    borderColor: 'rgba(255,255,255,0.06)',
+                    minWidth: '46%',
+                    flexGrow: 1,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ color: theme.ink, fontWeight: '700', fontSize: 13 }}>{tool.label}</Text>
+                </PressScale>
+              ))}
+            </View>
+            <Text style={{ color: theme.muted, fontSize: 12, marginTop: 14 }}>
+              {memories.length === 1 ? '1 memory saved' : `${memories.length} memories saved`}
+            </Text>
+            <PressScale
+              accessibilityRole="button"
+              onPress={() => setShowTools(false)}
+              style={{
+                marginTop: 14,
+                minHeight: 48,
+                borderRadius: 24,
+                backgroundColor: theme.card,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ color: theme.ink, fontWeight: '700' }}>Close</Text>
+            </PressScale>
+          </View>
         </View>
-      </StaggerItem>
-    </TabScreen>
+      </Modal>
+
+      <Modal visible={showMemory} animationType="slide" transparent onRequestClose={() => setShowMemory(false)}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' }}>
+          <View
+            style={{
+              maxHeight: '70%',
+              backgroundColor: theme.background,
+              borderTopLeftRadius: 28,
+              borderTopRightRadius: 28,
+              padding: 20,
+              paddingBottom: Math.max(insets.bottom, 20),
+            }}
+          >
+            <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '800' }}>Coach memory</Text>
+            <Text style={{ color: theme.muted, marginTop: 6, marginBottom: 14, lineHeight: 19 }}>
+              Facts remembered from your profile and conversations. Used to personalize coaching.
+            </Text>
+            <ScrollView>
+              {memories.length === 0 ? (
+                <Text style={{ color: theme.muted }}>No memories yet. Chat naturally and I’ll remember preferences.</Text>
+              ) : (
+                memories.map((memory) => (
+                  <View
+                    key={memory.id}
+                    style={{
+                      backgroundColor: theme.card,
+                      borderRadius: 18,
+                      padding: 14,
+                      marginBottom: 8,
+                    }}
+                  >
+                    <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1 }}>
+                      {memory.kind.toUpperCase()} · {memory.source}
+                    </Text>
+                    <Text style={{ color: theme.ink, marginTop: 6, fontWeight: '700' }}>
+                      {memory.key.replace(/_/g, ' ')}
+                    </Text>
+                    <Text style={{ color: theme.muted, marginTop: 4, lineHeight: 19 }}>{memory.value}</Text>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+            <PressScale
+              accessibilityRole="button"
+              onPress={() => setShowMemory(false)}
+              style={{
+                marginTop: 12,
+                minHeight: 48,
+                borderRadius: 24,
+                backgroundColor: theme.primary,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ color: theme.onPrimary, fontWeight: '800' }}>Done</Text>
+            </PressScale>
+          </View>
+        </View>
+      </Modal>
+    </KeyboardAvoidingView>
   );
 }
+
+const styles = StyleSheet.create({
+  header: {
+    paddingBottom: 14,
+  },
+  coachHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  coachHeaderCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  headerChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  emptyWrap: {
+    paddingTop: 8,
+    paddingBottom: 16,
+  },
+});

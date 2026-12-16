@@ -1,4 +1,4 @@
-import { displayWeight } from '@formiq/fitness-engine';
+import { displayWeight } from '@flex/fitness-engine';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -74,7 +74,7 @@ export default function Progress() {
 
   return (
     <TabScreen>
-      <Title subtitle="Measured entries only. Nothing here is estimated body fat.">Fitness Statistic</Title>
+      <Title>Fitness Statistic</Title>
       <SceneBanner
         source={photos.weigh_in}
         height={118}
@@ -227,6 +227,8 @@ export default function Progress() {
           { label: 'Photos', href: '/progress/photos', body: 'Progress stills' },
           { label: 'Activity', href: '/progress/activity', body: 'Movement log' },
           { label: 'Weekly insights', href: '/progress/weekly', body: 'Week in review' },
+          { label: 'Achievements', href: '/achievements', body: 'Badges & streaks' },
+          { label: 'Challenges', href: '/challenges', body: 'Opt-in goals' },
         ].map((item, index) => (
           <MediaTile
             key={item.href}

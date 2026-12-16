@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Text, View, type ImageSourcePropType } from 'react-native';
+import { StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { Icon } from './kit';
 import { LivingPhoto } from './media';
 import { PressScale } from './motion';
@@ -144,12 +144,16 @@ export function RowProgramCard({
 }) {
   const theme = useTheme();
   const { isPhone } = useResponsive();
+  // Fixed height — minHeight + height:'100%' photo inside a flexGrow ScrollView
+  // expands the card to fill the leftover viewport on iOS (giant blank gray|black slab).
+  const height = isPhone ? 120 : 132;
 
   return (
     <PressScale accessibilityRole="button" onPress={onPress} style={{ marginBottom: 12, width: '100%' }}>
       <View
         style={{
-          minHeight: 120,
+          height,
+          minHeight: height,
           borderRadius: 28,
           overflow: 'hidden',
           backgroundColor: light ? '#E8E8E8' : theme.card,
@@ -183,8 +187,17 @@ export function RowProgramCard({
             {subtitle}
           </Text>
         </View>
-        <View style={{ flex: 1, minWidth: 96, maxWidth: '36%', minHeight: 120 }}>
-          <LivingPhoto source={image} style={{ width: '100%', height: '100%' }} intensity={0.55} />
+        <View
+          style={{
+            flex: 1,
+            minWidth: 96,
+            maxWidth: '36%',
+            height: '100%',
+            overflow: 'hidden',
+            backgroundColor: light ? '#D0D0D0' : theme.cardMuted,
+          }}
+        >
+          <LivingPhoto source={image} style={StyleSheet.absoluteFill} intensity={0.55} />
         </View>
       </View>
     </PressScale>

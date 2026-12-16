@@ -1,11 +1,11 @@
-import { sumNutrients } from '@formiq/fitness-engine';
+import { sumNutrients } from '@flex/fitness-engine';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { deleteMeal, listMeals, type MealItem } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
-import { FinePrint, Stage, StageCTA, leaveStage } from '@/src/ui/cinematic';
+import { Stage, StageCTA, leaveStage } from '@/src/ui/cinematic';
 import { LivingPhoto } from '@/src/ui/media';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
 import { mealPhoto } from '@/src/ui/photos';
@@ -42,8 +42,6 @@ export default function Diary() {
       onBack={leaveStage}
       footer={<StageCTA id="add" label="Add food" onPress={() => router.push('/nutrition/search')} />}
     >
-      <FinePrint>Remove only if an entry was wrong. Confirmed meals stay on this device.</FinePrint>
-
       {meals.length === 0 ? (
         <View style={styles.emptyBox}>
           <Text style={styles.empty}>Snap a plate or search a food to fill today.</Text>

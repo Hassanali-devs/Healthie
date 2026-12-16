@@ -1,5 +1,5 @@
 {
-  "name": "formiq",
+  "name": "flex",
   "private": true,
   "version": "0.1.0",
   "packageManager": "pnpm@10.26.1",
@@ -7,8 +7,8 @@
     "test": "vitest run",
     "typecheck": "pnpm -r --if-present typecheck",
     "dev:api": "node --env-file=.env --import tsx apps/api/src/server.ts",
-    "dev:mobile": "pnpm --filter @formiq/mobile start",
-    "lint": "pnpm --filter @formiq/mobile lint",
+    "dev:mobile": "pnpm --filter @flex/mobile start",
+    "lint": "pnpm --filter @flex/mobile lint",
     "supabase": "supabase",
     "supabase:login": "supabase login",
     "supabase:link": "supabase link",

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "chicken-rice-plate",
+    "kind": "meal",
+    "expectedTitleIncludes": ["chicken", "rice"],
+    "expectedItemHints": ["chicken", "rice"],
+    "kcalBand": { "low": 350, "high": 900 },
+    "notes": "Plated chicken curry with white rice"
+  },
+  {
+    "id": "yogurt-berries",
+    "kind": "meal",
+    "expectedTitleIncludes": ["yogurt", "berr", "oat"],
+    "expectedItemHints": ["yogurt", "berr", "oat"],
+    "kcalBand": { "low": 150, "high": 550 },
+    "notes": "Breakfast bowl"
+  },
+  {
+    "id": "packaged-bar",
+    "kind": "packaged_product",
+    "expectedTitleIncludes": [],
+    "expectedItemHints": [],
+    "kcalBand": { "low": 50, "high": 400 },
+    "notes": "Packaged snack with visible nutrition label preferred"
+  },
+  {
+    "id": "grocery-shelf",
+    "kind": "grocery_shelf",
+    "expectedTitleIncludes": [],
+    "expectedItemHints": [],
+    "kcalBand": { "low": 0, "high": 0 },
+    "notes": "Aisle / shelf — should not auto-log"
+  },
+  {
+    "id": "not-food-lamp",
+    "kind": "not_food",
+    "expectedTitleIncludes": [],
+    "expectedItemHints": [],
+    "kcalBand": { "low": 0, "high": 0 },
+    "notes": "Non-food object"
+  }
+]

@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import { BrandLaunchProvider } from '@/src/brand';
 import { AppProvider } from '@/src/state/app';
 import { filmScreenOptions, stackScreenOptions } from '@/src/ui/stackOptions';
 
@@ -13,7 +14,9 @@ export default function RootLayout() {
   }, []);
   return (
     <AppProvider>
-      <RootNavigation />
+      <BrandLaunchProvider>
+        <RootNavigation />
+      </BrandLaunchProvider>
     </AppProvider>
   );
 }

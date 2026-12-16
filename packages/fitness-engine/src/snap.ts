@@ -1,0 +1,352 @@
+import { macroEnergyKcal, type Nutrients } from './nutrition';
+import { conditionCoachLines } from './health';
+
+export type SnapKind =
+  | 'meal'
+  | 'drink'
+  | 'packaged_product'
+  | 'nutrition_label'
+  | 'menu'
+  | 'grocery_shelf'
+  | 'not_food'
+  | 'unclear';
+
+export type SnapConfidence = 'low' | 'medium' | 'high';
+
+export type SnapVerdictRating = 'great' | 'ok' | 'caution' | 'avoid';
+
+export type SnapItemDraft = {
+  name: string;
+  grams: number;
+  per100g: Nutrients;
+  confidence: SnapConfidence;
+  foodId?: string;
+};
+
+export type SnapVerdict = {
+  rating: SnapVerdictRating;
+  headline: string;
+  reasons: string[];
+};
+
+export type SnapProfileInput = {
+  conditions?: string[];
+  allergens?: string[];
+  dietPattern?: string;
+  goalLabel?: string;
+  loggedKcalToday?: number;
+  targetKcal?: number | null;
+  proteinGToday?: number;
+  proteinTarget?: number | null;
+  carbsGToday?: number;
+};
+
+export type SnapEngineInput = {
+  kind: SnapKind;
+  title: string;
+  confidence: SnapConfidence;
+  items: SnapItemDraft[];
+  allergensLikely?: string[];
+  profile?: SnapProfileInput;
+  /** Optional model-written remark; engine may rewrite safety parts. */
+  coachRemarkDraft?: string;
+};
+
+export type SnapEngineOutput = {
+  kind: SnapKind;
+  title: string;
+  confidence: SnapConfidence;
+  items: SnapItemDraft[];
+  kcalRange: { low: number; high: number };
+  allergensLikely: string[];
+  verdict: SnapVerdict;
+  coachRemark: string;
+  clarifyingQuestion?: string;
+  shouldAutoLog: boolean;
+  requiresConfirm: boolean;
+  logEligible: boolean;
+};
+
+export function nutrientsForItem(item: SnapItemDraft): Nutrients {
+  const factor = item.grams / 100;
+  return {
+    kcal: Math.round(item.per100g.kcal * factor),
+    proteinG: round1(item.per100g.proteinG * factor),
+    carbsG: round1(item.per100g.carbsG * factor),
+    fatG: round1(item.per100g.fatG * factor),
+  };
+}
+
+export function sumSnapNutrients(items: SnapItemDraft[]): Nutrients {
+  return items.reduce(
+    (total, item) => {
+      const n = nutrientsForItem(item);
+      return {
+        kcal: total.kcal + n.kcal,
+        proteinG: round1(total.proteinG + n.proteinG),
+        carbsG: round1(total.carbsG + n.carbsG),
+        fatG: round1(total.fatG + n.fatG),
+      };
+    },
+    { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 },
+  );
+}
+
+/** Clamp model nutrition so macros roughly match label calories. */
+export function sanitizeItemNutrition(item: SnapItemDraft): SnapItemDraft {
+  const grams = clamp(item.grams, 5, 1500);
+  const per100g = {
+    kcal: clamp(item.per100g.kcal, 0, 900),
+    proteinG: clamp(item.per100g.proteinG, 0, 100),
+    carbsG: clamp(item.per100g.carbsG, 0, 100),
+    fatG: clamp(item.per100g.fatG, 0, 100),
+  };
+  const fromMacros = macroEnergyKcal(per100g);
+  if (fromMacros > 0 && Math.abs(per100g.kcal - fromMacros) > 80) {
+    per100g.kcal = fromMacros;
+  }
+  return {
+    ...item,
+    name: item.name.trim().slice(0, 120) || 'Food',
+    grams,
+    per100g,
+    confidence: item.confidence ?? 'low',
+  };
+}
+
+export function kcalRangeForItems(items: SnapItemDraft[], confidence: SnapConfidence): { low: number; high: number } {
+  const total = sumSnapNutrients(items).kcal;
+  const spread = confidence === 'high' ? 0.12 : confidence === 'medium' ? 0.22 : 0.35;
+  return {
+    low: Math.max(0, Math.round(total * (1 - spread))),
+    high: Math.round(total * (1 + spread)),
+  };
+}
+
+function allergenHit(allergensLikely: string[], profileAllergens: string[]): string[] {
+  const profile = new Set(profileAllergens.map((a) => a.toLowerCase().trim()).filter(Boolean));
+  if (!profile.size) return [];
+  return allergensLikely.filter((a) => {
+    const needle = a.toLowerCase();
+    for (const p of profile) {
+      if (needle.includes(p) || p.includes(needle)) return true;
+    }
+    return false;
+  });
+}
+
+function conditionFlags(input: SnapEngineInput, totals: Nutrients): string[] {
+  const flags: string[] = [];
+  const conditions = input.profile?.conditions ?? [];
+  const lines = conditionCoachLines(conditions);
+  const hasDiabetes = conditions.some((c) => c === 'type2_diabetes' || c === 'prediabetes');
+  const hasHypertension = conditions.includes('hypertension');
+  const hasCholesterol = conditions.includes('high_cholesterol');
+
+  if (hasDiabetes && totals.carbsG >= 45) {
+    flags.push(`About ${Math.round(totals.carbsG)} g carbs — confirm carefully if you track glucose.`);
+  }
+  if (hasCholesterol && totals.fatG >= 25) {
+    flags.push('Higher fat plate — keep an eye on saturated fat if that is part of your plan.');
+  }
+  if (hasHypertension) {
+    flags.push('Blood pressure is on your profile — prefer lower-sodium choices when you can.');
+  }
+  if (lines[0] && flags.length === 0) {
+    // Soft echo only when nothing stronger fired.
+  }
+  return flags;
+}
+
+function energyFlags(input: SnapEngineInput, totals: Nutrients): string[] {
+  const flags: string[] = [];
+  const target = input.profile?.targetKcal ?? null;
+  const logged = input.profile?.loggedKcalToday ?? 0;
+  if (target && target > 0) {
+    const remaining = target - logged;
+    if (totals.kcal > remaining + 150 && remaining >= 0) {
+      flags.push(`This is ~${totals.kcal} kcal vs ~${Math.round(remaining)} left on today's target.`);
+    } else if (remaining < 0 && totals.kcal > 200) {
+      flags.push(`You are already past today's calorie target before this snap.`);
+    }
+  }
+  const proteinTarget = input.profile?.proteinTarget ?? null;
+  const proteinToday = input.profile?.proteinGToday ?? 0;
+  if (proteinTarget && proteinTarget > 0) {
+    const after = proteinToday + totals.proteinG;
+    if (after < proteinTarget * 0.5 && totals.proteinG < 15) {
+      flags.push('Low protein relative to your daily target.');
+    } else if (totals.proteinG >= 30) {
+      flags.push(`Solid protein (~${Math.round(totals.proteinG)} g).`);
+    }
+  }
+  return flags;
+}
+
+export function decideSnapVerdict(input: SnapEngineInput): SnapVerdict {
+  const items = input.items.map(sanitizeItemNutrition);
+  const totals = sumSnapNutrients(items);
+  const allergensLikely = input.allergensLikely ?? [];
+  const hits = allergenHit(allergensLikely, input.profile?.allergens ?? []);
+  const reasons: string[] = [];
+
+  if (input.kind === 'not_food') {
+    return { rating: 'ok', headline: 'Not a food snap', reasons: ['No meal was logged.'] };
+  }
+  if (hits.length) {
+    return {
+      rating: 'avoid',
+      headline: `Possible ${hits.join(', ')} — check before you eat`,
+      reasons: [`Your profile lists ${hits.join(', ')} as an allergen to avoid.`],
+    };
+  }
+
+  const cFlags = conditionFlags({ ...input, items }, totals);
+  const eFlags = energyFlags({ ...input, items }, totals);
+  reasons.push(...cFlags, ...eFlags);
+
+  const diet = (input.profile?.dietPattern ?? '').toLowerCase();
+  if (diet.includes('vegan') && /chicken|beef|fish|salmon|egg|yogurt|dairy|meat/i.test(input.title + items.map((i) => i.name).join(' '))) {
+    reasons.push('This looks non-vegan relative to your diet pattern.');
+    return { rating: 'caution', headline: 'May not match your diet pattern', reasons: reasons.slice(0, 6) };
+  }
+
+  if (cFlags.some((f) => /carbs|sodium|fat/i.test(f)) && totals.carbsG >= 60) {
+    return { rating: 'caution', headline: 'Worth a second look for your profile', reasons: reasons.slice(0, 6) };
+  }
+
+  if (eFlags.some((f) => /past today's|vs ~/i.test(f))) {
+    return { rating: 'caution', headline: 'Heavy relative to today', reasons: reasons.slice(0, 6) };
+  }
+
+  if (totals.proteinG >= 25 && totals.kcal > 0 && totals.kcal < 800) {
+    reasons.push('Balanced enough for a logged meal.');
+    return { rating: 'great', headline: 'Fits well with your day', reasons: reasons.slice(0, 6) };
+  }
+
+  if (!reasons.length) reasons.push('Estimate only — portions and hidden oil can shift the total.');
+  return { rating: 'ok', headline: 'Fine to log if this matches the plate', reasons: reasons.slice(0, 6) };
+}
+
+export function shouldAutoLogSnap(input: {
+  kind: SnapKind;
+  confidence: SnapConfidence;
+  verdict: SnapVerdictRating;
+  allergenHits: boolean;
+  autoLogEnabled: boolean;
+}): { shouldAutoLog: boolean; requiresConfirm: boolean; logEligible: boolean } {
+  const edible = input.kind === 'meal' || input.kind === 'drink';
+  const browsing =
+    input.kind === 'packaged_product' ||
+    input.kind === 'nutrition_label' ||
+    input.kind === 'menu' ||
+    input.kind === 'grocery_shelf';
+  const logEligible = edible || browsing;
+
+  if (!input.autoLogEnabled) {
+    return { shouldAutoLog: false, requiresConfirm: edible, logEligible };
+  }
+  if (input.kind === 'not_food' || input.kind === 'unclear') {
+    return { shouldAutoLog: false, requiresConfirm: false, logEligible: false };
+  }
+  if (browsing) {
+    return { shouldAutoLog: false, requiresConfirm: false, logEligible: true };
+  }
+  if (input.verdict === 'avoid' || input.allergenHits) {
+    return { shouldAutoLog: false, requiresConfirm: true, logEligible: true };
+  }
+  if (input.confidence === 'low') {
+    return { shouldAutoLog: false, requiresConfirm: true, logEligible: true };
+  }
+  return { shouldAutoLog: true, requiresConfirm: false, logEligible: true };
+}
+
+export function buildCoachRemark(input: SnapEngineInput, verdict: SnapVerdict, totals: Nutrients): string {
+  const draft = (input.coachRemarkDraft ?? '').trim();
+  const nameBit = input.title ? `“${input.title}”` : 'This snap';
+  if (verdict.rating === 'avoid') {
+    return `${nameBit} — ${verdict.headline}. ${verdict.reasons[0] ?? ''} Not logged until you confirm.`.trim();
+  }
+  if (draft && draft.length > 20) {
+    return draft.slice(0, 600);
+  }
+  const kcal = totals.kcal;
+  if (input.kind === 'grocery_shelf' || input.kind === 'menu') {
+    return `${nameBit}: shopping/menu context. Verdict: ${verdict.headline}. Not logged as eaten.`;
+  }
+  if (input.kind === 'packaged_product' || input.kind === 'nutrition_label') {
+    return `${nameBit}: product read. ~${kcal} kcal if you eat the estimated portion. ${verdict.headline}`;
+  }
+  return `${nameBit}: ~${kcal} kcal estimated. ${verdict.headline}`;
+}
+
+/** Pure engine: sanitize items, compute range, verdict, auto-log policy. */
+export function refineSnap(input: SnapEngineInput, autoLogEnabled = true): SnapEngineOutput {
+  if (input.kind === 'not_food') {
+    return {
+      kind: 'not_food',
+      title: input.title || 'Not food',
+      confidence: input.confidence,
+      items: [],
+      kcalRange: { low: 0, high: 0 },
+      allergensLikely: [],
+      verdict: { rating: 'ok', headline: 'Not a food snap', reasons: ['No meal was logged.'] },
+      coachRemark: 'That does not look like food. Nothing was logged.',
+      shouldAutoLog: false,
+      requiresConfirm: false,
+      logEligible: false,
+    };
+  }
+
+  const items = input.items.map(sanitizeItemNutrition).slice(0, 12);
+  const allergensLikely = [...new Set((input.allergensLikely ?? []).map((a) => a.trim()).filter(Boolean))].slice(0, 12);
+  const totals = sumSnapNutrients(items);
+  const verdict = decideSnapVerdict({ ...input, items, allergensLikely });
+  const hits = allergenHit(allergensLikely, input.profile?.allergens ?? []);
+  const policy = shouldAutoLogSnap({
+    kind: input.kind,
+    confidence: input.confidence,
+    verdict: verdict.rating,
+    allergenHits: hits.length > 0,
+    autoLogEnabled,
+  });
+
+  let clarifyingQuestion: string | undefined;
+  if (policy.requiresConfirm && !policy.shouldAutoLog) {
+    clarifyingQuestion =
+      verdict.rating === 'avoid'
+        ? 'Did you eat this anyway? Confirm only if you did.'
+        : input.confidence === 'low'
+          ? 'Does this look right enough to log?'
+          : 'Log this to your diary?';
+  } else if (
+    input.kind === 'packaged_product' ||
+    input.kind === 'nutrition_label' ||
+    input.kind === 'menu' ||
+    input.kind === 'grocery_shelf'
+  ) {
+    clarifyingQuestion = 'Are you eating this now?';
+  }
+
+  return {
+    kind: input.kind,
+    title: (input.title || 'Snap').slice(0, 160),
+    confidence: input.confidence,
+    items,
+    kcalRange: kcalRangeForItems(items, input.confidence),
+    allergensLikely,
+    verdict,
+    coachRemark: buildCoachRemark({ ...input, items }, verdict, totals),
+    clarifyingQuestion,
+    ...policy,
+  };
+}
+
+function clamp(n: number, min: number, max: number): number {
+  if (!Number.isFinite(n)) return min;
+  return Math.min(max, Math.max(min, n));
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}

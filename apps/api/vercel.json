@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "version": 2,
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
+  "builds": [
+    {
+      "src": "api/index.ts",
+      "use": "@vercel/node",
+      "config": { "includeFiles": ["../../packages/**", "src/**", "api/**"] }
+    }
+  ],
+  "routes": [{ "src": "/(.*)", "dest": "api/index.ts" }]
+}

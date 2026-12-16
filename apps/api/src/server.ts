@@ -6,7 +6,7 @@ const app = buildApp();
 app
   .listen({ port, host: '0.0.0.0' })
   .then(() => {
-    console.log(`FORMIQ API listening on ${port}`);
+    console.log(`FLEX API listening on ${port}`);
   })
   .catch((error: unknown) => {
     console.error(error);

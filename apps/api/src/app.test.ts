@@ -47,4 +47,52 @@ describe('api', () => {
     expect(response.json().foods[0].name).toContain('roti');
     await app.close();
   });
+
+  it('analyzes a sample snap without inventing a dead-end', async () => {
+    const app = buildApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/snap/analyze',
+      payload: { source: 'sample' },
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.kind).toBe('meal');
+    expect(body.items.length).toBeGreaterThan(0);
+    expect(body.verdict?.rating).toBeTruthy();
+    expect(body.coachRemark).toBeTruthy();
+    expect(typeof body.shouldAutoLog).toBe('boolean');
+    await app.close();
+  });
+
+  it('rejects oversized snap payloads with a typed error', async () => {
+    const app = buildApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/snap/analyze',
+      payload: { source: 'camera', imageBase64: 'A'.repeat(6_000_001) },
+    });
+    expect(response.statusCode).toBe(413);
+    expect(response.json().error).toBe('too_large');
+    await app.close();
+  });
+
+  it('still analyzes when profile context exceeds contract limits', async () => {
+    const app = buildApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/snap/analyze',
+      payload: {
+        source: 'sample',
+        profile: {
+          memoryNotes: ['x'.repeat(400), 'y'.repeat(400)],
+          goalLabel: 'z'.repeat(80),
+          conditions: Array.from({ length: 20 }, (_, i) => `c${i}`),
+        },
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().kind).toBe('meal');
+    await app.close();
+  });
 });

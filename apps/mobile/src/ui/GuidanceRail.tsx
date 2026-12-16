@@ -1,4 +1,4 @@
-import type { GuidanceCard } from '@formiq/fitness-engine';
+import type { GuidanceCard } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { PressScale, StaggerItem } from './motion';
@@ -11,7 +11,7 @@ export function GuidanceRail({ cards, title = 'For you today' }: { cards: Guidan
   return (
     <StaggerItem index={1} style={{ marginBottom: 8, width: '100%' }}>
       <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '700', marginBottom: 12 }}>{title}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 8 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ gap: 12, paddingRight: 8 }}>
         {cards.map((card) => {
           const bg = card.tone === 'primary' ? theme.primary : card.tone === 'caution' ? theme.primarySoft : theme.card;
           const titleColor = card.tone === 'primary' ? theme.onPrimary : theme.ink;

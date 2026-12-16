@@ -1,16 +1,21 @@
 {
-  "name": "@formiq/api",
+  "name": "@flex/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "node --env-file=../../.env --import tsx src/server.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "bundle:vercel": "node scripts/bundle-vercel.mjs"
   },
   "dependencies": {
-    "@formiq/contracts": "workspace:*",
-    "@formiq/fitness-engine": "workspace:*",
+    "@flex/contracts": "workspace:*",
+    "@flex/fitness-engine": "workspace:*",
     "fastify": "^5.6.2",
     "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.28.2"
   }
 }

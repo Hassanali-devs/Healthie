@@ -9,7 +9,7 @@ import {
   type Equipment,
   type Experience,
   type Goal,
-} from '@formiq/fitness-engine';
+} from '@flex/fitness-engine';
 import type { Account, Profile } from '../../data/db';
 import { conditionPhotoKey, equipmentPhotoKey, goalPhotoKey, type PhotoKey } from '../photos';
 
@@ -34,6 +34,7 @@ export type Story = {
   ageYears?: number | null;
   heightCm?: number | null;
   weightKg?: number | null;
+  targetWeightKg?: number | null;
   kit?: Kit | null;
   daysPerWeek?: number | null;
   sessionMinutes?: number | null;
@@ -223,6 +224,7 @@ export function storyOf(profile: Profile | null | undefined, account?: Pick<Acco
     ageYears: profile.ageYears,
     heightCm: profile.heightCm,
     weightKg: profile.weightKg,
+    targetWeightKg: profile.targetWeightKg,
     kit: profile.daysPerWeek ? kitFromEquipment(profile.equipment) : null,
     daysPerWeek: profile.daysPerWeek,
     sessionMinutes: profile.sessionMinutes,
@@ -245,7 +247,17 @@ export function energyEstimate(profile: Profile | null | undefined): EnergyEstim
     weightKg: profile.weightKg,
     activityFactor: 1.4,
     goal: profile.goal ?? 'fitness',
+    targetWeightKg: profile.targetWeightKg,
   });
+}
+
+function weightDeltaLine(story: Story, unit: Units): string | undefined {
+  if (!story.weightKg || !story.targetWeightKg) return undefined;
+  const delta = roundTo(story.targetWeightKg - story.weightKg, 1);
+  if (Math.abs(delta) < 0.5) return 'Same as today — maintain.';
+  const shown = displayWeight(Math.abs(delta), unit);
+  const unitLabel = unit === 'imperial' ? 'lb' : 'kg';
+  return delta < 0 ? `${shown} ${unitLabel} to lose from today.` : `${shown} ${unitLabel} to gain from today.`;
 }
 
 export function formatInches(total: number): string {
@@ -359,7 +371,7 @@ export const auth = {
         key: 'verify',
         eyebrow: 'Prologue · Verify',
         title: handle ? `One last check, *${handle}*.` : 'One last *check*.',
-        subtitle: 'No email provider is configured, so the code is shown below. It stays on this device.',
+        subtitle: 'Enter the 6-digit code.',
         reply: (story.codeLength ?? 0) === 6 ? 'Six digits in. Your story starts on the next screen.' : undefined,
       };
     }
@@ -369,14 +381,12 @@ export const auth = {
           key: 'return-email',
           eyebrow: 'Welcome back',
           title: 'Pick up where you *left off*.',
-          subtitle: 'Uses the account saved on this device.',
         };
       }
       return {
         key: `return-password-${handle || 'x'}`,
         eyebrow: handle ? `Hi again, ${handle}` : 'Sign in',
         title: handle ? `Enter your *password*, ${handle}.` : 'Enter your *password*.',
-        subtitle: 'Only checked against what is stored on this device.',
       };
     }
     if (beat === 'email') {
@@ -384,7 +394,6 @@ export const auth = {
         key: 'join-email',
         eyebrow: 'Prologue · Join',
         title: 'Your story starts with an *email*.',
-        subtitle: 'It stays on this device until a server is connected.',
         // Past the "@" the handle stops changing, so the greeting doesn't redraw on every keystroke.
         reply: handle && story.email?.includes('@') ? `Hi, ${handle}. We’ll take it from here.` : undefined,
       };
@@ -395,14 +404,14 @@ export const auth = {
         eyebrow: handle ? `Prologue · Nice, ${handle}` : 'Prologue · Secure it',
         title: handle ? `Lock it in, *${handle}*.` : 'Lock it *in*.',
         subtitle: 'At least 8 characters, with a letter and a number.',
-        reply: story.passwordOk ? 'That works. Only this device ever sees it.' : undefined,
+        reply: story.passwordOk ? 'That works.' : undefined,
       };
     }
     return {
       key: 'join-gates',
       eyebrow: 'Prologue · Almost in',
       title: handle ? `Ready, *${handle}*?` : 'Two *checks* to join.',
-      subtitle: 'FORMIQ is for adults. Consent is required before an account is created.',
+      subtitle: 'Confirm you’re 18+ and agree to terms.',
       reply: story.adult && story.consent ? 'That’s everything. Chapter one is next.' : undefined,
     };
   },
@@ -441,6 +450,7 @@ export type IntakeBeat =
   | 'age'
   | 'height'
   | 'weight'
+  | 'targetWeight'
   | 'equipment'
   | 'days'
   | 'minutes'
@@ -462,6 +472,7 @@ const INTAKE_FLOW: [IntakeBeat, number][] = [
   ['age', 2],
   ['height', 2],
   ['weight', 2],
+  ['targetWeight', 2],
   ['equipment', 3],
   ['days', 3],
   ['minutes', 3],
@@ -473,6 +484,13 @@ const INTAKE_FLOW: [IntakeBeat, number][] = [
   ['week', 6],
   ['energy', 6],
 ];
+
+/** Body chapter beats after the shared name/units/age/height/weight — goal-specific. */
+export function bodyBeatsForGoal(goal: Goal | null | undefined): IntakeBeat[] {
+  const base: IntakeBeat[] = ['name', 'units', 'age', 'height', 'weight'];
+  if (goal === 'consistency' || !goal) return base;
+  return [...base, 'targetWeight'];
+}
 
 function chapterOf(beat: IntakeBeat): number {
   return INTAKE_FLOW.find(([item]) => item === beat)?.[1] ?? 0;
@@ -520,6 +538,17 @@ const ECHO: { owners: IntakeBeat[]; fact: (story: Story) => string | null }[] = 
     },
   },
   { owners: ['goal'], fact: (story) => (story.goal ? GOAL_LABEL[story.goal] : null) },
+  {
+    owners: ['weight', 'targetWeight'],
+    fact: (story) => {
+      if (!story.weightKg) return null;
+      const unit = story.unitSystem ?? 'metric';
+      const now = `${displayWeight(story.weightKg, unit)} ${unit === 'imperial' ? 'lb' : 'kg'}`;
+      if (!story.targetWeightKg || Math.abs(story.targetWeightKg - story.weightKg) < 0.5) return now;
+      const aim = `${displayWeight(story.targetWeightKg, unit)} ${unit === 'imperial' ? 'lb' : 'kg'}`;
+      return `${now} → ${aim}`;
+    },
+  },
   { owners: ['equipment'], fact: (story) => (story.kit ? KIT_LABEL[story.kit] : null) },
   { owners: ['days', 'minutes'], fact: (story) => (story.daysPerWeek && story.sessionMinutes ? `${story.daysPerWeek}×${story.sessionMinutes} min` : null) },
   {
@@ -562,9 +591,7 @@ export const intake = {
           title: story.sex
             ? `${call ? `${call}, you` : 'You'} train as *${story.sex === 'female' ? 'female' : 'male'}*.`
             : `${call ? `${call}, pick` : 'Pick'} your *side*.`,
-          subtitle: story.sex
-            ? `${story.sex === 'female' ? 'Female' : 'Male'} — it only feeds the optional energy estimate. Change it anytime.`
-            : 'Tap a side. It only feeds the optional energy estimate.',
+          subtitle: story.sex ? 'Change it anytime.' : 'Tap a side.',
         };
       case 'conditions': {
         const ids = (story.conditionIds ?? []).filter((id) => id !== 'none');
@@ -572,9 +599,7 @@ export const intake = {
           key: 'conditions',
           eyebrow,
           title: call ? `${call}, what’s on your *health* map?` : 'What’s on your *health* map?',
-          subtitle: ids.length
-            ? `${ids.length} selected — your coach, fuel and training will respect them. Not a diagnosis.`
-            : 'Conditions shape food, training and reminders. Tap what applies — or none. Never a diagnosis.',
+          subtitle: ids.length ? `${ids.length} selected.` : 'Tap what applies — or none.',
           reply: conditionsReply(story),
         };
       }
@@ -584,10 +609,8 @@ export const intake = {
           key: 'medications',
           eyebrow,
           title: call ? `Any *medications*, ${call}?` : 'Any *medications* we should know?',
-          subtitle: conditions.length
-            ? `You noted ${conditionPhrase(conditions)}. Listing what you take helps the coach avoid unsafe suggestions — dosing always stays with your clinician.`
-            : 'Optional. Helps the coach avoid unsafe suggestions. Dosing always stays with your clinician.',
-          reply: names.length ? `${listOf(names)} — saved on this device. FORMIQ never suggests changing a dose.` : undefined,
+          subtitle: conditions.length ? `You noted ${conditionPhrase(conditions)}. Optional.` : 'Optional.',
+          reply: names.length ? `${listOf(names)} noted.` : undefined,
         };
       }
       case 'goal':
@@ -604,42 +627,65 @@ export const intake = {
               key: 'name.greet',
               eyebrow,
               title: `Nice to meet you, *${name}*.`,
-              subtitle: story.goal
-                ? `${GOAL_LABEL[story.goal]} is the focus. This is how FORMIQ will greet you — it stays on this device.`
-                : 'That’s how FORMIQ will greet you. It stays on this device.',
+              subtitle: story.goal ? `${GOAL_LABEL[story.goal]} is the focus.` : undefined,
             }
           : {
               key: 'name.ask',
               eyebrow,
               title: 'First — what should we *call* you?',
-              subtitle: story.alias ? `${story.alias}, from your email? Type it — or anything you like. Or skip it.` : 'A first name is plenty. Or skip it — you can train without one.',
+              subtitle: story.alias ? `${story.alias}, from your email — or type anything you like.` : 'A first name is plenty. Or skip it.',
             };
       case 'units':
-        return { key: 'units', eyebrow, title: call ? `How do you *measure*, ${call}?` : 'How do you *measure*?', subtitle: 'Pick what you think in. Everything converts behind the scenes.' };
+        return { key: 'units', eyebrow, title: call ? `How do you *measure*, ${call}?` : 'How do you *measure*?', subtitle: 'Metric or imperial.' };
       case 'age':
         return {
           key: 'age',
           eyebrow,
           title: call ? `How old are you, *${call}*?` : 'How *old* are you?',
-          subtitle: story.ageYears ? 'Confirms you’re 18 or older, and feeds the optional energy estimate.' : 'Confirms you’re an adult — 18 or older. Leave it blank if you’d rather not say.',
+          subtitle: story.ageYears ? undefined : 'Optional — 18 or older.',
         };
       case 'height':
         return {
           key: 'height',
           eyebrow,
           title: call ? `How *tall* are you, ${call}?` : 'How *tall* are you?',
-          subtitle: `${unit === 'metric' ? 'In centimeters' : 'In feet and inches'}. Optional — it only feeds the energy estimate.`,
+          subtitle: unit === 'metric' ? 'In centimeters. Optional.' : 'In feet and inches. Optional.',
         };
       case 'weight': {
-        const missing = [story.sex ? null : 'the sex step', story.ageYears ? null : 'age', story.heightCm ? null : 'height'].filter((item): item is string => item !== null);
+        const needsWeight = story.goal === 'composition' || story.goal === 'strength' || story.goal === 'fitness';
         return {
           key: 'weight',
           eyebrow,
-          title: call ? `Last one, ${call}: your *weight*.` : 'Last one: your *weight*.',
-          subtitle: missing.length
-            ? `Optional. Without ${listOf(missing)}, there’s no energy estimate yet — training works either way.`
-            : 'Add it and your plan can offer an energy estimate. Skip it and nothing about training changes.',
+          title: call ? `${call}, what’s your *weight* today?` : 'What’s your *weight* today?',
+          subtitle: needsWeight
+            ? story.goal === 'composition'
+              ? 'We need this to set how much you want to lose.'
+              : 'Used to set your target and fuel numbers.'
+            : 'Optional — Feel better doesn’t chase a scale goal.',
         };
+      }
+      case 'targetWeight': {
+        const delta = weightDeltaLine(story, unit);
+        const goal = story.goal;
+        const title =
+          goal === 'composition'
+            ? call
+              ? `${call}, where do you want to *land*?`
+              : 'Where do you want to *land*?'
+            : goal === 'strength'
+              ? call
+                ? `${call}, any *scale* goal?`
+                : 'Any *scale* goal?'
+              : call
+                ? `${call}, a *weight* target?`
+                : 'A *weight* target?';
+        const subtitle =
+          goal === 'composition'
+            ? delta ?? (unit === 'metric' ? 'Your goal weight in kilograms.' : 'Your goal weight in pounds.')
+            : goal === 'strength'
+              ? delta ?? 'Maintain, or set a higher target. Skip to keep today\'s weight.'
+              : delta ?? 'Maintain, lean out, or build. Skip to keep today\'s weight.';
+        return { key: 'targetWeight', eyebrow, title, subtitle, reply: delta };
       }
       case 'equipment':
         return {
@@ -681,8 +727,8 @@ export const intake = {
           key: 'guardrails',
           eyebrow,
           title: call ? `Anything to *work around*, ${call}?` : 'Anything to *work around*?',
-          subtitle: 'Movement preferences, not a diagnosis. Tap any that apply.',
-          reply: phrases.length ? `Got it — we’ll leave out ${listOf(phrases)}.` : tags.length ? `Got it — ${tags.length} movement patterns left out of your plan.` : undefined,
+          subtitle: 'Tap any that apply.',
+          reply: phrases.length ? `Got it — we’ll leave out ${listOf(phrases)}.` : tags.length ? `Got it — ${tags.length} movement patterns left out.` : undefined,
         };
       }
       case 'allergens': {
@@ -691,8 +737,8 @@ export const intake = {
           key: 'allergens',
           eyebrow,
           title: call ? `What’s off the *menu*, ${call}?` : 'What’s off the *menu*?',
-          subtitle: 'Allergens hard-filter suggested recipes. They’re not a safety check for unlabeled food.',
-          reply: avoid.length ? `Hard filter on ${listOf(avoid)}. Still read labels.` : undefined,
+          subtitle: 'We’ll filter these from suggested recipes.',
+          reply: avoid.length ? `Filtering ${listOf(avoid)}.` : undefined,
         };
       }
       case 'pattern': {
@@ -701,7 +747,7 @@ export const intake = {
           key: 'pattern',
           eyebrow,
           title: 'Any eating *pattern*?',
-          subtitle: pattern ? `“${pattern}” — saved to your profile.` : 'Halal, vegetarian, no preference — whatever you go by. Optional.',
+          subtitle: pattern ? `“${pattern}”.` : 'Halal, vegetarian, no preference — optional.',
         };
       }
       case 'connections':
@@ -709,7 +755,7 @@ export const intake = {
           key: 'connections',
           eyebrow,
           title: call ? `Connect a *device*, ${call}?` : 'Connect a *device*?',
-          subtitle: 'Health, camera and notifications are optional. Training and food logging work without them.',
+          subtitle: 'Optional — you can skip this.',
         };
       case 'week': {
         const bits = [
@@ -722,7 +768,7 @@ export const intake = {
           key: 'week',
           eyebrow,
           title: call ? `${call}, here’s your *week*.` : 'Here’s your *week*.',
-          subtitle: `${bits.length ? `${bits.join(' · ')}. ` : ''}Nothing is active until you confirm.`,
+          subtitle: bits.length ? `${bits.join(' · ')}.` : undefined,
           reply: story.goal ? `Built for ${GOAL_NOUN[story.goal]}${parts ? `, easy on your ${parts}` : ''}${story.kit ? `, with ${KIT_LABEL[story.kit].toLowerCase()}` : ''}.` : undefined,
         };
       }
@@ -731,7 +777,7 @@ export const intake = {
           key: 'energy',
           eyebrow,
           title: call ? `Want a *fuel* estimate, ${call}?` : 'Want a *fuel* estimate?',
-          subtitle: 'Built from the optional details you shared. An estimate, not a prescription — save it only if you want it.',
+          subtitle: 'Optional — save it only if you want it.',
         };
     }
   },
@@ -756,6 +802,7 @@ export const intake = {
       case 'height':
         return story.sex === 'male' ? 'strength_bar' : 'join_gates';
       case 'weight':
+      case 'targetWeight':
         return 'press';
       case 'equipment':
         return equipmentPhotoKey(story.kit ?? 'dumbbells');
@@ -805,7 +852,17 @@ export const intake = {
       case 'height':
         return story.heightCm ? commit('That’s my height') : skip('Skip for now');
       case 'weight':
-        return story.weightKg ? commit('That’s my weight') : skip('Skip for now');
+        return story.weightKg
+          ? commit('That’s my weight')
+          : story.goal === 'composition' || story.goal === 'strength' || story.goal === 'fitness'
+            ? skip('Add your weight to continue')
+            : skip('Skip for now');
+      case 'targetWeight': {
+        if (story.goal === 'composition') {
+          return story.targetWeightKg ? commit('That’s my goal') : skip('Set a goal weight');
+        }
+        return story.targetWeightKg ? commit('Lock that target') : skip('Keep my current weight');
+      }
       case 'equipment':
         return commit('That’s my setup');
       case 'days':
@@ -875,7 +932,7 @@ export const checkIn = {
         return { key: 'stress', eyebrow, title: 'And your *stress*?', subtitle: `${checkInWord('stress', draft.stress)}. 1 is calm, 5 is overloaded.` };
       case 'note': {
         const readiness = readinessFromCheckIn({ energy: draft.energy, soreness: draft.soreness, stress: draft.stress });
-        return { key: 'note', eyebrow, title: 'Anything *worth noting*?', subtitle: `Reads as: ${readiness.label.toLowerCase()}. Saving doesn’t change your plan.` };
+        return { key: 'note', eyebrow, title: 'Anything *worth noting*?', subtitle: `Reads as: ${readiness.label.toLowerCase()}.` };
       }
     }
   },
@@ -923,9 +980,7 @@ export const targets = {
         key: 'kcal',
         eyebrow,
         title: name ? `Want a *calorie* target, ${name}?` : 'Want a *calorie* target?',
-        subtitle: draft.kcal
-          ? `${draft.kcal.toLocaleString('en-US')} kcal a day. Saved targets stay between 1,200 and 4,500.`
-          : 'Optional — leave it blank to log without a number to hit.',
+        subtitle: draft.kcal ? `${draft.kcal.toLocaleString('en-US')} kcal a day.` : 'Optional.',
       };
     }
     if (beat === 'protein') {
@@ -934,16 +989,14 @@ export const targets = {
         key: 'protein',
         eyebrow,
         title: 'And *protein*?',
-        subtitle: draft.proteinG ? `${draft.proteinG} g a day${perKg ? ` — about ${perKg} g per kg of your saved weight` : ''}.` : 'Optional. Leave it blank for no protein target.',
+        subtitle: draft.proteinG ? `${draft.proteinG} g a day${perKg ? ` — about ${perKg} g/kg` : ''}.` : 'Optional.',
       };
     }
     return {
       key: 'display',
       eyebrow,
       title: 'Show the calorie *target*?',
-      subtitle: draft.hide
-        ? 'Hidden. Calories you log still count, but no calorie target is saved while it’s hidden.'
-        : 'Some people log better without a number to chase. You can change this anytime.',
+      subtitle: draft.hide ? 'Hidden for now.' : 'You can change this anytime.',
     };
   },
 
@@ -990,19 +1043,17 @@ export const reminders = {
         key: 'nudges',
         eyebrow,
         title: name ? `What should we *nudge* you about, ${name}?` : 'What should we *nudge* you about?',
-        subtitle: 'Workouts, meals, and health habits. Quiet hours still win — and we ask permission before buzzing.',
+        subtitle: 'Workouts, meals, and health habits.',
       };
     }
     if (beat === 'quietStart') {
-      return { key: 'quietStart', eyebrow, title: 'When does your day go *quiet*?', subtitle: `Quiet hours start at ${formatClock(draft.quietStart)}.` };
+      return { key: 'quietStart', eyebrow, title: 'When does your day go *quiet*?', subtitle: `Starts at ${formatClock(draft.quietStart)}.` };
     }
     if (draft.saved) {
-      const perm = draft.permission === 'granted' ? 'Permission granted.' : draft.permission === 'denied' ? 'Permission denied — prefs are saved for later.' : 'Permission pending.';
       return {
         key: 'quietEnd.saved',
         eyebrow,
-        title: draft.scheduled ? `Saved. *${draft.scheduled}* local nudges armed.` : 'Saved. *Quiet* hours are set.',
-        subtitle: `${perm} Nudges that fall inside quiet hours are skipped.`,
+        title: draft.scheduled ? `Saved. *${draft.scheduled}* nudges armed.` : 'Saved. *Quiet* hours are set.',
       };
     }
     const span = (draft.quietEnd - draft.quietStart + 1440) % 1440;
@@ -1032,7 +1083,7 @@ export const weighIn = {
       key: 'weigh',
       eyebrow: 'Weigh-in',
       title: 'What does the *scale* say?',
-      subtitle: `${unit === 'imperial' ? 'In pounds — saved as kilograms behind the scenes.' : 'In kilograms, kept on this device.'}${last ? ` Last entry: ${last}.` : ''}`,
+      subtitle: `${unit === 'imperial' ? 'In pounds.' : 'In kilograms.'}${last ? ` Last entry: ${last}.` : ''}`,
     };
   },
 };

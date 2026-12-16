@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Synthesizes original FORMIQ Sense UI WAV clips (16-bit mono PCM).
+ * Synthesizes original FLEX Sense UI WAV clips (16-bit mono PCM).
  * Run: node scripts/generate-sense-sounds.mjs
  */
+import { Buffer } from 'node:buffer';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

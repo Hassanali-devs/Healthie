@@ -1,4 +1,4 @@
-import { buildWeeklyInsight, energyBalance, sumNutrients, weeklyHealthReview } from '@formiq/fitness-engine';
+import { buildWeeklyInsight, energyBalance, sumNutrients, weeklyHealthReview } from '@flex/fitness-engine';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -13,6 +13,7 @@ import {
   listMeals,
 } from '@/src/data/db';
 import { currentWeek } from '@/src/data/dates';
+import { markWeeklyReportViewed } from '@/src/gamification';
 import { useApp } from '@/src/state/app';
 import { Button, Card, Screen, StackHeader, Title } from '@/src/ui/kit';
 import { SceneBanner } from '@/src/ui/media';
@@ -79,7 +80,14 @@ export default function Weekly() {
     });
   }, [db, account, plan, profile?.conditionIds, profile?.hideCalorieTargets, week.from, week.to]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(
+    useCallback(() => {
+      load();
+      if (db && account) {
+        void markWeeklyReportViewed(db, account.id, `${week.from}_${week.to}`);
+      }
+    }, [load, db, account, week.from, week.to]),
+  );
 
   return (
     <Screen>
@@ -91,7 +99,7 @@ export default function Weekly() {
         title="Health + training week"
         body={`${week.from} → ${week.to}`}
       />
-      <Title subtitle="Built only from what you logged on this device.">This week</Title>
+      <Title>This week</Title>
 
       {review ? (
         <StaggerItem index={1}>

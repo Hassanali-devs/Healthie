@@ -1,4 +1,4 @@
-# FORMIQ implementation plan
+# FLEX implementation plan
 
 Updated 14 Dec 2026 after the first runnable slice. Reference IDs stay stable. Production routes can exceed the 61 designs. Status means what this repository actually does, not what the PNG shows.
 
@@ -7,13 +7,13 @@ Updated 14 Dec 2026 after the first runnable slice. Reference IDs stay stable. P
 - Expo SDK 58 / React Native 0.88.2, pinned to the official tabs template. SDK 59 exists and is not the template default yet. See `docs/ADR.md`.
 - Local SQLite is the source of truth for accounts, plans, workouts, meals, and check-ins.
 - Health reads and writes are not implemented. Screens say so and do not fill missing steps or sleep.
-- Numbers come from `@formiq/fitness-engine`. The coach does not call a remote model.
+- Numbers come from `@flex/fitness-engine`. The coach does not call a remote model.
 
 ## Phase status
 
 | Phase | Exit this slice | Evidence |
 |---|---|---|
-| 0 Foundation | Monorepo, tokens, routes, theme, CI workflow | `pnpm test` 16 passing, `pnpm --filter @formiq/mobile typecheck` clean. Native device build not run. |
+| 0 Foundation | Monorepo, tokens, routes, theme, CI workflow | `pnpm test` 16 passing, `pnpm --filter @flex/mobile typecheck` clean. Native device build not run. |
 | 1 Training alpha | Onboarding, plan confirm, offline set logging | Implemented on device SQLite. Not verified on a physical phone. |
 | 1 Health alpha | HealthKit and Health Connect read | Blocked. Native modules are not linked. UI records `error` / `unsupported`. |
 | 2 Nutrition | Search, servings, diary, water, targets | Local fixtures only. USDA not configured. |

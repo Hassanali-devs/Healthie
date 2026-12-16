@@ -272,7 +272,7 @@ export function dailyGuidance(input: {
         id: 'meds-note',
         eyebrow: 'Meds',
         title: 'Meds stay with your clinician',
-        body: `Rhythm logged today. FORMIQ never changes a dose.`,
+        body: `Rhythm logged today. FLEX never changes a dose.`,
         actionLabel: 'Review list',
         href: '/(onboarding)/medications',
         tone: 'soft',

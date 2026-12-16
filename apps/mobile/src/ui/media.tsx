@@ -393,7 +393,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: 'rgba(200,255,50,0.95)',
+    backgroundColor: 'rgba(199,255,50,0.95)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingLeft: 3,

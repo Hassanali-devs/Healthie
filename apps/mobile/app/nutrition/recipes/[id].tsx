@@ -1,4 +1,4 @@
-import { recipeAllergens, RECIPES, scaleRecipe } from '@formiq/fitness-engine';
+import { recipeAllergens, RECIPES, scaleRecipe } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text } from 'react-native';

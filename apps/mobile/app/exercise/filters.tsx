@@ -14,7 +14,7 @@ export default function Filters() {
     <Screen>
       <StackHeader title="Filters" />
       <Title>Narrow the library</Title>
-      {['any', 'dumbbells', 'barbell', 'machines', 'bodyweight', 'bands'].map((item) => (
+      {['any', 'dumbbells', 'barbell', 'kettlebell', 'machines', 'bodyweight', 'bands'].map((item) => (
         <PressScale key={item} accessibilityRole="button" sense="select" onPress={() => setEquipment(item)} style={{ minHeight: 44, justifyContent: 'center' }}>
           <Text style={{ color: equipment === item ? theme.primary : theme.ink }}>{item}</Text>
         </PressScale>

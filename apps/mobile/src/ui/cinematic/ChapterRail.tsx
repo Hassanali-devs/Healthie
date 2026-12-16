@@ -1,4 +1,4 @@
-import { motion } from '@formiq/design-tokens';
+import { motion } from '@flex/design-tokens';
 import { Fragment } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
@@ -46,7 +46,7 @@ export function ChapterRail({
               <Animated.View
                 entering={reveal(index * 2 - 1)}
                 layout={settle}
-                style={[styles.link, { backgroundColor: index <= active ? 'rgba(200,255,50,0.55)' : 'rgba(255,255,255,0.16)' }]}
+                style={[styles.link, { backgroundColor: index <= active ? 'rgba(199,255,50,0.55)' : 'rgba(255,255,255,0.16)' }]}
               />
             ) : null}
             <Animated.View

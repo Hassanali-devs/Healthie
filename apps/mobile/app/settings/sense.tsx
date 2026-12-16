@@ -2,12 +2,12 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { loadSensePrefs, persistSensePrefs, sense, setCachedSensePrefs, type SensePrefs } from '@/src/sense';
 import { useApp } from '@/src/state/app';
-import { FinePrint, MarqueeChoice, Stage, StageCTA, leaveStage, type ChoiceOption } from '@/src/ui/cinematic';
+import { MarqueeChoice, Stage, StageCTA, leaveStage, type ChoiceOption } from '@/src/ui/cinematic';
 
 type PrefKey = keyof SensePrefs;
 
 const OPTIONS: ChoiceOption<PrefKey>[] = [
-  { value: 'haptics', label: 'Haptics', detail: 'Taps, dials, and selections on this device' },
+  { value: 'haptics', label: 'Haptics', detail: 'Taps, dials, and selections' },
   { value: 'cues', label: 'Milestone sounds', detail: 'Set logged, save success, and soft errors' },
   { value: 'uiSounds', label: 'Dial tick sounds', detail: 'Quiet ticks while sliding weight, time, and steppers' },
   { value: 'restHaptics', label: 'Rest timer haptics', detail: 'Countdown ticks and a go cue when rest ends' },
@@ -44,14 +44,15 @@ export default function SenseSettings() {
     const next = { ...draft, [key]: !draft[key] };
     setDraft(next);
     setCachedSensePrefs(next);
-    void sense.play(demoEvent(key));
+    // Preview ignores the new pref so turning a channel off still lets the user hear/feel the sample.
+    void sense.play(demoEvent(key), { preview: true });
   }
 
   async function save() {
     if (!db || !account) return;
     await persistSensePrefs(db, account.id, draft);
     setSaved(true);
-    void sense.play('success');
+    void sense.play('success', { preview: true });
   }
 
   return (
@@ -62,19 +63,14 @@ export default function SenseSettings() {
       active={0}
       copy={{
         key: `sense.${saved ? 'saved' : 'edit'}`,
-        eyebrow: 'FORMIQ Sense',
+        eyebrow: 'FLEX Sense',
         title: saved ? 'Sense *saved.*' : 'Sound &*haptics*',
-        subtitle: saved
-          ? 'Your feedback prefs stay on this phone.'
-          : 'Feel dials, rest, and logged sets — without noisy every-tap audio.',
+        subtitle: saved ? undefined : 'Dials, rest cues, and logged sets.',
       }}
       onBack={leaveStage}
       footer={<StageCTA id={saved ? 'saved' : 'save'} label={saved ? 'Saved' : 'Save'} onPress={save} />}
     >
       <MarqueeChoice label="Feedback preferences" options={OPTIONS} value={selected} onChange={toggle} multiple />
-      <FinePrint title="On this device">
-        Haptics use the system engine. Milestone sounds stay sparse; dial ticks stay off until you turn them on. Rest cues follow the workout timer.
-      </FinePrint>
     </Stage>
   );
 }

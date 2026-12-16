@@ -5,9 +5,8 @@ export default function FormSetup() {
   return (
     <Screen footer={<Button label="Back to manual logging" onPress={() => router.back()} />}>
       <StackHeader title="Camera setup" />
-      <Title subtitle="Nothing is recorded by default.">Form coach</Title>
-      <Note title="Not enabled" body="Live cues are limited to movements that pass a labeled test. Bodyweight squat and push-up are candidates only. The barbell squat in the design reference is not available. Camera permission is not requested." />
-      <Button label="Why it is off" variant="soft" onPress={() => router.push('/workout/form/live')} />
+      <Title>Form coach</Title>
+      <Note title="Coming soon" body="Live form cues aren’t available yet. Log sets manually for now." />
     </Screen>
   );
 }

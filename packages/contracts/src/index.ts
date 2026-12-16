@@ -46,24 +46,39 @@ export const coachObservationSchema = z.object({
 
 export const proposedActionSchema = z.object({
   id: z.string(),
-  type: z.string(),
+  type: z.enum(['log-meal', 'open-train', 'adjust-session', 'open-health', 'open-recovery', 'weekly']),
   title: z.string(),
   rationale: z.string(),
-  payload: z.record(z.string(), z.unknown()),
+  payload: z.record(z.string(), z.unknown()).default({}),
   requiresConfirmation: z.literal(true),
 });
 
-export const coachResponseSchema = z.object({
-  message: z.string(),
-  observations: z.array(coachObservationSchema),
-  dataCoverage: z.enum(['low', 'medium', 'high']),
-  confidence: z.enum(['low', 'medium', 'high']),
-  safety: z.object({
-    level: z.enum(['normal', 'caution', 'urgent']),
-    reason: z.string().optional(),
-  }),
-  proposedActions: z.array(proposedActionSchema),
-  followUpQuestions: z.array(z.string()),
+const planDaySummarySchema = z.object({
+  label: z.string(),
+  kind: z.enum(['training', 'rest']),
+  minutes: z.number().optional(),
+  exerciseNames: z.array(z.string()).max(12).optional(),
+});
+
+export const snapKindSchema = z.enum([
+  'meal',
+  'drink',
+  'packaged_product',
+  'nutrition_label',
+  'menu',
+  'grocery_shelf',
+  'not_food',
+  'unclear',
+]);
+
+/** Recent snap summary for coach context. */
+export const recentSnapSchema = z.object({
+  title: z.string().max(120),
+  kind: snapKindSchema,
+  verdict: z.enum(['great', 'ok', 'caution', 'avoid']),
+  kcal: z.number().nullable().optional(),
+  logged: z.boolean(),
+  localDate: z.string().max(12),
 });
 
 export const coachRequestSchema = z.object({
@@ -96,10 +111,182 @@ export const coachRequestSchema = z.object({
   latestBpLabel: z.string().max(40).nullable().optional(),
   latestSleepLabel: z.string().max(40).nullable().optional(),
   medRhythmToday: z.boolean().nullable().optional(),
+  // Rich context (optional — keeps older clients working)
+  experience: z.string().max(40).nullable().optional(),
+  daysPerWeek: z.number().int().nullable().optional(),
+  sessionMinutes: z.number().int().nullable().optional(),
+  equipment: z.array(z.string()).max(12).optional(),
+  limitationTags: z.array(z.string()).max(12).optional(),
+  allergens: z.array(z.string()).max(12).optional(),
+  dietPattern: z.string().max(80).optional(),
+  todayPlan: planDaySummarySchema.nullable().optional(),
+  weekPlanSummary: z.array(planDaySummarySchema).max(14).optional(),
+  macrosToday: z
+    .object({
+      proteinG: z.number(),
+      carbsG: z.number(),
+      fatG: z.number(),
+      proteinTarget: z.number().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+  waterMlToday: z.number().nullable().optional(),
+  activeSessionLabel: z.string().max(80).nullable().optional(),
+  recentSessionLabels: z.array(z.string()).max(5).optional(),
+  activeJourney: z
+    .object({
+      id: z.string().max(64),
+      title: z.string().max(80),
+      week: z.number().int().positive(),
+      durationWeeks: z.number().int().positive(),
+      phaseName: z.string().max(80).nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+  conversationTail: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'coach']),
+        body: z.string().max(600),
+      }),
+    )
+    .max(16)
+    .optional(),
+  memoryNotes: z.array(z.string().max(200)).max(24).optional(),
+  userSnapshot: z
+    .object({
+      name: z.string().max(80).nullable().optional(),
+      goal: z.string().max(40).nullable().optional(),
+      experience: z.string().max(40).nullable().optional(),
+      conditions: z.array(z.string()).max(12).optional(),
+      meds: z.array(z.string()).max(12).optional(),
+      allergens: z.array(z.string()).max(12).optional(),
+      limitations: z.array(z.string()).max(12).optional(),
+      equipment: z.array(z.string()).max(12).optional(),
+    })
+    .optional(),
+  recentSnaps: z.array(recentSnapSchema).max(8).optional(),
   importedHealth: z.unknown().optional(),
+});
+
+export const coachResponseSchema = z.object({
+  message: z.string(),
+  observations: z.array(coachObservationSchema),
+  dataCoverage: z.enum(['low', 'medium', 'high']),
+  confidence: z.enum(['low', 'medium', 'high']),
+  safety: z.object({
+    level: z.enum(['normal', 'caution', 'urgent']),
+    reason: z.string().optional(),
+  }),
+  proposedActions: z.array(proposedActionSchema),
+  followUpQuestions: z.array(z.string()),
+  memoryUpdates: z
+    .array(
+      z.object({
+        key: z.string().max(64),
+        value: z.string().max(280),
+        kind: z.string().max(32).optional(),
+      }),
+    )
+    .max(6)
+    .optional(),
 });
 
 export type CoachResponse = z.infer<typeof coachResponseSchema>;
 export type CoachRequest = z.infer<typeof coachRequestSchema>;
 export type HealthSample = z.infer<typeof sampleSchema>;
 export type AccessState = z.infer<typeof accessStateSchema>;
+
+const nutrientsSchema = z.object({
+  kcal: z.number(),
+  proteinG: z.number(),
+  carbsG: z.number(),
+  fatG: z.number(),
+});
+
+export const snapItemSchema = z.object({
+  name: z.string().min(1).max(120),
+  grams: z.number().positive().max(2000),
+  per100g: nutrientsSchema,
+  confidence: z.enum(['low', 'medium', 'high']),
+  foodId: z.string().max(80).optional(),
+});
+
+export const snapVerdictSchema = z.object({
+  rating: z.enum(['great', 'ok', 'caution', 'avoid']),
+  headline: z.string().max(160),
+  reasons: z.array(z.string().max(200)).max(6),
+});
+
+export const snapResultSchema = z.object({
+  kind: snapKindSchema,
+  title: z.string().min(1).max(160),
+  confidence: z.enum(['low', 'medium', 'high']),
+  items: z.array(snapItemSchema).max(12),
+  kcalRange: z.object({ low: z.number(), high: z.number() }),
+  allergensLikely: z.array(z.string().max(40)).max(12),
+  verdict: snapVerdictSchema,
+  coachRemark: z.string().max(600),
+  clarifyingQuestion: z.string().max(200).optional(),
+  memoryUpdates: z
+    .array(
+      z.object({
+        key: z.string().max(64),
+        value: z.string().max(280),
+        kind: z.string().max(32).optional(),
+      }),
+    )
+    .max(6)
+    .default([]),
+  provider: z.enum(['openai', 'anthropic', 'openfoodfacts', 'local']).optional(),
+  notice: z.string().max(400).optional(),
+  shouldAutoLog: z.boolean().optional(),
+  requiresConfirm: z.boolean().optional(),
+  logEligible: z.boolean().optional(),
+});
+
+export const snapProfileContextSchema = z.object({
+  conditions: z.array(z.string()).max(12).optional(),
+  medicationNames: z.array(z.string()).max(12).optional(),
+  allergens: z.array(z.string()).max(12).optional(),
+  dietPattern: z.string().max(80).optional(),
+  goalLabel: z.string().max(40).optional(),
+  loggedKcalToday: z.number().optional(),
+  targetKcal: z.number().nullable().optional(),
+  proteinGToday: z.number().optional(),
+  proteinTarget: z.number().nullable().optional(),
+  carbsGToday: z.number().optional(),
+  memoryNotes: z.array(z.string().max(200)).max(12).optional(),
+});
+
+export const coachTranscribeRequestSchema = z.object({
+  audioBase64: z.string().min(1).max(6_500_000),
+  mimeType: z.string().max(64).optional(),
+});
+
+export const coachTranscribeResponseSchema = z.object({
+  text: z.string().min(1).max(2000),
+  provider: z.literal('openai'),
+  model: z.string().optional(),
+});
+
+export type CoachTranscribeRequest = z.infer<typeof coachTranscribeRequestSchema>;
+export type CoachTranscribeResponse = z.infer<typeof coachTranscribeResponseSchema>;
+
+export const snapAnalyzeRequestSchema = z.object({
+  imageBase64: z.string().min(1).optional(),
+  mimeType: z.string().max(64).optional(),
+  source: z.enum(['camera', 'library', 'sample', 'barcode']).optional(),
+  barcode: z.string().max(64).optional(),
+  profile: snapProfileContextSchema.optional(),
+});
+
+export const snapErrorSchema = z.object({
+  error: z.enum(['unreachable', 'too_large', 'model_error', 'not_food', 'invalid_request', 'unauthorized', 'rate_limited']),
+  message: z.string(),
+});
+
+export type SnapResult = z.infer<typeof snapResultSchema>;
+export type SnapAnalyzeRequest = z.infer<typeof snapAnalyzeRequestSchema>;
+export type SnapProfileContext = z.infer<typeof snapProfileContextSchema>;
+export type RecentSnap = z.infer<typeof recentSnapSchema>;

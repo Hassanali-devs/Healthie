@@ -98,7 +98,14 @@ export type CoachReply = {
   dataCoverage: 'low' | 'medium' | 'high';
   confidence: 'low' | 'medium' | 'high';
   safety: { level: 'normal' | 'caution' | 'urgent'; reason?: string };
-  proposedActions: { id: string; type: string; title: string; rationale: string; requiresConfirmation: true }[];
+  proposedActions: {
+    id: string;
+    type: string;
+    title: string;
+    rationale: string;
+    payload?: Record<string, unknown>;
+    requiresConfirmation: true;
+  }[];
   followUpQuestions: string[];
 };
 

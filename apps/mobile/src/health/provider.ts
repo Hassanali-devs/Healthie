@@ -1,4 +1,4 @@
-import type { AccessState } from '@formiq/contracts';
+import type { AccessState } from '@flex/contracts';
 import { Platform } from 'react-native';
 
 export type HealthProviderId = 'healthkit' | 'health_connect' | 'samsung_direct';

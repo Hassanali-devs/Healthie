@@ -1,0 +1,19 @@
+{
+  "original_files_preserved_byte_for_byte": 127,
+  "updated_original_docs": [
+    "ASSET_GALLERY.html",
+    "CURSOR_ASSET_INSTRUCTIONS.md",
+    "README.md",
+    "asset-manifest.json"
+  ],
+  "achievement_entries": 36,
+  "distinct_runtime_achievement_artworks": 35,
+  "unlocked_pngs": 36,
+  "locked_pngs": 36,
+  "original_crops": 36,
+  "source_sheets": 3,
+  "milestone_pngs": 6,
+  "challenge_definitions": 6,
+  "native_runtime_tested": false,
+  "artwork_note": "512px standardized upscale; original crops at source resolution. Iron Chain runtime reuses unbranded medal."
+}

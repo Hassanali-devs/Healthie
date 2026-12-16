@@ -1,4 +1,4 @@
-import { buildWeeklyPlan, exerciseById, type WeeklyPlan } from '@formiq/fitness-engine';
+import { buildWeeklyPlan, exerciseById, type WeeklyPlan } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -76,7 +76,7 @@ export default function PlanPreview() {
       });
     }
     await refresh();
-    router.replace('/(tabs)/today');
+    router.replace('/(onboarding)/journey');
   }
 
   function advance() {
@@ -100,7 +100,7 @@ export default function PlanPreview() {
       <Beat id={beat} direction={pager.direction}>
         {beat === 'week' && plan ? (
           <>
-            <WeekStrip plan={plan} />
+            <WeekStrip plan={plan} sex={profile?.sex} />
             <FinePrint>{plan.rationale}</FinePrint>
             {hasEstimate ? null : (
               <FinePrint title="Energy estimate">
@@ -125,7 +125,7 @@ export default function PlanPreview() {
 }
 
 /** The week as a strip of film frames — one still per session. */
-function WeekStrip({ plan }: { plan: WeeklyPlan }) {
+function WeekStrip({ plan, sex }: { plan: WeeklyPlan; sex?: 'female' | 'male' | null }) {
   const theme = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const { gutter, dual, compact, column } = useStageMetrics();
@@ -149,7 +149,7 @@ function WeekStrip({ plan }: { plan: WeeklyPlan }) {
       {plan.days.map((day, index) => {
         const rest = day.kind === 'rest';
         const moves = day.exerciseIds.map((id) => exerciseById(id)?.name ?? id).join(', ');
-        const still = rest ? photos.yoga_mat : sessionStill(day.label, day.exerciseIds);
+        const still = rest ? photos.yoga_mat : sessionStill(day.label, day.exerciseIds, sex);
         return (
           <Animated.View
             key={day.weekday}

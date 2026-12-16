@@ -1,7 +1,7 @@
-# Product and release plan — FORMIQ AI v4
+# Product and release plan — FLEX v4
 
 ## Product definition
-A daily fitness operating system, for adults from beginners to experienced gym members, for iOS and Android. The central loop is plan → train/eat/move/recover → confirm records → understand trends → propose a better plan. The goal is comprehensive useful tracking, not an unsubstantiated 100% accuracy claim. Working name FORMIQ AI, not trademark cleared. Launch English first, architecture localization-ready including Pakistani and global food data, units and timezone.
+A daily fitness operating system, for adults from beginners to experienced gym members, for iOS and Android. The central loop is plan → train/eat/move/recover → confirm records → understand trends → propose a better plan. The goal is comprehensive useful tracking, not an unsubstantiated 100% accuracy claim. Working name FLEX, not trademark cleared. Launch English first, architecture localization-ready including Pakistani and global food data, units and timezone.
 
 ## Product architecture
 - Mobile: Expo/React Native/TypeScript, native dev builds, Expo Router, Reanimated, platform native blur/navigation, SQLite local-first workout/meal logs, secure storage, native health and camera adapters.

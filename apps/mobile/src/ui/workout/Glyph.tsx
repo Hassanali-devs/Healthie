@@ -31,6 +31,7 @@ const PATHS = {
   // Equipment
   dumbbells: 'M7.5 12h9M7.5 8v8M16.5 8v8M4.5 10v4M19.5 10v4',
   barbell: 'M2 12h20M6 7v10M18 7v10M9 9v6M15 9v6',
+  kettlebell: 'M9 8.5V7a3 3 0 0 1 6 0v1.5M8 9.5h8l1.5 3.5v5A3.5 3.5 0 0 1 14 21.5h-4A3.5 3.5 0 0 1 6.5 18v-5L8 9.5z',
   machines: 'M6 3v18M6 3h9M15 3v7M12 10h6v5h-6zM3 21h15',
   bodyweight: 'M12 7.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM12 8.5V15M7 10.5l5 1.5 5-1.5M8.5 21l3.5-6 3.5 6',
   bands: 'M3 12c3-5 6-5 9 0s6 5 9 0M3 12h.01M21 12h.01',

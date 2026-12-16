@@ -188,6 +188,8 @@ export type EnergyInput = {
   weightKg: number;
   activityFactor: number;
   goal: 'strength' | 'fitness' | 'composition' | 'consistency';
+  /** Optional destination weight from onboarding — shapes deficit / surplus size. */
+  targetWeightKg?: number | null;
   pregnant?: boolean;
   breastfeeding?: boolean;
   eatingDisorderRisk?: boolean;
@@ -214,9 +216,24 @@ export function estimateAdultEnergy(input: EnergyInput): EnergyEstimate {
   const tdee = roundTo(bmr * input.activityFactor, 0);
   let suggestedKcal: number | null = tdee;
   let note = 'Mifflin-St Jeor estimate for a consenting adult. It is not a prescription.';
+  const target = input.targetWeightKg;
+  const hasTarget = typeof target === 'number' && Number.isFinite(target) && Math.abs(target - input.weightKg) >= 0.5;
+  const deltaKg = hasTarget ? roundTo(target! - input.weightKg, 1) : 0;
+
   if (input.goal === 'consistency') {
     suggestedKcal = null;
     note = 'No calorie target. You can log food without a number to hit.';
+  } else if (hasTarget && deltaKg < 0) {
+    // Aiming lower — modest deficit, larger gaps get a bit more (capped).
+    const pct = Math.min(0.18, Math.max(0.08, Math.abs(deltaKg) / Math.max(input.weightKg, 1) * 0.9));
+    const deficit = roundTo(tdee * (1 - pct), 0);
+    const floor = roundTo(bmr * 1.2, 0);
+    suggestedKcal = Math.max(deficit, floor);
+    note = `Aiming for ${target} kg from ${input.weightKg} kg (~${Math.abs(deltaKg)} kg). A steady deficit, kept above 1.2× estimated BMR. Not medical advice.`;
+  } else if (hasTarget && deltaKg > 0 && (input.goal === 'strength' || input.goal === 'fitness')) {
+    const surplus = roundTo(tdee * 1.08, 0);
+    suggestedKcal = Math.min(surplus, 4500);
+    note = `Aiming for ${target} kg from ${input.weightKg} kg (~+${deltaKg} kg). A light surplus on top of maintenance. Not medical advice.`;
   } else if (input.goal === 'composition') {
     const deficit = roundTo(tdee * 0.9, 0);
     const floor = roundTo(bmr * 1.2, 0);

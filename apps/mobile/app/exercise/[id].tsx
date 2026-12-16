@@ -1,15 +1,15 @@
-import { exerciseById, type Exercise } from '@formiq/fitness-engine';
+import { exerciseById, type Exercise } from '@flex/fitness-engine';
+import { useApp } from '@/src/state/app';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { FinePrint } from '@/src/ui/cinematic';
 import { Card, Eyebrow, Screen, Section, StackHeader, Title } from '@/src/ui/kit';
 import { DemoStill } from '@/src/ui/media';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { exerciseStill } from '@/src/ui/photos';
+import { exerciseStill, muscleStill } from '@/src/ui/photos';
 import { useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
-import { Glyph, isGlyphName, MuscleMap, type GlyphName } from '@/src/ui/workout';
+import { Glyph, isGlyphName, type GlyphName } from '@/src/ui/workout';
 
 const HAIRLINE = 'rgba(255,255,255,0.10)';
 const AMBER_SOFT = 'rgba(255,184,77,0.14)';
@@ -93,7 +93,7 @@ function FramingArt({ color }: { color: string }) {
   );
 }
 
-function Swap({ exercise }: { exercise: Exercise }) {
+function Swap({ exercise, sex }: { exercise: Exercise; sex?: 'female' | 'male' | null }) {
   const theme = useTheme();
   return (
     <PressScale
@@ -104,10 +104,10 @@ function Swap({ exercise }: { exercise: Exercise }) {
     >
       <View style={[styles.swapFrame, { backgroundColor: theme.cardMuted, borderColor: HAIRLINE }]}>
         <Image
-          source={exerciseStill(exercise.id, exercise.primaryMuscle, exercise.pattern)}
+          source={exerciseStill(exercise.id, exercise.primaryMuscle, exercise.pattern, sex)}
           resizeMode="cover"
           accessibilityIgnoresInvertColors
-          style={styles.swapImage}
+          style={styles.fill}
         />
       </View>
       <Text numberOfLines={2} style={[styles.swapName, { color: theme.ink }]}>
@@ -122,8 +122,11 @@ function Swap({ exercise }: { exercise: Exercise }) {
 
 export default function ExerciseDetail() {
   const theme = useTheme();
+  const { profile } = useApp();
   const { isPhone, width } = useResponsive();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, sex: sexParam } = useLocalSearchParams<{ id: string; sex?: string }>();
+  // Optional `sex` query overrides the profile — used to preview the other athlete set.
+  const sex = sexParam === 'female' || sexParam === 'male' ? sexParam : profile?.sex;
   const exercise = exerciseById(String(id));
 
   if (!exercise) {
@@ -148,6 +151,7 @@ export default function ExerciseDetail() {
   const mistakes = cues(exercise.mistakes);
   const swaps = exercise.alternatives.map(exerciseById).filter((alt): alt is Exercise => alt !== undefined);
   const pending = exercise.cameraMode === 'pending';
+  const musclePhoto = muscleStill(exercise.primaryMuscle, sex);
 
   return (
     <Screen>
@@ -155,8 +159,8 @@ export default function ExerciseDetail() {
 
       <StaggerItem index={0}>
         <DemoStill
-          source={exerciseStill(exercise.id, exercise.primaryMuscle, exercise.pattern)}
-          label="FORMIQ still · no video licensed"
+          source={exerciseStill(exercise.id, exercise.primaryMuscle, exercise.pattern, sex)}
+          label="FLEX still · no video licensed"
           height={isPhone ? 280 : 320}
           onPressAffordance={false}
         />
@@ -188,7 +192,17 @@ export default function ExerciseDetail() {
             ))}
           </View>
         </View>
-        <MuscleMap muscle={exercise.primaryMuscle} height={width < 360 ? 112 : 132} />
+        {musclePhoto ? (
+          <View style={[styles.muscleFrame, { width: width < 360 ? 104 : 132 }]}>
+            <Image
+              source={musclePhoto}
+              resizeMode="cover"
+              accessibilityIgnoresInvertColors
+              accessibilityLabel={`Athlete with ${exercise.primaryMuscle.toLowerCase()} highlighted`}
+              style={styles.fill}
+            />
+          </View>
+        ) : null}
       </Card>
 
       {steps.length ? (
@@ -198,10 +212,6 @@ export default function ExerciseDetail() {
             {steps.map((step, index) => (
               <Step key={step.title} step={step} last={index === steps.length - 1} />
             ))}
-            <View style={[styles.rule, { backgroundColor: HAIRLINE }]} />
-            <FinePrint title="Draft cues" style={styles.finePrint}>
-              Not trainer-reviewed, and no licensed demo video is attached.
-            </FinePrint>
           </Card>
         </>
       ) : null}
@@ -227,7 +237,7 @@ export default function ExerciseDetail() {
           <Section title="Swap it for" />
           <StaggerItem index={6} style={styles.swapRow}>
             {swaps.map((alt) => (
-              <Swap key={alt.id} exercise={alt} />
+              <Swap key={alt.id} exercise={alt} sex={sex} />
             ))}
           </StaggerItem>
         </>
@@ -251,9 +261,7 @@ export default function ExerciseDetail() {
               </View>
             </View>
             <Text style={[styles.cameraBody, { color: theme.muted }]}>
-              {pending
-                ? 'A candidate for live form cues. It has not passed testing yet, so the camera is not requested.'
-                : 'Live form cues are not available for this move. The camera is not requested.'}
+              {pending ? 'Live form cues coming soon for this move.' : 'Live form cues aren’t available for this move.'}
             </Text>
           </View>
           <Text style={[styles.arrow, { color: theme.primary }]}>→</Text>
@@ -272,8 +280,10 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 22, lineHeight: 28, fontWeight: '800', letterSpacing: -0.6, fontVariant: ['tabular-nums'], marginBottom: 2 },
   statValueCompact: { fontSize: 17, letterSpacing: -0.5 },
 
-  muscleCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 18 },
-  muscleCopy: { flex: 1, minWidth: 0 },
+  muscleCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
+  muscleCopy: { flex: 1, minWidth: 0, paddingLeft: 6, paddingVertical: 6 },
+  // Same 3:4 as the exercise stills; the radius is the card's (28) less its padding, so the corners stay concentric.
+  muscleFrame: { aspectRatio: 3 / 4, borderRadius: 16, overflow: 'hidden', backgroundColor: '#000000' },
   muscleName: { fontSize: 26, lineHeight: 31, fontWeight: '800', letterSpacing: -0.8, marginTop: 6, marginBottom: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
@@ -291,13 +301,10 @@ const styles = StyleSheet.create({
   step: { flexDirection: 'row', gap: 14 },
   rail: { alignItems: 'center' },
   node: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  connector: { flex: 1, width: 2, borderRadius: 1, marginVertical: 6, backgroundColor: 'rgba(200,255,50,0.22)' },
+  connector: { flex: 1, width: 2, borderRadius: 1, marginVertical: 6, backgroundColor: 'rgba(199,255,50,0.22)' },
   stepBody: { flex: 1, minWidth: 0 },
   stepCopy: { paddingTop: 3 },
   cue: { fontSize: 15, lineHeight: 22, fontWeight: '500', marginBottom: 4 },
-  rule: { height: StyleSheet.hairlineWidth, marginTop: 18 },
-  finePrint: { marginTop: 14 },
-
   watchCard: { flexDirection: 'row', gap: 14, padding: 18 },
 
   swapRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
@@ -305,7 +312,7 @@ const styles = StyleSheet.create({
   // The stills are shot on black, so the frame needs its own edge against the black screen.
   swapFrame: { aspectRatio: 3 / 4, borderRadius: 20, overflow: 'hidden', marginBottom: 8, borderWidth: StyleSheet.hairlineWidth },
   // Bundled stills carry their pixel size as a default width/height; pin them to the frame.
-  swapImage: { width: '100%', height: '100%' },
+  fill: { width: '100%', height: '100%' },
   // Two lines are always reserved so the captions under neighbouring tiles stay level.
   swapName: { fontSize: 13.5, lineHeight: 18, minHeight: 36, fontWeight: '700', letterSpacing: -0.1 },
   swapMeta: { fontSize: 12, lineHeight: 16, marginTop: 2 },

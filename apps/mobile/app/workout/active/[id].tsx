@@ -1,4 +1,4 @@
-import { displayWeight, lbToKg, restDeadline, restRemaining } from '@formiq/fitness-engine';
+import { displayWeight, lbToKg, restDeadline, restRemaining } from '@flex/fitness-engine';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -20,6 +20,7 @@ import { addSet, completeSet, discardSession, finishSession, getSession, type Lo
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import { useUiStore } from '@/src/state/ui';
+import { wallClockMs } from '@/src/time';
 import { Backdrop, ChapterRail, StageCTA, StageError, leaveStage, useStageMetrics } from '@/src/ui/cinematic';
 import { Icon } from '@/src/ui/kit';
 import { PressScale, enterUp } from '@/src/ui/motion';
@@ -67,7 +68,7 @@ export default function ActiveWorkout() {
   const draftReps = useUiStore((state) => state.draftReps);
   const setDraft = useUiStore((state) => state.setDraft);
   const [session, setSession] = useState<SessionRecord | null | undefined>(undefined);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [fit, setFit] = useState({ reel: 0, entry: 0, footer: 0 });
   const scroller = useRef<ScrollViewInstance>(null);
@@ -83,8 +84,12 @@ export default function ActiveWorkout() {
   }, [db, id]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
+    const kick = setTimeout(() => setNow(wallClockMs()), 0);
+    const timer = setInterval(() => setNow(wallClockMs()), 1000);
+    return () => {
+      clearTimeout(kick);
+      clearInterval(timer);
+    };
   }, []);
 
   const block = currentBlock(session);
@@ -100,7 +105,7 @@ export default function ActiveWorkout() {
   const chapters = session?.exercises.map((exercise) => ({ id: exercise.id, label: blockMuscle(exercise) ?? exercise.name })) ?? [];
   const spark = block ? setSpark(logged, block.sets.length, block.name) : null;
   const volume = block ? volumeLine(block.sets, unit) : null;
-  const still = block ? stillSource(blockPhoto(block)) : undefined;
+  const still = block ? stillSource(blockPhoto(block), profile?.sex) : undefined;
 
   const previous = block?.sets.filter((set) => set.completedAt).at(-1);
   const repeatWeight = previous && !(bodyweight && !previous.weightKg) ? String(displayWeight(previous.weightKg ?? 0, unit)) : '';
@@ -142,7 +147,7 @@ export default function ActiveWorkout() {
       sessionId: session.id,
       weightKg,
       reps,
-      restDeadline: restDeadline(Date.now(), block.restSeconds),
+      restDeadline: restDeadline(wallClockMs(), block.restSeconds),
     });
     void sense.play('success');
     setError(null);
@@ -154,7 +159,7 @@ export default function ActiveWorkout() {
   function finish() {
     if (!db || !session) return;
     void sense.play('warn');
-    Alert.alert('Finish workout?', 'Completed sets stay on this device.', [
+    Alert.alert('Finish workout?', 'Your completed sets will be saved.', [
       { text: 'Keep going', style: 'cancel' },
       { text: 'Finish', onPress: async () => { await finishSession(db, session.id); void sense.play('success'); router.replace(`/workout/summary/${session.id}`); } },
     ]);
@@ -341,7 +346,7 @@ export default function ActiveWorkout() {
                 )}
 
                 <View style={styles.coda}>
-                  <Text style={styles.saved}>Session saved on this device</Text>
+                  <Text style={styles.saved}>Session saved</Text>
                   <PressScale accessibilityRole="button" onPress={discard} hitSlop={8}>
                     <Text style={[styles.discard, { color: theme.warning }]}>Discard workout</Text>
                   </PressScale>

@@ -1,4 +1,4 @@
-import { fallbackPlate, type MealVisionResult } from '@formiq/fitness-engine';
+import { fallbackPlate, type MealVisionResult } from '@flex/fitness-engine';
 import { EncodingType, readAsStringAsync } from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 

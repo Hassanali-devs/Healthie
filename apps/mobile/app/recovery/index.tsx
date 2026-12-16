@@ -1,4 +1,4 @@
-import { readinessFromCheckIn } from '@formiq/fitness-engine';
+import { readinessFromCheckIn } from '@flex/fitness-engine';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text } from 'react-native';
@@ -30,7 +30,6 @@ export default function Recovery() {
         <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '700' }}>{readiness.label}</Text>
         <Text style={{ color: theme.muted, marginTop: 8 }}>{readiness.note}</Text>
       </Card>
-      <Note title="Sleep unavailable" body="No wearable sleep was imported. The gap is left blank." />
     </Screen>
   );
 }

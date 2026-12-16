@@ -1,11 +1,11 @@
-import { kgToLb, roundTo, toKg } from '@formiq/fitness-engine';
+import { kgToLb, roundTo, toKg } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { addWeight, listWeights } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
-import { FinePrint, NumberDial, Stage, StageCTA, StageError, formatWeight, leaveStage, weighIn } from '@/src/ui/cinematic';
+import { NumberDial, Stage, StageCTA, StageError, formatWeight, leaveStage, weighIn } from '@/src/ui/cinematic';
 
 const CHAPTERS = [{ id: 'weigh', label: 'Weigh-in' }];
 
@@ -99,7 +99,6 @@ export default function LogWeight() {
           labelEvery={1}
         />
       )}
-      <FinePrint title="Health write-back is off">This entry stays on the device. It is not written to Apple Health or Health Connect.</FinePrint>
     </Stage>
   );
 }

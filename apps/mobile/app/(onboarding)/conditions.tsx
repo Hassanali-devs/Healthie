@@ -1,4 +1,4 @@
-import { CONDITIONS, normalizeConditions, type ConditionId } from '@formiq/fitness-engine';
+import { CONDITIONS, normalizeConditions, type ConditionId } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { emptyProfile, saveProfile } from '@/src/data/db';
@@ -55,7 +55,7 @@ export default function ConditionsScreen() {
     >
       <PosterChoice label="Health conditions" options={OPTIONS} value={ids} onChange={toggle} multiple />
       <FinePrint title="Lifestyle context only">
-        FORMIQ uses this to shape training, fuel and coaching. It does not diagnose, treat, or replace your clinician.
+        FLEX uses this to shape training, fuel and coaching. It does not diagnose, treat, or replace your clinician.
       </FinePrint>
     </Stage>
   );

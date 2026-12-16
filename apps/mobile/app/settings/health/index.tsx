@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Platform, Text } from 'react-native';
 import { useApp } from '@/src/state/app';
-import { Note, Screen, StackHeader, Title } from '@/src/ui/kit';
+import { Screen, StackHeader, Title } from '@/src/ui/kit';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
 
@@ -14,17 +14,13 @@ export default function HealthHome() {
   return (
     <Screen>
       <StackHeader title="Health" />
-      <Title subtitle="Manual logs work now. Wearable reads stay off until a native module is linked.">Living map</Title>
-      <Note
-        title="Manual logging stays available"
-        body="Denying health access does not block workouts, food, weight, vitals, or glucose entry."
-      />
+      <Title>Living map</Title>
 
       <StaggerItem index={1}>
         <Hero
-          label="ON-DEVICE"
+          label="GLUCOSE"
           title="Glucose log"
-          body="Fingerstick readings stored locally. Never used for dosing."
+          body="Fingerstick readings."
           highlight={diabetesAware}
           onPress={() => router.push('/health/glucose')}
         />
@@ -33,7 +29,7 @@ export default function HealthHome() {
         <Hero
           label="VITALS"
           title="Blood pressure"
-          body="Home cuff readings. Lifestyle context only."
+          body="Home cuff readings."
           onPress={() => router.push('/health/bp')}
         />
       </StaggerItem>
@@ -41,7 +37,7 @@ export default function HealthHome() {
         <Hero
           label="VITALS"
           title="Sleep"
-          body="Self-report hours — never invented wearable stages."
+          body="Log last night’s hours."
           onPress={() => router.push('/health/sleep')}
         />
       </StaggerItem>
@@ -49,19 +45,19 @@ export default function HealthHome() {
         <Hero
           label="RHYTHM"
           title="Meds check-in"
-          body={hasMeds ? 'Timing habit only. Dosing stays with your clinician.' : 'Optional rhythm log even before meds are on file.'}
+          body={hasMeds ? 'Timing habit only.' : 'Optional rhythm log.'}
           highlight={hasMeds}
           onPress={() => router.push('/health/meds')}
         />
       </StaggerItem>
 
-      {Platform.OS !== 'android' ? <Row label="Apple Health" body="HealthKit module not linked in this build" onPress={() => router.push('/settings/health/apple')} /> : null}
+      {Platform.OS !== 'android' ? <Row label="Apple Health" body="Connect later" onPress={() => router.push('/settings/health/apple')} /> : null}
       {Platform.OS !== 'ios' ? (
-        <Row label="Samsung Health / Health Connect" body="Native module not linked yet" onPress={() => router.push('/settings/health/samsung')} />
+        <Row label="Samsung Health / Health Connect" body="Connect later" onPress={() => router.push('/settings/health/samsung')} />
       ) : null}
-      <Row label="Data controls" body="Choose which metrics you want later" onPress={() => router.push('/settings/health/permissions')} />
-      <Row label="Sync status" body="Honest empty states — no fake grants" onPress={() => router.push('/settings/health/sync')} />
-      <Row label="Progress photos" body="Consent-gated, local only" onPress={() => router.push('/progress/photos')} />
+      <Row label="Data controls" body="Choose which metrics you want" onPress={() => router.push('/settings/health/permissions')} />
+      <Row label="Sync status" body="Connection status" onPress={() => router.push('/settings/health/sync')} />
+      <Row label="Progress photos" body="Optional" onPress={() => router.push('/progress/photos')} />
     </Screen>
   );
 }

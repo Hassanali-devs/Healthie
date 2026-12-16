@@ -1,4 +1,4 @@
-import type { EnergyBalance } from '@formiq/fitness-engine';
+import type { EnergyBalance } from '@flex/fitness-engine';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { PressScale, useProgress } from './motion';

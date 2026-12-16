@@ -1,4 +1,4 @@
-import type { Exercise } from '@formiq/fitness-engine';
+import type { Exercise } from '@flex/fitness-engine';
 import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { LivingPhoto } from '../media';
@@ -11,13 +11,15 @@ type ExercisePreviewCardProps = {
   exercise: Exercise;
   index?: number;
   detail?: string;
+  /** Profile sex — picks the matching FLEX athlete still. */
+  sex?: 'female' | 'male' | null;
   onPress: () => void;
 };
 
 /**
  * Illustrated exercise row — movement still on the right, copy never overlays the photo.
  */
-export function ExercisePreviewCard({ exercise, index = 0, detail, onPress }: ExercisePreviewCardProps) {
+export function ExercisePreviewCard({ exercise, index = 0, detail, sex, onPress }: ExercisePreviewCardProps) {
   const theme = useTheme();
   const { isPhone } = useResponsive();
   const height = isPhone ? 118 : 128;
@@ -111,7 +113,7 @@ export function ExercisePreviewCard({ exercise, index = 0, detail, onPress }: Ex
             }}
           >
             <LivingPhoto
-              source={exerciseStill(exercise.id, exercise.primaryMuscle, exercise.pattern)}
+              source={exerciseStill(exercise.id, exercise.primaryMuscle, exercise.pattern, sex)}
               style={{ width: '100%', height: '100%' }}
               intensity={0.55}
               delay={index * 90}

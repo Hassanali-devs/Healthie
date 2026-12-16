@@ -70,5 +70,5 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`FORMIQ web proxy http://localhost:${PORT} -> ${TARGET.origin}`);
+  console.log(`FLEX web proxy http://localhost:${PORT} -> ${TARGET.origin}`);
 });

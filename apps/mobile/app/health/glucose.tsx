@@ -61,7 +61,7 @@ export default function GlucoseScreen() {
         key: 'glucose',
         eyebrow: diabetesAware ? 'Health map · diabetes-aware' : 'Health map',
         title: 'Log a *glucose* reading',
-        subtitle: 'Manual fingerstick only. Stored on this device. Never used to dose insulin.',
+        subtitle: 'Manual fingerstick reading.',
       }}
       onBack={leaveStage}
       footer={
@@ -78,7 +78,7 @@ export default function GlucoseScreen() {
       <TagChoice label="Context" options={CONTEXTS} value={[context]} onChange={(value) => setContext(value)} />
       {error ? <Text style={{ color: '#FFB84D', marginBottom: 8 }}>{error}</Text> : null}
       <FinePrint title="Not a medical device">
-        FORMIQ will not interpret this as a diagnosis or change medication. Share trends with your clinician.
+        FLEX will not interpret this as a diagnosis or change medication. Share trends with your clinician.
       </FinePrint>
 
       {rows.length ? (

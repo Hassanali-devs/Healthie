@@ -50,7 +50,7 @@ export default function MedsRhythmScreen() {
         key: 'meds',
         eyebrow: meds.length ? 'Health map · meds on file' : 'Health map',
         title: 'Meds *rhythm* check',
-        subtitle: 'Timing habit only. FORMIQ never tells you to change, skip, or dose a medication.',
+        subtitle: 'Timing habit only.',
       }}
       onBack={leaveStage}
       footer={<StageCTA id="meds" label="Save check-in" tone="commit" onPress={save} />}

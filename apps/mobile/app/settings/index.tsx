@@ -1,12 +1,14 @@
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { FlexHeaderLogo, FlexProLockup } from '@/src/brand';
 import { useApp } from '@/src/state/app';
 import { FinePrint, Stage, StageCTA, leaveStage } from '@/src/ui/cinematic';
 import { PressScale } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
 
-type Link = { label: string; href: string };
+type Link = { label: string; href: string; lockup?: 'pro' };
 
 const GROUPS: { title: string; items: Link[] }[] = [
   {
@@ -26,6 +28,7 @@ const GROUPS: { title: string; items: Link[] }[] = [
       { label: 'Sleep', href: '/health/sleep' },
       { label: 'Meds rhythm', href: '/health/meds' },
       { label: 'Progress photos', href: '/progress/photos' },
+      { label: 'Snap media', href: '/snaps' },
     ],
   },
   {
@@ -34,9 +37,11 @@ const GROUPS: { title: string; items: Link[] }[] = [
       { label: 'Health connections', href: '/settings/health' },
       { label: 'Notifications', href: '/settings/notifications' },
       { label: 'Sound & haptics', href: '/settings/sense' },
+      { label: 'Snap preferences', href: '/settings/snap' },
+      { label: 'Achievements & streaks', href: '/settings/gamification' },
       { label: 'Nutrition goals', href: '/nutrition/goals' },
       { label: 'Privacy', href: '/settings/privacy' },
-      { label: 'FORMIQ Plus', href: '/billing/subscribe' },
+      { label: 'FLEX PRO', href: '/billing/subscribe', lockup: 'pro' },
       { label: 'Legal', href: '/legal' },
     ],
   },
@@ -47,6 +52,7 @@ export default function Settings() {
   const { account, profile, setSession } = useApp();
   const name = (profile?.displayName ?? '').trim().split(/\s+/)[0] || null;
   const units = profile?.unitSystem === 'imperial' ? 'imperial' : 'metric';
+  const version = Constants.expoConfig?.version;
 
   async function logout() {
     await setSession(null);
@@ -81,16 +87,24 @@ export default function Settings() {
                 scaleTo={0.985}
                 style={styles.row}
               >
-                <Text style={styles.rowLabel}>{item.label}</Text>
+                {item.lockup === 'pro' ? (
+                  <View style={styles.rowLockup}>
+                    <FlexProLockup height={32} flush />
+                  </View>
+                ) : (
+                  <Text style={styles.rowLabel}>{item.label}</Text>
+                )}
                 <Chevron />
               </PressScale>
             </View>
           ))}
         </View>
       ))}
-      <FinePrint title="On-device account">
-        {`${units} units. FORMIQ keeps this profile on your phone. Logging out clears the local session — it does not send your logs to a server in this build.`}
-      </FinePrint>
+      <FinePrint>{`${units} units.`}</FinePrint>
+      <View style={styles.signature}>
+        <FlexHeaderLogo height={34} />
+        {version ? <Text style={styles.version}>Version {version}</Text> : null}
+      </View>
     </Stage>
   );
 }
@@ -130,6 +144,9 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingVertical: 12,
   },
+  rowLockup: { flex: 1, justifyContent: 'center' },
+  signature: { alignItems: 'center', marginTop: 22, marginBottom: 6 },
+  version: { color: 'rgba(255,255,255,0.4)', fontSize: 12, letterSpacing: 0.2, fontVariant: ['tabular-nums'] },
   rowLabel: {
     flex: 1,
     color: '#FFFFFF',

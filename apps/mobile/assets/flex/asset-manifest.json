@@ -1,0 +1,2839 @@
+[
+  {
+    "path": "ASSET_GALLERY.html",
+    "format": "html",
+    "bytes": 53834,
+    "sha256": "dede86fb4eabcd7c114e31598173dac08f5b8783650c11da03680c7a2d3d5d40"
+  },
+  {
+    "path": "BRAND_OVERVIEW.png",
+    "format": "png",
+    "bytes": 178349,
+    "sha256": "3404769e9a98f15c911f7bfb9f75350f50d99e76fc3604ff505524d45aa56e32",
+    "width": 1600,
+    "height": 1800,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "CURSOR_ASSET_INSTRUCTIONS.md",
+    "format": "md",
+    "bytes": 5008,
+    "sha256": "c71b204039162529a0a977b9ac58ae72b30e43799121958ac58c092379925985"
+  },
+  {
+    "path": "README.md",
+    "format": "md",
+    "bytes": 1575,
+    "sha256": "a8f09fa7c6765248500debec750a1091c1574fedad41503ecd5adc144c99a427"
+  },
+  {
+    "path": "START_CURSOR.txt",
+    "format": "txt",
+    "bytes": 834,
+    "sha256": "ae9e4e585726592cb64daa2e8a80d60b2e09dce92e027608281b6cbc7972ad84"
+  },
+  {
+    "path": "animations/logo-pulse-preview.gif",
+    "format": "gif",
+    "bytes": 140016,
+    "sha256": "f28e286c65e2fce7b9f3149106f34fec037651f8b61534a59957878052108dec",
+    "width": 512,
+    "height": 512,
+    "alpha": false,
+    "frames": 33
+  },
+  {
+    "path": "animations/logo-pulse.json",
+    "format": "json",
+    "bytes": 5246,
+    "sha256": "648c163b8b2c1bc9077d875e7bbcff493b2107433191ba8bbea5b76d932dfc5b"
+  },
+  {
+    "path": "animations/logo-reveal-preview.gif",
+    "format": "gif",
+    "bytes": 87674,
+    "sha256": "4a2027595a654689c8ce0b9aded57200a12c748e71ba2c6e373bf814a0de9376",
+    "width": 512,
+    "height": 512,
+    "alpha": false,
+    "frames": 25
+  },
+  {
+    "path": "animations/logo-reveal.json",
+    "format": "json",
+    "bytes": 5295,
+    "sha256": "bb5c4fe468883a648a64522444d4e919998ebe4b8e33b3f6189c234f6e6787ad"
+  },
+  {
+    "path": "app-icons/android/adaptive-background.png",
+    "format": "png",
+    "bytes": 4968,
+    "sha256": "74667cadec3c4816c6a718acb6fd612be2cd0d8b2d7eeec8888cda183e0167fe",
+    "width": 1080,
+    "height": 1080,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/android/adaptive-background.svg",
+    "format": "svg",
+    "bytes": 165,
+    "sha256": "3e3c73b09ffafd17c70e8a0f751719a03a82030388993ecfd754dd1cf487b72c"
+  },
+  {
+    "path": "app-icons/android/adaptive-foreground.png",
+    "format": "png",
+    "bytes": 13291,
+    "sha256": "fb8b9199f6dd5447fc228dd80e5fdf4bb3199ff175434c2684871c0a593e1bf9",
+    "width": 1080,
+    "height": 1080,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/android/adaptive-foreground.svg",
+    "format": "svg",
+    "bytes": 1123,
+    "sha256": "8415d2d64e0abf0057109fdcea88084dbf8417e275b5f79152a89b0cd571cfab"
+  },
+  {
+    "path": "app-icons/android/adaptive-monochrome.png",
+    "format": "png",
+    "bytes": 11634,
+    "sha256": "d43d025fe2bcb40e253ab0332ea2997049bd925a7280bbd9f124eff1dd01d50b",
+    "width": 1080,
+    "height": 1080,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/android/adaptive-monochrome.svg",
+    "format": "svg",
+    "bytes": 1123,
+    "sha256": "a4d7ee48816dd0814fbaab958351dfdf8d4f4b6252300363a998844fca53b859"
+  },
+  {
+    "path": "app-icons/android/legacy-144.png",
+    "format": "png",
+    "bytes": 1687,
+    "sha256": "b5714bacca3d766dd366704a85e2f6f44a3a40a879c25d0658dcf3005dd5d600",
+    "width": 144,
+    "height": 144,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/android/legacy-192.png",
+    "format": "png",
+    "bytes": 2275,
+    "sha256": "c8c63730fc3004301ba9e885bd35e1079aeb8270ed345a22aab1bc4d10bb3f92",
+    "width": 192,
+    "height": 192,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/android/legacy-48.png",
+    "format": "png",
+    "bytes": 596,
+    "sha256": "c40e128278a5f16db28377adde5aad72ef9b2b1bfca02a05429734058101d17c",
+    "width": 48,
+    "height": 48,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/android/legacy-72.png",
+    "format": "png",
+    "bytes": 887,
+    "sha256": "098ffec6d8eee0fa8b785380acd12e0f90f26b08d3cc6b2042ae05b426966ed5",
+    "width": 72,
+    "height": 72,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/android/legacy-96.png",
+    "format": "png",
+    "bytes": 1171,
+    "sha256": "777ab97ca16bbecd31ec712694df4b50f4be9737ac4826d626ff30c310b787a6",
+    "width": 96,
+    "height": 96,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/android/play-store-512.png",
+    "format": "png",
+    "bytes": 6170,
+    "sha256": "b478eb0bbaca84e943a5b316a79da178a42b64192a39b3a07aca2924e120db05",
+    "width": 512,
+    "height": 512,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/android/play-store-512.svg",
+    "format": "svg",
+    "bytes": 1185,
+    "sha256": "70751f88a68e28a73d20a157b721eba2a2f0addcbedec6384d8df424f6ea4c4d"
+  },
+  {
+    "path": "app-icons/ios/flex-dark.png",
+    "format": "png",
+    "bytes": 12205,
+    "sha256": "7868dab47481b4074a7006901d2782824b42b71075044a569aa17bd1865b6081",
+    "width": 1024,
+    "height": 1024,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/ios/flex-dark.svg",
+    "format": "svg",
+    "bytes": 1191,
+    "sha256": "c463943c0aea226d053e004e2bcc57d808f90b202c0bd881a7b81e3cc661385f"
+  },
+  {
+    "path": "app-icons/ios/flex-default.png",
+    "format": "png",
+    "bytes": 12604,
+    "sha256": "cfa034141b7a88ea82420c2bb5685c1ec385677e5f7421224be7a30afe4e4834",
+    "width": 1024,
+    "height": 1024,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/ios/flex-default.svg",
+    "format": "svg",
+    "bytes": 1191,
+    "sha256": "4daa47c50c3ad15a6eedd9986c5906e7b286d05472d5bc13aa3fca3c3f02adbe"
+  },
+  {
+    "path": "app-icons/ios/flex-light.png",
+    "format": "png",
+    "bytes": 12920,
+    "sha256": "a668cf89b85bc60de8bcfeda1f3e43033cf6d7fed791dd24d27cac809471d6fc",
+    "width": 1024,
+    "height": 1024,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/ios/flex-light.svg",
+    "format": "svg",
+    "bytes": 1191,
+    "sha256": "b7ba41760ba5986132fe5720bfe03e4c6571e18ffe1914f9e499d4e3b5c5adf7"
+  },
+  {
+    "path": "app-icons/ios/flex-tinted.png",
+    "format": "png",
+    "bytes": 12829,
+    "sha256": "4eddd6330d5cda97b9cacc563a24da3fc5b80ea9472ffecb601136b37883e8e9",
+    "width": 1024,
+    "height": 1024,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/ios/flex-tinted.svg",
+    "format": "svg",
+    "bytes": 1191,
+    "sha256": "27b127febc3b306737352f7fe116f729171fb1ed04fd772938a128bd58de9812"
+  },
+  {
+    "path": "app-icons/ios/icon-composer/background.png",
+    "format": "png",
+    "bytes": 4546,
+    "sha256": "910992a9c991970f100dcb9a50b7660b89fddfa8b02bc8eab29a55e5581cf680",
+    "width": 1024,
+    "height": 1024,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/ios/icon-composer/background.svg",
+    "format": "svg",
+    "bytes": 165,
+    "sha256": "9cfc7449535358e81d5e06656dc3ad11c0ce98ac13c0749ab6fd791ccbe14a51"
+  },
+  {
+    "path": "app-icons/ios/icon-composer/foreground.png",
+    "format": "png",
+    "bytes": 13147,
+    "sha256": "82066120f3358e4ad0fe46a4125b44185277480b5066b7f55dd395846177ca7e",
+    "width": 1024,
+    "height": 1024,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/ios/icon-composer/foreground.svg",
+    "format": "svg",
+    "bytes": 1123,
+    "sha256": "eb10d1b72dfd93d1a77c83a5f5a0d74b95d8f1af39d749809a67475f4481e3f1"
+  },
+  {
+    "path": "app-icons/watch/watchOS-source.png",
+    "format": "png",
+    "bytes": 13563,
+    "sha256": "fe907111b0932b774cd02365733830db56a2c5faca83f084f1ece8b25bb8a11f",
+    "width": 1088,
+    "height": 1088,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/watch/watchOS-source.svg",
+    "format": "svg",
+    "bytes": 1191,
+    "sha256": "8a002dd4563da93993653aaec2c3cf7552376e67dec8650255285133f6398a0f"
+  },
+  {
+    "path": "app-icons/watch/wearOS-source.png",
+    "format": "png",
+    "bytes": 5621,
+    "sha256": "69f20cfedb9e69e9df9369f93471191089e12f6a2348fbe01ffba9d5735fdfb6",
+    "width": 512,
+    "height": 512,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/watch/wearOS-source.svg",
+    "format": "svg",
+    "bytes": 1185,
+    "sha256": "78d921826b86068b62bdfdb37703534a0308204afdf8154152fc0c1b088b3cfe"
+  },
+  {
+    "path": "app-icons/web/icon-16.png",
+    "format": "png",
+    "bytes": 247,
+    "sha256": "20ef12e0a68526f3e71ad968b4022c736b458ac49902de4aca3030d121565111",
+    "width": 16,
+    "height": 16,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/web/icon-180.png",
+    "format": "png",
+    "bytes": 2122,
+    "sha256": "4b2cbd47806baa9d68eaa9fae53355ae9d88237c496080f0a77120ec64f202ae",
+    "width": 180,
+    "height": 180,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/web/icon-192.png",
+    "format": "png",
+    "bytes": 2275,
+    "sha256": "c8c63730fc3004301ba9e885bd35e1079aeb8270ed345a22aab1bc4d10bb3f92",
+    "width": 192,
+    "height": 192,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/web/icon-32.png",
+    "format": "png",
+    "bytes": 431,
+    "sha256": "3586c5c3b2596c0386662d45e80caa78adfec9fb182398fc5c8a71c26c9a11b3",
+    "width": 32,
+    "height": 32,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/web/icon-48.png",
+    "format": "png",
+    "bytes": 596,
+    "sha256": "c40e128278a5f16db28377adde5aad72ef9b2b1bfca02a05429734058101d17c",
+    "width": 48,
+    "height": 48,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "app-icons/web/icon-512.png",
+    "format": "png",
+    "bytes": 6170,
+    "sha256": "b478eb0bbaca84e943a5b316a79da178a42b64192a39b3a07aca2924e120db05",
+    "width": 512,
+    "height": 512,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "branding/black-background/horizontal.png",
+    "format": "png",
+    "bytes": 52139,
+    "sha256": "62ddc4100743dcb615f947015eb1eb40cef9cbef6ce546424a3ab15001214fd1",
+    "width": 3080,
+    "height": 840,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "branding/black-background/horizontal.svg",
+    "format": "svg",
+    "bytes": 3095,
+    "sha256": "4de83777620814d2560397298357186370c2317e9ad754999dbdc39d23168117"
+  },
+  {
+    "path": "branding/black-background/monogram.png",
+    "format": "png",
+    "bytes": 16387,
+    "sha256": "5598c429e8598526033f3ea0e4773284704a76d6cf8065b4572649bccd806602",
+    "width": 1196,
+    "height": 934,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "branding/black-background/monogram.svg",
+    "format": "svg",
+    "bytes": 1166,
+    "sha256": "2149e6222c3a04dcc88034368588d4a190dfb6a522331598a72d02598f679fca"
+  },
+  {
+    "path": "branding/black-background/stacked.png",
+    "format": "png",
+    "bytes": 45856,
+    "sha256": "b2b7adfbe0698be84a240fc46be7da36a384176d9d9d834682a96bbfe7f2adbc",
+    "width": 2000,
+    "height": 1360,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "branding/black-background/stacked.svg",
+    "format": "svg",
+    "bytes": 3092,
+    "sha256": "f1ccfaef405f728825e8c50671b9dc3b168669d87c37e014a8ec6d0290d4554b"
+  },
+  {
+    "path": "branding/black-background/wordmark.png",
+    "format": "png",
+    "bytes": 25868,
+    "sha256": "f14d47820d95108cc9cf6b24bbe8f7e58a7057b038454187c7db08e8aee0cb5c",
+    "width": 1894,
+    "height": 528,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "branding/black-background/wordmark.svg",
+    "format": "svg",
+    "bytes": 2078,
+    "sha256": "b8e7c704eabecdc21c1efda6dce112e68adcb06658e0ac9301b14c9e41fbed84"
+  },
+  {
+    "path": "branding/capsule/flex-black.png",
+    "format": "png",
+    "bytes": 66407,
+    "sha256": "90f79a96eaefd8032b346b5a58305ae68e2ebc1adcbfb8cb2af9c1b5715da59e",
+    "width": 3080,
+    "height": 840,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/capsule/flex-black.svg",
+    "format": "svg",
+    "bytes": 3100,
+    "sha256": "d76b9a290ee182d43a805e5603788a134cf2f2a52a72559fbb45fe209ae543bc"
+  },
+  {
+    "path": "branding/capsule/flex-lime.png",
+    "format": "png",
+    "bytes": 70980,
+    "sha256": "8aecc108d65ed88af95b67f3cab49c6e2d7609ff8df683ce0a6921db4e135e09",
+    "width": 3080,
+    "height": 840,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/capsule/flex-lime.svg",
+    "format": "svg",
+    "bytes": 3100,
+    "sha256": "abdbf0cd12056e9f9b8f7c4825546d7d03d3c3e0a52f41380d204296263e4980"
+  },
+  {
+    "path": "branding/capsule/flex-white.png",
+    "format": "png",
+    "bytes": 68625,
+    "sha256": "eb3bb8f21b2baba580724cf81f4590cf2cb40538bfe8ff6d3722e9ace2626d35",
+    "width": 3080,
+    "height": 840,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/capsule/flex-white.svg",
+    "format": "svg",
+    "bytes": 3100,
+    "sha256": "c6c51b5ffaeffa293f537fb9430f876495ad1f95ce02b45758c6cbfe2f2625a3"
+  },
+  {
+    "path": "branding/flex-ai/avatar.png",
+    "format": "png",
+    "bytes": 15510,
+    "sha256": "028dc7cf6b15a7aa53858d2a3acb3f355a3f5ae90a0573ac366ffd81ae25afc2",
+    "width": 1024,
+    "height": 1024,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "branding/flex-ai/avatar.svg",
+    "format": "svg",
+    "bytes": 1294,
+    "sha256": "3dd9d262fbcbd5a23a5a030bd996ed088a5e13c06b092e55c1677ede157f3246"
+  },
+  {
+    "path": "branding/flex-ai/lockup-badge.png",
+    "format": "png",
+    "bytes": 53782,
+    "sha256": "0c109959e95bc0ad6fc8f47ca2484eb8eb31c54403a0628db5c36193d3f17b29",
+    "width": 2550,
+    "height": 630,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/flex-ai/lockup-badge.svg",
+    "format": "svg",
+    "bytes": 3500,
+    "sha256": "0c32f17da593b425875133bb3c63f66a4c4eb18168293b98fc49aac6c30cae24"
+  },
+  {
+    "path": "branding/flex-ai/lockup-on-dark.png",
+    "format": "png",
+    "bytes": 34008,
+    "sha256": "e1d0aa62897b1878db27440c227444ef34ec1586bf49c81ba86860d61fbabc18",
+    "width": 2550,
+    "height": 630,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/flex-ai/lockup-on-dark.svg",
+    "format": "svg",
+    "bytes": 3431,
+    "sha256": "b0b841e63a069355c7636f2087b3d99ded4586919daa9830a323b4735843b3e6"
+  },
+  {
+    "path": "branding/flex-ai/lockup-on-light.png",
+    "format": "png",
+    "bytes": 30972,
+    "sha256": "e80e29f4755740083e43757d825f2a5c5ca56d5d9ac1d56824a10c5430116541",
+    "width": 2550,
+    "height": 630,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/flex-ai/lockup-on-light.svg",
+    "format": "svg",
+    "bytes": 3431,
+    "sha256": "ac9524098673000f2db39995a94eaee4df895a1005326b86bba5d5e01ce6dc7d"
+  },
+  {
+    "path": "branding/flex-pro/avatar.png",
+    "format": "png",
+    "bytes": 12580,
+    "sha256": "371a3673e5df365d306b1c7d6b8cc62e392c5c70f71fbc137f68b8b0c4afde8a",
+    "width": 1024,
+    "height": 1024,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "branding/flex-pro/avatar.svg",
+    "format": "svg",
+    "bytes": 1259,
+    "sha256": "973065c563929b20dbc722be1de002ed19e0d018522290b39d39521cfe83fb38"
+  },
+  {
+    "path": "branding/flex-pro/lockup-badge.png",
+    "format": "png",
+    "bytes": 62178,
+    "sha256": "7a0bb20e767b51d8f2a1a6f9b6cf3d61d51cf2febdcf96e0c95f65cd497f3401",
+    "width": 2550,
+    "height": 630,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/flex-pro/lockup-badge.svg",
+    "format": "svg",
+    "bytes": 4776,
+    "sha256": "924a4f97191592040f4e886d0c3d94e5a519c81938786f700c72756344431250"
+  },
+  {
+    "path": "branding/flex-pro/lockup-on-dark.png",
+    "format": "png",
+    "bytes": 41701,
+    "sha256": "b020fc8808b6079c25372da7f03a89451149ab1224d2b17e822d01712c6fc544",
+    "width": 2550,
+    "height": 630,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/flex-pro/lockup-on-dark.svg",
+    "format": "svg",
+    "bytes": 4707,
+    "sha256": "4658347042b580cb0cdb9ee93a8ce157847325ba7b46b3e99aceb0e51fa5bf11"
+  },
+  {
+    "path": "branding/flex-pro/lockup-on-light.png",
+    "format": "png",
+    "bytes": 36331,
+    "sha256": "c2573121787b91001bf73cffc6fca3003e217ca4a3873aa562d90f61678c5a0c",
+    "width": 2550,
+    "height": 630,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/flex-pro/lockup-on-light.svg",
+    "format": "svg",
+    "bytes": 4707,
+    "sha256": "1092dd4b36b704fa561ad1d2422640da698ac3e18b4ac54592c6e17c90325840"
+  },
+  {
+    "path": "branding/logos/horizontal-black.png",
+    "format": "png",
+    "bytes": 41482,
+    "sha256": "489eb5952759389f022ff256c608bc6cf1fccd1bbbf6de49818cd1e655151117",
+    "width": 3080,
+    "height": 840,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/horizontal-black.svg",
+    "format": "svg",
+    "bytes": 3028,
+    "sha256": "866ed5bc5e12fef5b8e80f5b78e223a728a9adc415db63e8b78d4af29b6d2c3f"
+  },
+  {
+    "path": "branding/logos/horizontal-lime.png",
+    "format": "png",
+    "bytes": 53944,
+    "sha256": "a692289b46ad7af050a33e2f697d8c1f34b8ab02ed757f697627f226e5c86b90",
+    "width": 3080,
+    "height": 840,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/horizontal-lime.svg",
+    "format": "svg",
+    "bytes": 3028,
+    "sha256": "cad67113fb23fbf2aa3076c763cd9385612047643964a96575175e3c814909f7"
+  },
+  {
+    "path": "branding/logos/horizontal-on-dark.png",
+    "format": "png",
+    "bytes": 48228,
+    "sha256": "b81ebce086ee322e4a5670fb89e3bd07d0b77e7344074aeaa8ffd4f626eab303",
+    "width": 3080,
+    "height": 840,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/horizontal-on-dark.svg",
+    "format": "svg",
+    "bytes": 3028,
+    "sha256": "11372fc4309288129458386574f7fb7ad7eb2038ed7a3878f04061c809ff5268"
+  },
+  {
+    "path": "branding/logos/horizontal-on-light.png",
+    "format": "png",
+    "bytes": 53900,
+    "sha256": "804e1111818fe07f6bc6ae2e5886ca5e66e4603a384dd9849ce7b0e83285bdfc",
+    "width": 3080,
+    "height": 840,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/horizontal-on-light.svg",
+    "format": "svg",
+    "bytes": 3028,
+    "sha256": "42d64e771d6530eb240be99ce055edf3eb1dfd358119affdd79d63f46ea9e19e"
+  },
+  {
+    "path": "branding/logos/horizontal-white.png",
+    "format": "png",
+    "bytes": 45938,
+    "sha256": "ff3be2c071457902a2df541ef65bd8f81bd35531cbe62074f3332028dcb7ac1a",
+    "width": 3080,
+    "height": 840,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/horizontal-white.svg",
+    "format": "svg",
+    "bytes": 3028,
+    "sha256": "23806c1e4acf3112bf07062caf26c224f3837cfb5a50e331cb598ee5d919899c"
+  },
+  {
+    "path": "branding/logos/monogram-black.png",
+    "format": "png",
+    "bytes": 15164,
+    "sha256": "a011d9f85819138f34c9c71d8764e768cbd54bf1f1bb9e894a8bd3972c845f01",
+    "width": 1196,
+    "height": 934,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/monogram-black.svg",
+    "format": "svg",
+    "bytes": 1100,
+    "sha256": "9605cf7adc188e866933b46be6845185de3934b1b03a942b0f5ce8d50566be96"
+  },
+  {
+    "path": "branding/logos/monogram-lime.png",
+    "format": "png",
+    "bytes": 18786,
+    "sha256": "fb637c258fc89810e538435f284351931662a02e55d6dd438e002744f235eb96",
+    "width": 1196,
+    "height": 934,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/monogram-lime.svg",
+    "format": "svg",
+    "bytes": 1100,
+    "sha256": "4b91c3cc0f3674c842ec33fc79f7b2aeb45d3fb74af555cc7442ea5ea52d2196"
+  },
+  {
+    "path": "branding/logos/monogram-on-dark.png",
+    "format": "png",
+    "bytes": 18786,
+    "sha256": "fb637c258fc89810e538435f284351931662a02e55d6dd438e002744f235eb96",
+    "width": 1196,
+    "height": 934,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/monogram-on-dark.svg",
+    "format": "svg",
+    "bytes": 1100,
+    "sha256": "4b91c3cc0f3674c842ec33fc79f7b2aeb45d3fb74af555cc7442ea5ea52d2196"
+  },
+  {
+    "path": "branding/logos/monogram-on-light.png",
+    "format": "png",
+    "bytes": 18544,
+    "sha256": "8ecb205d14499c4e0e86aca7ee942ed58585a4d587f7649824d15d385a4b0e60",
+    "width": 1196,
+    "height": 934,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/monogram-on-light.svg",
+    "format": "svg",
+    "bytes": 1100,
+    "sha256": "51ef795a80ae901b61079ade4fcff0095cbed090fb7ddfc2652c4d6371084cfa"
+  },
+  {
+    "path": "branding/logos/monogram-white.png",
+    "format": "png",
+    "bytes": 16372,
+    "sha256": "2b6c88f03305b3196f178858fe151a684ed9172cde5d68cb1a9e13b51f76e494",
+    "width": 1196,
+    "height": 934,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/monogram-white.svg",
+    "format": "svg",
+    "bytes": 1100,
+    "sha256": "367529169c24d1f514cbfe1d59a558adc213d8dd69ba608429dcd96e1b4afe91"
+  },
+  {
+    "path": "branding/logos/stacked-black.png",
+    "format": "png",
+    "bytes": 38124,
+    "sha256": "c8dd3da0ef9cf78ab517a29528e2165724bd46630cd68769d8b0641f7bdfc1cb",
+    "width": 2000,
+    "height": 1360,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/stacked-black.svg",
+    "format": "svg",
+    "bytes": 3025,
+    "sha256": "e328fc6a47a17ad8dd8fe598c384482fa3295850b63cf7318030249e99d466ad"
+  },
+  {
+    "path": "branding/logos/stacked-lime.png",
+    "format": "png",
+    "bytes": 47599,
+    "sha256": "0adadefaf67b3c0e0de839f353919ee7faeffd51bdfbc27478e807b273da56e6",
+    "width": 2000,
+    "height": 1360,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/stacked-lime.svg",
+    "format": "svg",
+    "bytes": 3025,
+    "sha256": "8c59ad81a2cb86107debb587d9da033bef21ea160f15298bbdcc7183ca983479"
+  },
+  {
+    "path": "branding/logos/stacked-on-dark.png",
+    "format": "png",
+    "bytes": 43974,
+    "sha256": "2010aae3d52cd6b10786196180c9c603249e4f4dc9f60dae5c0f131b3fc438d9",
+    "width": 2000,
+    "height": 1360,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/stacked-on-dark.svg",
+    "format": "svg",
+    "bytes": 3025,
+    "sha256": "4c848d12c30a7b9fc86a9a0a4fa27cbee0129341d36c363f8ee945e7157c634b"
+  },
+  {
+    "path": "branding/logos/stacked-on-light.png",
+    "format": "png",
+    "bytes": 47909,
+    "sha256": "e8f51b566dc0c1b2d2a45250bc2df742c7a80dbc9d95e2154e10ef4fcea307d8",
+    "width": 2000,
+    "height": 1360,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/stacked-on-light.svg",
+    "format": "svg",
+    "bytes": 3025,
+    "sha256": "8b5e5b5d178979e6403794af42923cf5eda35b83e9e7710f7e115039d981a97b"
+  },
+  {
+    "path": "branding/logos/stacked-white.png",
+    "format": "png",
+    "bytes": 41509,
+    "sha256": "7384a24f4c052f774a5f869daef4c62ede8629293253683025ad225cb7ac4328",
+    "width": 2000,
+    "height": 1360,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/stacked-white.svg",
+    "format": "svg",
+    "bytes": 3025,
+    "sha256": "a4f1244ed4f369c54f29754a0d28af0bd03cea77d3ea952a9a24c65ab0308472"
+  },
+  {
+    "path": "branding/logos/wordmark-black.png",
+    "format": "png",
+    "bytes": 20599,
+    "sha256": "ac989f47cc9f73cfe57e2bd8a104a9dfb0c62266cf8fa68ba31efac6c7ac4d23",
+    "width": 1894,
+    "height": 528,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/wordmark-black.svg",
+    "format": "svg",
+    "bytes": 2012,
+    "sha256": "857445b88a8da3c429ed009f52552ad62b312ed3e2c0181f0659e73dd16ca8fc"
+  },
+  {
+    "path": "branding/logos/wordmark-lime.png",
+    "format": "png",
+    "bytes": 26343,
+    "sha256": "da4d6fff4abe8cf9cf2e1c0ee34d9b14ad6c0300420f05daec1fd46de7853fbd",
+    "width": 1894,
+    "height": 528,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/wordmark-lime.svg",
+    "format": "svg",
+    "bytes": 2012,
+    "sha256": "a5b05dae15155a718de7f099fb6581a17cfa4f9cda7be0791c80f5d1c48cf257"
+  },
+  {
+    "path": "branding/logos/wordmark-on-dark.png",
+    "format": "png",
+    "bytes": 22685,
+    "sha256": "602ef36a4dc09f45706ac698b51080035b31fee802bd23462317252332b2e1f8",
+    "width": 1894,
+    "height": 528,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/wordmark-on-dark.svg",
+    "format": "svg",
+    "bytes": 2012,
+    "sha256": "68189e739fb5d876329a96f2fc82949a70c765c50fa2145c8519a6fff8c9201e"
+  },
+  {
+    "path": "branding/logos/wordmark-on-light.png",
+    "format": "png",
+    "bytes": 26822,
+    "sha256": "4c8b6a09ca41918f595046826fd9d21a43c6c0d86f7e4d8ec522a7b099204b0a",
+    "width": 1894,
+    "height": 528,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/wordmark-on-light.svg",
+    "format": "svg",
+    "bytes": 2012,
+    "sha256": "834efa757b131af4185f77cd6b60a5f66d966fe37cbdb129178c41e7b9b0e4d8"
+  },
+  {
+    "path": "branding/logos/wordmark-white.png",
+    "format": "png",
+    "bytes": 22685,
+    "sha256": "602ef36a4dc09f45706ac698b51080035b31fee802bd23462317252332b2e1f8",
+    "width": 1894,
+    "height": 528,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "branding/logos/wordmark-white.svg",
+    "format": "svg",
+    "bytes": 2012,
+    "sha256": "68189e739fb5d876329a96f2fc82949a70c765c50fa2145c8519a6fff8c9201e"
+  },
+  {
+    "path": "design-tokens.json",
+    "format": "json",
+    "bytes": 460,
+    "sha256": "1a8dec5ae3293d903ec7d17d422693415c843286087c6f18826948abaf1cd104"
+  },
+  {
+    "path": "docs/ACHIEVEMENT_USAGE_MAP.md",
+    "format": "md",
+    "bytes": 12165,
+    "sha256": "6f73ea2e9ee6042ee8f6e13a07e989df642f6f3bddf9bfb094f79966b464676b"
+  },
+  {
+    "path": "docs/GAMIFICATION_IMPLEMENTATION.md",
+    "format": "md",
+    "bytes": 6082,
+    "sha256": "872522d5638e71dfaa328943fc57b51c167ebda58aec38bac6bb3a78fe85b1c8"
+  },
+  {
+    "path": "docs/PACKAGE_AUDIT.json",
+    "format": "json",
+    "bytes": 573,
+    "sha256": "9fa052bd9442f167d844cbb314938524e9a7bcf2c3cb9006e34e25ccf4fe2c1b"
+  },
+  {
+    "path": "gamification/achievement-catalog.json",
+    "format": "json",
+    "bytes": 43401,
+    "sha256": "b0ec713dd70a752d48b707dfb515af78f87d075b1455ea54b69cbeb63985a95d"
+  },
+  {
+    "path": "gamification/achievements/locked/01-first-spark.png",
+    "format": "png",
+    "bytes": 151525,
+    "sha256": "843ed632d472aca96e2c7cee6a82840c5567d4b0e145f694dfd0fed683479ccc",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "first-spark",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      35
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/02-on-fire.png",
+    "format": "png",
+    "bytes": 155113,
+    "sha256": "58cd699a21a07ffc4def84a1ad13440700600ee6901260ef444328b5351ba177",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "on-fire",
+    "usage": "achievement runtime",
+    "screenIds": [
+      5,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/03-unstoppable.png",
+    "format": "png",
+    "bytes": 147738,
+    "sha256": "c96a7f12150eada800280b9349bac86e073a58bdb76d919447150b1922e71771",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "unstoppable",
+    "usage": "achievement runtime",
+    "screenIds": [
+      5,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/04-early-rise.png",
+    "format": "png",
+    "bytes": 157518,
+    "sha256": "6469ddd2ca7aa83230732aee478f0e27d6c3a584602215ca985e1a4d13562b68",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "early-rise",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/05-iron-mode.png",
+    "format": "png",
+    "bytes": 163086,
+    "sha256": "c24307ec8c1470a7fabe62c781ed66461dab9ebcf7a6f1f48e7455774c3b4759",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "iron-mode",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      35,
+      37
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/06-barbell-club.png",
+    "format": "png",
+    "bytes": 158912,
+    "sha256": "1b2f1ba11490cf24001697c1a3c468ee6134ec5f13b7e89ec62ddffd2cefa823",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "barbell-club",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      35
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/07-kettlebell-club.png",
+    "format": "png",
+    "bytes": 143890,
+    "sha256": "aa47ab532666da11fa6be2a3d321941b8786374e8e1de45231884f9de62f35fc",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "kettlebell-club",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      35
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/08-personal-best.png",
+    "format": "png",
+    "bytes": 158383,
+    "sha256": "33afcafcaf3d855f70430889945e3715cacea0bbb29513f1c6c6cdca63cbb10b",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "personal-best",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      37
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/09-power-session.png",
+    "format": "png",
+    "bytes": 145319,
+    "sha256": "ead0df77590a51d197849651dbb64db1b20139fc60a2cd1ff6e08ae1f2426763",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "power-session",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      35
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/10-peak-performer.png",
+    "format": "png",
+    "bytes": 154124,
+    "sha256": "331ad5ac5e99eb3c9dbaff5c71d4478d88440c216424d67be5a48c74a11e43f6",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "peak-performer",
+    "usage": "achievement runtime",
+    "screenIds": [
+      6,
+      11,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/11-goal-crusher.png",
+    "format": "png",
+    "bytes": 160883,
+    "sha256": "e94364375b931393c4f182cd89aea6cb42456ceafcb5047d730d69cda97b6f2d",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "goal-crusher",
+    "usage": "achievement runtime",
+    "screenIds": [
+      16,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/12-locked-in.png",
+    "format": "png",
+    "bytes": 164578,
+    "sha256": "3357888b78f59f8ff4d766d03a9311725881555db1490156564602ea240ca7bc",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "locked-in",
+    "usage": "achievement runtime",
+    "screenIds": [
+      5,
+      6,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/13-hydration-habit.png",
+    "format": "png",
+    "bytes": 150250,
+    "sha256": "89e347512b74df9c866b90a202b7ff412b722711e7801e9a1c86fcd2a87e82e3",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "hydration-habit",
+    "usage": "achievement runtime",
+    "screenIds": [
+      46,
+      12
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/14-protein-aware.png",
+    "format": "png",
+    "bytes": 139495,
+    "sha256": "ae703114e1788119496434bfebb82b8ffab031dbbff95b772210dd0fea697c74",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "protein-aware",
+    "usage": "achievement runtime",
+    "screenIds": [
+      12,
+      43
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/15-food-journal.png",
+    "format": "png",
+    "bytes": 130819,
+    "sha256": "f915d916fce1f488fef6b88fdc26d275b8fe176cfb256405e41d20fdf8963762",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "food-journal",
+    "usage": "achievement runtime",
+    "screenIds": [
+      43,
+      12
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/16-balanced-plate.png",
+    "format": "png",
+    "bytes": 154315,
+    "sha256": "bdbb0d3477bda9628ee157443cd607df0608e7c66eabefa2fb33239a0cea5c06",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "balanced-plate",
+    "usage": "achievement runtime",
+    "screenIds": [
+      15,
+      44
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/17-sleep-awareness.png",
+    "format": "png",
+    "bytes": 140272,
+    "sha256": "0d35f233df576fe24b1b467f6c0a0d997a70a76a2bc274ab8ffd579534e8b0f3",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "sleep-awareness",
+    "usage": "achievement runtime",
+    "screenIds": [
+      17,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/18-recovery-first.png",
+    "format": "png",
+    "bytes": 126711,
+    "sha256": "2f9226dc0023c673f5180d89f7d7af750591eb744002ffddfe104e6621c91161",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "recovery-first",
+    "usage": "achievement runtime",
+    "screenIds": [
+      52,
+      17
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/19-move-freely.png",
+    "format": "png",
+    "bytes": 138210,
+    "sha256": "17d5cfa4418c30d80ebb17226d29e63af8e8c5282c51c09b8e82674793c2400b",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "move-freely",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      17
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/20-run-club.png",
+    "format": "png",
+    "bytes": 142793,
+    "sha256": "5a753a1c6f5a96562ee2374923770c73f18be06c4dabdb26f6a3b4c324d6f341",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "run-club",
+    "usage": "achievement runtime",
+    "screenIds": [
+      51,
+      35
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/21-step-by-step.png",
+    "format": "png",
+    "bytes": 141606,
+    "sha256": "1b4d9662ab51720579bc67d4c2e596ddccd0cd0548edc79a64bdd71b26effdb3",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "step-by-step",
+    "usage": "achievement runtime",
+    "screenIds": [
+      51,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/22-week-planner.png",
+    "format": "png",
+    "bytes": 134406,
+    "sha256": "86cc23e4dcb6345b1f7d393a49cea18911f67b3f92c0f98d0bf96e6f81f1d8cf",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "week-planner",
+    "usage": "achievement runtime",
+    "screenIds": [
+      6,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/23-sync-ready.png",
+    "format": "png",
+    "bytes": 134488,
+    "sha256": "5e93da7f77cb2150723a28a9d8ffbb5705c48ca13f43001a3ac7c2c73ae457ee",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "sync-ready",
+    "usage": "achievement runtime",
+    "screenIds": [
+      19,
+      56
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/24-elite.png",
+    "format": "png",
+    "bytes": 146282,
+    "sha256": "f825dd1db02dcdd7bf5ee995f875b8a39f5ebc287bf4b0b77a7940cf78aab1a8",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "elite",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      35,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/25-challenge-spark.png",
+    "format": "png",
+    "bytes": 148647,
+    "sha256": "2915af6c8d3914953c8250107e68064b0c9c7b430e817ba8bc2b088882f7c514",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "challenge-spark",
+    "usage": "achievement runtime",
+    "screenIds": [
+      5,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/26-iron-chain.png",
+    "format": "png",
+    "bytes": 143890,
+    "sha256": "aa47ab532666da11fa6be2a3d321941b8786374e8e1de45231884f9de62f35fc",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "iron-chain",
+    "usage": "achievement runtime",
+    "screenIds": [
+      6,
+      11
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/27-calendar-master.png",
+    "format": "png",
+    "bytes": 129601,
+    "sha256": "a27b0eb99ceb3e45b755fcb393f47b1700e4acfc21f1655631882a0ad2aef967",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "calendar-master",
+    "usage": "achievement runtime",
+    "screenIds": [
+      5,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/28-target-master.png",
+    "format": "png",
+    "bytes": 158264,
+    "sha256": "6f4760ec1893f9eb36dec65f6888a327ea356f1e7db11f4dcd3232fab04cb2bf",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "target-master",
+    "usage": "achievement runtime",
+    "screenIds": [
+      16,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/29-momentum.png",
+    "format": "png",
+    "bytes": 150675,
+    "sha256": "adf48563bb137130e7054aea2367540d9af978aeceb3419267ae9324ede4793b",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "momentum",
+    "usage": "achievement runtime",
+    "screenIds": [
+      51,
+      11
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/30-legend.png",
+    "format": "png",
+    "bytes": 157032,
+    "sha256": "e3631ea1a18fce455271955583f35627c663a6d4cc514233edb948b68dabf7b3",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "legend",
+    "usage": "achievement runtime",
+    "screenIds": [
+      35,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/31-summit.png",
+    "format": "png",
+    "bytes": 154707,
+    "sha256": "ec32b950538801b41755eb1e02fa482fd43e4b97c9676c019a7ffb292ccf73e0",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "summit",
+    "usage": "achievement runtime",
+    "screenIds": [
+      6,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/32-time-well-spent.png",
+    "format": "png",
+    "bytes": 148049,
+    "sha256": "9c29a4831b97f7d35bf3e2d62c0befddab49cd524fd4c416ffdd771a0383ad79",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "time-well-spent",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/33-monthly-momentum.png",
+    "format": "png",
+    "bytes": 160269,
+    "sha256": "71efba7af413234bd768895ade30cf0baae9be0fe6ebc10a6cedddb62a32336f",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "monthly-momentum",
+    "usage": "achievement runtime",
+    "screenIds": [
+      6,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/34-growth-mindset.png",
+    "format": "png",
+    "bytes": 139754,
+    "sha256": "ef98129b9ffde9a778b92a2585049e6cce5423f842525eab3e6e5de9ea664cdc",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "growth-mindset",
+    "usage": "achievement runtime",
+    "screenIds": [
+      16,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/35-rest-and-reset.png",
+    "format": "png",
+    "bytes": 144547,
+    "sha256": "653d63f991e032bbd6af8f8f149bbc01ba73faed01e14db904c01acb319aca11",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "rest-and-reset",
+    "usage": "achievement runtime",
+    "screenIds": [
+      17,
+      52
+    ]
+  },
+  {
+    "path": "gamification/achievements/locked/36-meal-prep-master.png",
+    "format": "png",
+    "bytes": 159342,
+    "sha256": "9092c7549bb11b058298befa01035708565c3675fdb476fbd95a2a36a81c848b",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "meal-prep-master",
+    "usage": "achievement runtime",
+    "screenIds": [
+      15,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/original-crops/01-first-spark.png",
+    "format": "png",
+    "bytes": 153721,
+    "sha256": "1f09ceefa617f07c0621290d6794c1484339c944b8e0a5ff5529528ee21219fe",
+    "width": 362,
+    "height": 362,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/02-on-fire.png",
+    "format": "png",
+    "bytes": 154547,
+    "sha256": "69b8bcb5c1e1674f44dbb49437bf8d6747b11f0955981f5b2bb25e8f08a24509",
+    "width": 362,
+    "height": 362,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/03-unstoppable.png",
+    "format": "png",
+    "bytes": 155833,
+    "sha256": "9e7659a2beeda704e2e65ba83c12cb4b9b7802f31b329fb1ff87b600b9c6b2b3",
+    "width": 362,
+    "height": 362,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/04-early-rise.png",
+    "format": "png",
+    "bytes": 153424,
+    "sha256": "01fa530ebf840d57a219d67ab65bd610a838d421d6bb3e01cc2b6ee9c00d5413",
+    "width": 362,
+    "height": 362,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/05-iron-mode.png",
+    "format": "png",
+    "bytes": 151179,
+    "sha256": "b8828b9e08dbfb5c2bf7f04d5124954000ccb73b4e28da0d65e86b78a75f154a",
+    "width": 362,
+    "height": 356,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/06-barbell-club.png",
+    "format": "png",
+    "bytes": 151400,
+    "sha256": "4b28859ea89eb1a13a8da1c2147eb124a968e144bba90c349476eb7c88a3720e",
+    "width": 362,
+    "height": 356,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/07-kettlebell-club.png",
+    "format": "png",
+    "bytes": 146723,
+    "sha256": "2accd80922c02322fb793b7e14c099e86bdc8220a1899165b094c1dbbfedcf61",
+    "width": 362,
+    "height": 356,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/08-personal-best.png",
+    "format": "png",
+    "bytes": 153000,
+    "sha256": "62bbb796aeee14267d0010a68284cffac0e9bc49343102cd1904231b869a2c26",
+    "width": 362,
+    "height": 356,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/09-power-session.png",
+    "format": "png",
+    "bytes": 152279,
+    "sha256": "eb3afd53eb497abb0a0b6be78bbc16c57367d24cbcc71cbe1005b202da1b66ce",
+    "width": 362,
+    "height": 368,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/10-peak-performer.png",
+    "format": "png",
+    "bytes": 152502,
+    "sha256": "435824e27f2dbb0cbe2c59eb0968fd6342c1fc3b4f86e131afb205c93cf23242",
+    "width": 362,
+    "height": 368,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/11-goal-crusher.png",
+    "format": "png",
+    "bytes": 155831,
+    "sha256": "1f4dc17058a91b8684a3d2e085ee86b5727e0ecb94b716b57e677f9b455a80fe",
+    "width": 362,
+    "height": 368,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/12-locked-in.png",
+    "format": "png",
+    "bytes": 161971,
+    "sha256": "1dca6d28811bd8243a5c102396fb1e7603a09866157b459d2158a84474c8bca4",
+    "width": 362,
+    "height": 368,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/13-hydration-habit.png",
+    "format": "png",
+    "bytes": 150450,
+    "sha256": "5934215246ecadd99b2945441a7cde7ed2e1680b63dae30211a45c1f39398919",
+    "width": 362,
+    "height": 362,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/14-protein-aware.png",
+    "format": "png",
+    "bytes": 140079,
+    "sha256": "1a8725d53e94ec3ab24a9dbc568304a96301255dcbb3e84759626cdf92bba117",
+    "width": 362,
+    "height": 362,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/15-food-journal.png",
+    "format": "png",
+    "bytes": 130695,
+    "sha256": "63115c5f05a679b9c19cc9b4dda905961bbae363678f609352e7f1a731df37c9",
+    "width": 362,
+    "height": 362,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/16-balanced-plate.png",
+    "format": "png",
+    "bytes": 154209,
+    "sha256": "92f3ddf32839d28b4114c657dc63bacbf5be6a2030f69d13a2c5f0b215fb14be",
+    "width": 362,
+    "height": 362,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/17-sleep-awareness.png",
+    "format": "png",
+    "bytes": 140921,
+    "sha256": "a1484a1f6ce328c0156b87431c1d2b82e7d05dcaf162e7ca59da3b0a99a2eca7",
+    "width": 362,
+    "height": 352,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/18-recovery-first.png",
+    "format": "png",
+    "bytes": 125808,
+    "sha256": "4f4bd42fb679cb10ace14971739d71a37bef5f45185d27910d9003d95aafda6c",
+    "width": 362,
+    "height": 352,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/19-move-freely.png",
+    "format": "png",
+    "bytes": 136323,
+    "sha256": "3084ff21a48846231fd4051e0ef2c2f4d61de3cc64082d271ff1ca3f727780b5",
+    "width": 362,
+    "height": 352,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/20-run-club.png",
+    "format": "png",
+    "bytes": 139792,
+    "sha256": "56c689cfc2345efefbe4e506c7ffe3b0f1c2c307adff1172be70408c24f27d23",
+    "width": 362,
+    "height": 352,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/21-step-by-step.png",
+    "format": "png",
+    "bytes": 143273,
+    "sha256": "1b35742e71a8149580df7e777ab79466b568b5d302af256332285f6b4a3a342d",
+    "width": 362,
+    "height": 372,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/22-week-planner.png",
+    "format": "png",
+    "bytes": 137638,
+    "sha256": "a54ccd1688211d9c4781087ab7849f967bf66e9befd25d71fbd5aea605ef943c",
+    "width": 362,
+    "height": 372,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/23-sync-ready.png",
+    "format": "png",
+    "bytes": 134972,
+    "sha256": "de61a3b3461bf76526490c993a5393ee0ce3a34c5c6905b75adf7d1a2ca0d6e3",
+    "width": 362,
+    "height": 372,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/24-elite.png",
+    "format": "png",
+    "bytes": 146381,
+    "sha256": "169e09a3f308955eacb73f512e08acaa8f4bf63e67ed7f2b76b24fe932eac9b8",
+    "width": 362,
+    "height": 372,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/25-challenge-spark.png",
+    "format": "png",
+    "bytes": 148709,
+    "sha256": "266a0f36be41817f383301f52e6964540a3f63be60d6d6ac25ee02bdbb984772",
+    "width": 362,
+    "height": 362,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/26-iron-chain.png",
+    "format": "png",
+    "bytes": 156001,
+    "sha256": "0da508a18ca86de985dee0f4dd0709f8e68ed58460c2e5e1220c5145f2540ea1",
+    "width": 362,
+    "height": 362,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/27-calendar-master.png",
+    "format": "png",
+    "bytes": 132715,
+    "sha256": "4b89928b5ea047bf2798a693a96e89304d7907c067957e0ccad7856a4c9b78ca",
+    "width": 362,
+    "height": 362,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/28-target-master.png",
+    "format": "png",
+    "bytes": 155070,
+    "sha256": "22d0f6d7a1743fe706883534e3321b3e23aca8449c168e1673df21d87d975be5",
+    "width": 362,
+    "height": 362,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/29-momentum.png",
+    "format": "png",
+    "bytes": 144589,
+    "sha256": "3c91e9b9f8d9ee4d960d5089e0915c8b63c98bf9a6254a4221a21ccee4b8bc38",
+    "width": 362,
+    "height": 341,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/30-legend.png",
+    "format": "png",
+    "bytes": 152918,
+    "sha256": "0811a47f05b4bae3386b3c9bbd7b370e8867c8c55f2d2557c792ce1d53250cb0",
+    "width": 362,
+    "height": 341,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/31-summit.png",
+    "format": "png",
+    "bytes": 154494,
+    "sha256": "adab095fe58b5e87b511ec436b9dc3970eaeee122ef6e96156988d762bb5fc2f",
+    "width": 362,
+    "height": 341,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/32-time-well-spent.png",
+    "format": "png",
+    "bytes": 143671,
+    "sha256": "fe246554aef5719be3265da276f3f69231356486c0448ca0df648eef0394b3fe",
+    "width": 362,
+    "height": 341,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/33-monthly-momentum.png",
+    "format": "png",
+    "bytes": 161642,
+    "sha256": "f874620f0d87799fa40bfde0cd18d530d16c8f7217d25b0402960e55ef01b36b",
+    "width": 362,
+    "height": 383,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/34-growth-mindset.png",
+    "format": "png",
+    "bytes": 149064,
+    "sha256": "d5bf1616b7602c1465827cf217efcf112feac36aa5a8e7eb64c25590a494f65c",
+    "width": 362,
+    "height": 383,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/35-rest-and-reset.png",
+    "format": "png",
+    "bytes": 145591,
+    "sha256": "ec11bbf935897bb6f6ff8a96d330e7165c44c14fca15eda2c9fd0cb232c31d68",
+    "width": 362,
+    "height": 383,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/original-crops/36-meal-prep-master.png",
+    "format": "png",
+    "bytes": 160219,
+    "sha256": "07992c61c4e563e88068c5f769f6e0e8487e18bf4c0b7c44fd8c07866ad87608",
+    "width": 362,
+    "height": 383,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/achievements/unlocked/01-first-spark.png",
+    "format": "png",
+    "bytes": 323476,
+    "sha256": "49aa254917f8d1be8c501eb129a3024bf709cf3e5284ad9a4f726060e6fa3d9c",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "first-spark",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      35
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/02-on-fire.png",
+    "format": "png",
+    "bytes": 333987,
+    "sha256": "7345893e93d7ea49751f3e8d4637a2e369b471fdcf13615e695d7267b4aef7e8",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "on-fire",
+    "usage": "achievement runtime",
+    "screenIds": [
+      5,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/03-unstoppable.png",
+    "format": "png",
+    "bytes": 318229,
+    "sha256": "683215b67646b10e1a8823fc74439c98ca0169316ea0d6059e97ce50a85c29e5",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "unstoppable",
+    "usage": "achievement runtime",
+    "screenIds": [
+      5,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/04-early-rise.png",
+    "format": "png",
+    "bytes": 344064,
+    "sha256": "cb9723ea65aca780d811719a0ed1862706459bbef0485f70fcdaac245dbad56d",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "early-rise",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/05-iron-mode.png",
+    "format": "png",
+    "bytes": 348670,
+    "sha256": "87902d07df3f7ff3593ed748d1736d4f1dd04a0a33b9fcbc51a0c6698630a81b",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "iron-mode",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      35,
+      37
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/06-barbell-club.png",
+    "format": "png",
+    "bytes": 333463,
+    "sha256": "fc6361cd6a615d2ed7c669031b208c789a3702aa753776ead944bd59eea6933a",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "barbell-club",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      35
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/07-kettlebell-club.png",
+    "format": "png",
+    "bytes": 307853,
+    "sha256": "ce23a6a351bc8dfdca9dd66d93f1e037252255043fac51dab73c36c28b62cb09",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "kettlebell-club",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      35
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/08-personal-best.png",
+    "format": "png",
+    "bytes": 350342,
+    "sha256": "22a8597194cb22cdcc6326a1bb2c878d47659b735b475fe83d9b5a6918388f64",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "personal-best",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      37
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/09-power-session.png",
+    "format": "png",
+    "bytes": 314034,
+    "sha256": "2db6849b2dd5e59fbd61c4577be6e7b8a7af1d13b8a6a3a4ffb12de6fa314066",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "power-session",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      35
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/10-peak-performer.png",
+    "format": "png",
+    "bytes": 336325,
+    "sha256": "09389a88084f3f0360eb58163f454b86ecd9b8f05b35897725295b0c96865de9",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "peak-performer",
+    "usage": "achievement runtime",
+    "screenIds": [
+      6,
+      11,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/11-goal-crusher.png",
+    "format": "png",
+    "bytes": 351884,
+    "sha256": "59636a6ef5f3f36763ef9a28ddbb4855648600f9e9d99ca17acbebb32d6e5646",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "goal-crusher",
+    "usage": "achievement runtime",
+    "screenIds": [
+      16,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/12-locked-in.png",
+    "format": "png",
+    "bytes": 356360,
+    "sha256": "613075da335153564c9dfb4f005e59eb5adb31d7dd08256b76f8add52bfd9f6f",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "locked-in",
+    "usage": "achievement runtime",
+    "screenIds": [
+      5,
+      6,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/13-hydration-habit.png",
+    "format": "png",
+    "bytes": 325937,
+    "sha256": "60fce2948b9868d6bb7b5ee7ce4784474a239c644fd735e0a1cd2a6bb1fc9129",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "hydration-habit",
+    "usage": "achievement runtime",
+    "screenIds": [
+      46,
+      12
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/14-protein-aware.png",
+    "format": "png",
+    "bytes": 304977,
+    "sha256": "44f29b59bde0a93c994cdcb8c4d0aef8b610b7d7c8ff6177cafa45b41481623d",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "protein-aware",
+    "usage": "achievement runtime",
+    "screenIds": [
+      12,
+      43
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/15-food-journal.png",
+    "format": "png",
+    "bytes": 284638,
+    "sha256": "cf399ade052150a3d2fe471d56c1a53f20b54e79f6afb805d9fd843b92ada57b",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "food-journal",
+    "usage": "achievement runtime",
+    "screenIds": [
+      43,
+      12
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/16-balanced-plate.png",
+    "format": "png",
+    "bytes": 345680,
+    "sha256": "bd9302cfb2553448ed40e68c13bf6328a19aac2f485da3a75b523618f2f83be3",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "balanced-plate",
+    "usage": "achievement runtime",
+    "screenIds": [
+      15,
+      44
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/17-sleep-awareness.png",
+    "format": "png",
+    "bytes": 306200,
+    "sha256": "77a018165c9b6fe90e971a919424459d8b05f7fd8ebb5a4534285759533ffd2d",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "sleep-awareness",
+    "usage": "achievement runtime",
+    "screenIds": [
+      17,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/18-recovery-first.png",
+    "format": "png",
+    "bytes": 281895,
+    "sha256": "9b85fba87083aa8b0a20ecf0d00980669f0a9e21e803f3b096f4ea259bc3d6bf",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "recovery-first",
+    "usage": "achievement runtime",
+    "screenIds": [
+      52,
+      17
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/19-move-freely.png",
+    "format": "png",
+    "bytes": 301757,
+    "sha256": "602c057e6c88d90681aca8457e30940df7e16c34d5cc0fb443af71771e5b7a10",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "move-freely",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      17
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/20-run-club.png",
+    "format": "png",
+    "bytes": 313364,
+    "sha256": "f77d9584de01f127cad42a1988722aa430fda4c029151f45b0900fc4e46bcd22",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "run-club",
+    "usage": "achievement runtime",
+    "screenIds": [
+      51,
+      35
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/21-step-by-step.png",
+    "format": "png",
+    "bytes": 311635,
+    "sha256": "41d1fbaf32af1fd334a5ca38580cd0cf1f993ec1d49557e2d437b04a6ab84c26",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "step-by-step",
+    "usage": "achievement runtime",
+    "screenIds": [
+      51,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/22-week-planner.png",
+    "format": "png",
+    "bytes": 294909,
+    "sha256": "45cd8659961655019457c0b7db766e878e47902e9f11690260a55e956fd9c8a5",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "week-planner",
+    "usage": "achievement runtime",
+    "screenIds": [
+      6,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/23-sync-ready.png",
+    "format": "png",
+    "bytes": 291749,
+    "sha256": "16f770f5670a41fc360410c2512ba1ea7ec61feb059a3566fb9c361b2340cc5c",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "sync-ready",
+    "usage": "achievement runtime",
+    "screenIds": [
+      19,
+      56
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/24-elite.png",
+    "format": "png",
+    "bytes": 319568,
+    "sha256": "78c5f2272c8c776850091addc54f5275ae7d74d1a5cf49169eb5222b0480881f",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "elite",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      35,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/25-challenge-spark.png",
+    "format": "png",
+    "bytes": 321740,
+    "sha256": "a65be6a5fcb84d75f741ef1fa3a0dd0d53ca0f6886bb067bbe5b3ca80baaebfe",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "challenge-spark",
+    "usage": "achievement runtime",
+    "screenIds": [
+      5,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/26-iron-chain.png",
+    "format": "png",
+    "bytes": 307853,
+    "sha256": "ce23a6a351bc8dfdca9dd66d93f1e037252255043fac51dab73c36c28b62cb09",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "iron-chain",
+    "usage": "achievement runtime",
+    "screenIds": [
+      6,
+      11
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/27-calendar-master.png",
+    "format": "png",
+    "bytes": 280924,
+    "sha256": "d1ab1b51666f5051aefb227deb882bce2eca7d1e038ae4c962627c53990029d5",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "calendar-master",
+    "usage": "achievement runtime",
+    "screenIds": [
+      5,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/28-target-master.png",
+    "format": "png",
+    "bytes": 341309,
+    "sha256": "1574ed96a5d99acaf11de370a0da7dd2c73ec44ceb14892f2da90fc09371adc4",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "target-master",
+    "usage": "achievement runtime",
+    "screenIds": [
+      16,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/29-momentum.png",
+    "format": "png",
+    "bytes": 327003,
+    "sha256": "3e492ac0e03ccd31fb33161269cb2357fd1c2b7a6d831c1593a22054e9c2ebf6",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "momentum",
+    "usage": "achievement runtime",
+    "screenIds": [
+      51,
+      11
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/30-legend.png",
+    "format": "png",
+    "bytes": 335921,
+    "sha256": "322f80ec5f34ff0f1c6d0f3e21dea6b914a46fcf9caef86c7f1e1f973139bd72",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "legend",
+    "usage": "achievement runtime",
+    "screenIds": [
+      35,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/31-summit.png",
+    "format": "png",
+    "bytes": 329941,
+    "sha256": "a9d2cf8b6a1e2e07704366564e4ab9e1dff8af4768829a8a7c81bfe338c5be9d",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "summit",
+    "usage": "achievement runtime",
+    "screenIds": [
+      6,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/32-time-well-spent.png",
+    "format": "png",
+    "bytes": 313479,
+    "sha256": "ec9a2c966f34cdedca02ef17e2a406dfd0fad013689e1873ee6bbddbb16d5c5a",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "time-well-spent",
+    "usage": "achievement runtime",
+    "screenIds": [
+      11,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/33-monthly-momentum.png",
+    "format": "png",
+    "bytes": 344590,
+    "sha256": "45d73aacfedccb2a7b46fc096223f4d1161574185f5105a7e3e2605f6ce43292",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "monthly-momentum",
+    "usage": "achievement runtime",
+    "screenIds": [
+      6,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/34-growth-mindset.png",
+    "format": "png",
+    "bytes": 305295,
+    "sha256": "d2f915c677d57a1bc92c66acd8ff7e9afb07cc78ca1c75fb408868a160f8c317",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "growth-mindset",
+    "usage": "achievement runtime",
+    "screenIds": [
+      16,
+      61
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/35-rest-and-reset.png",
+    "format": "png",
+    "bytes": 307343,
+    "sha256": "05695b1794b35de368b65f9bd617fe7b9fff93addac55e49c21dd738f4c6733a",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "rest-and-reset",
+    "usage": "achievement runtime",
+    "screenIds": [
+      17,
+      52
+    ]
+  },
+  {
+    "path": "gamification/achievements/unlocked/36-meal-prep-master.png",
+    "format": "png",
+    "bytes": 342599,
+    "sha256": "c7d0e53eb161fa6f11dedfac5d58d115d48ca883d5926c2807dfc11a4e2b5b9b",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1,
+    "achievementId": "meal-prep-master",
+    "usage": "achievement runtime",
+    "screenIds": [
+      15,
+      61
+    ]
+  },
+  {
+    "path": "gamification/challenge-catalog.json",
+    "format": "json",
+    "bytes": 1718,
+    "sha256": "e09ce7f2f05b9ac50c223a897a8cb52b9353de710d63350fb2db6a2b2609a41c"
+  },
+  {
+    "path": "gamification/components/achievementAssets.ts",
+    "format": "ts",
+    "bytes": 6776,
+    "sha256": "b6df43f1676db8661876f5aae099db73d785e32625d225a2ab7e530b599705e8"
+  },
+  {
+    "path": "gamification/components/lock-overlay.svg",
+    "format": "svg",
+    "bytes": 301,
+    "sha256": "9d60f80768d1d21d813a037b226da87ac21c8b14113c9126529892547e7589bd"
+  },
+  {
+    "path": "gamification/components/progress-ring-track.svg",
+    "format": "svg",
+    "bytes": 147,
+    "sha256": "ab626bb6c00722a04456992c7268703b4067a63b66833a5ec3b1d4f2f3ba0b21"
+  },
+  {
+    "path": "gamification/components/streak-check.svg",
+    "format": "svg",
+    "bytes": 236,
+    "sha256": "6b374db0b3c36d0ed92cd7e02af502e4627d15941bfbe48de9fecdd6558b119d"
+  },
+  {
+    "path": "gamification/components/streak-pending.svg",
+    "format": "svg",
+    "bytes": 169,
+    "sha256": "54478b5bdf7f6a9e71f71c223ca4c739a248cb74afaaa885f736b66d4d684fdc"
+  },
+  {
+    "path": "gamification/components/streak-rest.svg",
+    "format": "svg",
+    "bytes": 217,
+    "sha256": "8eefec5ade773add392095207d505c4bd0954123a0327a6ff0de904d10ecb5fb"
+  },
+  {
+    "path": "gamification/components/xp-track.svg",
+    "format": "svg",
+    "bytes": 132,
+    "sha256": "054edff4694a353496f47ef54ae1c5cdfb7ad477c97adfdc9b89776e150fb0af"
+  },
+  {
+    "path": "gamification/milestone-catalog.json",
+    "format": "json",
+    "bytes": 1339,
+    "sha256": "df287d36a07a7ab7c0b8b83ce78689205f858c7973a09b1903a8a3ddeb9171e3"
+  },
+  {
+    "path": "gamification/milestones/workouts-10.png",
+    "format": "png",
+    "bytes": 323476,
+    "sha256": "49aa254917f8d1be8c501eb129a3024bf709cf3e5284ad9a4f726060e6fa3d9c",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "gamification/milestones/workouts-100.png",
+    "format": "png",
+    "bytes": 319568,
+    "sha256": "78c5f2272c8c776850091addc54f5275ae7d74d1a5cf49169eb5222b0480881f",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "gamification/milestones/workouts-25.png",
+    "format": "png",
+    "bytes": 314034,
+    "sha256": "2db6849b2dd5e59fbd61c4577be6e7b8a7af1d13b8a6a3a4ffb12de6fa314066",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "gamification/milestones/workouts-250.png",
+    "format": "png",
+    "bytes": 335921,
+    "sha256": "322f80ec5f34ff0f1c6d0f3e21dea6b914a46fcf9caef86c7f1e1f973139bd72",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "gamification/milestones/workouts-50.png",
+    "format": "png",
+    "bytes": 348670,
+    "sha256": "87902d07df3f7ff3593ed748d1736d4f1dd04a0a33b9fcbc51a0c6698630a81b",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "gamification/milestones/workouts-500.png",
+    "format": "png",
+    "bytes": 336325,
+    "sha256": "09389a88084f3f0360eb58163f454b86ecd9b8f05b35897725295b0c96865de9",
+    "width": 512,
+    "height": 512,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "gamification/preview/achievements-01.jpg",
+    "format": "jpg",
+    "bytes": 363297,
+    "sha256": "2eb18efaa3b9604887d4190a275ce9c720ae73a211bb86e2897b6354413f84d7",
+    "width": 1500,
+    "height": 1320,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/preview/achievements-02.jpg",
+    "format": "jpg",
+    "bytes": 342239,
+    "sha256": "614f582cfbfb16c8c0395c819819d4e52e6ad85b03ddcbd7950ab997fd23a38e",
+    "width": 1500,
+    "height": 1320,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/preview/achievements-03.jpg",
+    "format": "jpg",
+    "bytes": 363040,
+    "sha256": "dbb1357bed5f67f6720fe2368cc931807eea98fc8a24f4dd3952e59834889138",
+    "width": 1500,
+    "height": 1320,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/reference-sheets/sheet-01.png",
+    "format": "png",
+    "bytes": 1950867,
+    "sha256": "e2bc1ed863918b73d3f03dc5dac6a0b2ecb14706bfe8fa871d2d2401ed8915b0",
+    "width": 1448,
+    "height": 1086,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/reference-sheets/sheet-02.png",
+    "format": "png",
+    "bytes": 1740642,
+    "sha256": "1507a75e853bcb3d46675bb0c4659d73b01501a08abbad4979bbac10114ec005",
+    "width": 1448,
+    "height": 1086,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "gamification/reference-sheets/sheet-03.png",
+    "format": "png",
+    "bytes": 1888218,
+    "sha256": "dcd4a4e4366608694ed41123bc0d824f01ff6faa00f36aa13bf945b0489248cb",
+    "width": 1448,
+    "height": 1086,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "integration/FlexBrandLoader.tsx",
+    "format": "tsx",
+    "bytes": 1119,
+    "sha256": "e6d36a6649682148becb0010baa401f7d3ca1fead6d14e53b19f5b22b13ef718"
+  },
+  {
+    "path": "integration/expo-brand-config.example.json",
+    "format": "json",
+    "bytes": 776,
+    "sha256": "b2907f051262d862b2e7a93c633c11f54a08639aa08a59e7a7fd7d8968cbf435"
+  },
+  {
+    "path": "reference-originals/app-theme.webp",
+    "format": "webp",
+    "bytes": 46018,
+    "sha256": "607ee077b73226d52b6d2730365229abcc01563dc7e1d8b09d3ee539c52e1e53",
+    "width": 613,
+    "height": 1136,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "reference-originals/flex_neon_fitness_brand_reveal.png",
+    "format": "png",
+    "bytes": 1617233,
+    "sha256": "c0cb5b045238e988761329fa7dba8feea6e6ac105408d1e971568502cadf60b8",
+    "width": 1254,
+    "height": 1254,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "reference-originals/neon_lime_f_monogram_icon.png",
+    "format": "png",
+    "bytes": 963413,
+    "sha256": "de618101e22d73f12f2c7df8131f90e48cc6294bea5511349f0ba2a7e5f84066",
+    "width": 1254,
+    "height": 1254,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "reference-originals/neon_lime_flex_capsule_badge.png",
+    "format": "png",
+    "bytes": 802191,
+    "sha256": "88d8e272000cd376bcd309668b0b9f7501a24266e295d32f288887b462f8721a",
+    "width": 2172,
+    "height": 724,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "reference-originals/neon_lime_flex_fitness_logo.png",
+    "format": "png",
+    "bytes": 824989,
+    "sha256": "809ddbfe8a1d1b670ca975cbfbbd09a2a5e54a67e48baf6e73d33d194174e539",
+    "width": 2172,
+    "height": 724,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "reference-originals/neon_lime_flex_monogram_logo.png",
+    "format": "png",
+    "bytes": 1017784,
+    "sha256": "777bdafffffebda32b94ef926817fa5bc4665766ce1be2e7f0ea56082c498844",
+    "width": 1254,
+    "height": 1254,
+    "alpha": false,
+    "frames": 1,
+    "usage": "reference only; do not bundle in app"
+  },
+  {
+    "path": "splash/in-app-welcome-portrait.png",
+    "format": "png",
+    "bytes": 25333,
+    "sha256": "0f7087d6a66e3a59aa3fbac9ba36f4252659ab1adb6aac5f5b779089d5379f37",
+    "width": 1206,
+    "height": 2622,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "splash/in-app-welcome-portrait.svg",
+    "format": "svg",
+    "bytes": 3145,
+    "sha256": "ea3087d50205e5772162c632199aee9b1e25bc52878625bac32aba2eab3cccd8"
+  },
+  {
+    "path": "splash/in-app-welcome-tablet.png",
+    "format": "png",
+    "bytes": 27019,
+    "sha256": "7e081d34a9c79ce0a79d185dd7a4f2f06972edca79cf1e415e86fbe1be36d65c",
+    "width": 1600,
+    "height": 2200,
+    "alpha": false,
+    "frames": 1
+  },
+  {
+    "path": "splash/in-app-welcome-tablet.svg",
+    "format": "svg",
+    "bytes": 3144,
+    "sha256": "b3278e82844c7ff8d14d7122cdb304ccc7c2b5070ba5646570ceedb21edd6d1d"
+  },
+  {
+    "path": "splash/splash-lockup.png",
+    "format": "png",
+    "bytes": 32993,
+    "sha256": "bbf4a1a498b3a9d817c2d3c47c1e1039d40e679092678c8e3ad8d0c2c2715a25",
+    "width": 1500,
+    "height": 1020,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "splash/splash-lockup.svg",
+    "format": "svg",
+    "bytes": 3025,
+    "sha256": "4c848d12c30a7b9fc86a9a0a4fa27cbee0129341d36c363f8ee945e7157c634b"
+  },
+  {
+    "path": "splash/splash-mark.png",
+    "format": "png",
+    "bytes": 13541,
+    "sha256": "53285ae9524a41783bd09b919b2daa74aad47cc5fc99034c246d2eaed239ad29",
+    "width": 1024,
+    "height": 1024,
+    "alpha": true,
+    "frames": 1
+  },
+  {
+    "path": "splash/splash-mark.svg",
+    "format": "svg",
+    "bytes": 1123,
+    "sha256": "cbfd99b8374cba098bcb5c8dd38c08012d8252878e04777163bb3f3ed97e8d0a"
+  }
+]

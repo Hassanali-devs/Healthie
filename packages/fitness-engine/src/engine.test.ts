@@ -17,7 +17,12 @@ import {
   exerciseById,
   explainEnergyGap,
   featuredPrograms,
+  featuredJourneys,
   fallbackPlate,
+  assertJourneyCatalog,
+  currentJourneyWeek,
+  JOURNEYS,
+  journeyById,
   localDateISO,
   mapLabelsToCatalog,
   nutrientsForGrams,
@@ -27,15 +32,27 @@ import {
   readinessFromCheckIn,
   recipesAllowed,
   RECIPES,
+  recommendedJourneys,
   restDeadline,
   restRemaining,
   scaleRecipe,
+  searchJourneys,
   searchPrograms,
+  sessionForJourneyWeek,
   sessionVolumeKg,
   suggestLoadChange,
   toKg,
   validateNutritionGoal,
 } from './index';
+
+describe('kettlebell catalog', () => {
+  it('includes kettlebell equipment and swing', () => {
+    const swing = exerciseById('kettlebell-swing');
+    expect(swing?.equipment).toContain('kettlebell');
+    expect(exerciseById('kettlebell-goblet-squat')).toBeTruthy();
+    expect(exerciseById('kettlebell-row')).toBeTruthy();
+  });
+});
 
 describe('units and dates', () => {
   it('converts kilograms and pounds', () => {
@@ -177,6 +194,33 @@ describe('programs catalog', () => {
     expect(programById('full-body-ignite')?.title).toContain('Full Body');
     expect(programsByCategory('hiit').every((program) => program.category === 'hiit' || program.tags.includes('HIIT'))).toBe(true);
     expect(searchPrograms('glute').some((program) => program.id === 'glute-focus')).toBe(true);
+  });
+});
+
+describe('transformation journeys', () => {
+  it('ships Pakistan-first featured journeys with resolvable session programs', () => {
+    expect(JOURNEYS.length).toBeGreaterThanOrEqual(8);
+    expect(featuredJourneys().length).toBeGreaterThanOrEqual(3);
+    expect(featuredJourneys()[0]?.id).toBe('90-days-hot');
+    expect(assertJourneyCatalog()).toEqual({ ok: true });
+    expect(journeyById('sugar-steady-12')?.conditionTags).toContain('type2_diabetes');
+    const week1 = sessionForJourneyWeek(journeyById('90-days-hot')!, 1, 0);
+    expect(week1?.programId).toBeTruthy();
+    expect(programById(week1!.programId)).toBeTruthy();
+  });
+
+  it('recommends diabetes journeys when type 2 or prediabetes is on the profile', () => {
+    const picks = recommendedJourneys({ goal: 'composition', conditionIds: ['type2_diabetes'] }, 3);
+    expect(picks[0]?.id).toBe('sugar-steady-12');
+  });
+
+  it('searches journeys and advances calendar weeks without overshooting', () => {
+    expect(searchJourneys('desi').some((journey) => journey.id === 'desi-plate-reset')).toBe(true);
+    expect(searchJourneys('diabetes').some((journey) => journey.id === 'sugar-steady-12')).toBe(true);
+    const start = new Date('2026-01-01T00:00:00.000Z');
+    expect(currentJourneyWeek(start.toISOString(), 12, new Date('2026-01-01T12:00:00.000Z'))).toBe(1);
+    expect(currentJourneyWeek(start.toISOString(), 12, new Date('2026-01-15T12:00:00.000Z'))).toBe(3);
+    expect(currentJourneyWeek(start.toISOString(), 8, new Date('2026-12-01T12:00:00.000Z'))).toBe(8);
   });
 });
 

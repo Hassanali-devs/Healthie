@@ -17,8 +17,8 @@ export default function HealthPermissions() {
   return (
     <Screen>
       <StackHeader title="Data controls" />
-      <Title subtitle="These switches are feature preferences. They are not operating-system grants, and they do not bypass a denied permission.">Per type</Title>
-      <Note title="No native grant is stored" body="Turning a type on only records that you want it later. This build cannot read or write that type." />
+      <Title>Per type</Title>
+      <Note title="Preferences" body="These mark what you’d like to sync later. They don’t grant system permissions by themselves." />
       {HEALTH_METRICS.map((metric) => (
         <PressScale
           key={metric.id}

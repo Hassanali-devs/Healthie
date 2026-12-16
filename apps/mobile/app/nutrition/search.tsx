@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { searchFoodRows, type FoodRow } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
-import { FinePrint, Stage, StageCTA, StageLink, leaveStage } from '@/src/ui/cinematic';
+import { Stage, StageCTA, StageLink, leaveStage } from '@/src/ui/cinematic';
 import { LivingPhoto } from '@/src/ui/media';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
 import { mealPhoto } from '@/src/ui/photos';
@@ -32,12 +32,11 @@ export default function FoodSearch() {
         key: `search-${query.trim() || 'idle'}`,
         eyebrow: 'Add food',
         title: query.trim() ? `Results for *${query.trim()}*` : 'Find a *food*',
-        subtitle: 'Search the catalog, then set a serving before anything logs.',
       }}
       onBack={leaveStage}
       footer={
         <>
-          <StageCTA id="snap" label="Snap a plate instead" tone="skip" onPress={() => router.push('/nutrition/scan')} />
+          <StageCTA id="snap" label="Open Snap instead" tone="skip" onPress={() => router.push('/snap')} />
           <StageLink label="Create a custom food" onPress={() => router.push('/nutrition/custom-food')} />
         </>
       }
@@ -53,8 +52,6 @@ export default function FoodSearch() {
         autoFocus
         style={styles.search}
       />
-      <FinePrint>Fixture foods are approximate. USDA is not connected in this build.</FinePrint>
-
       {foods.length === 0 ? (
         <View style={styles.emptyBox}>
           <Text style={styles.empty}>

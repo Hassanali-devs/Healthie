@@ -1,4 +1,4 @@
-import { energyBalance, sumNutrients } from '@formiq/fitness-engine';
+import { energyBalance, sumNutrients } from '@flex/fitness-engine';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -11,12 +11,13 @@ import { LivingPhoto } from '@/src/ui/media';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
 import { mealPhoto, photos } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
+import { refreshHomeWidgets } from '@/src/widgets/sync';
 
 const MEAL_ORDER = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'snap'] as const;
 
 export default function Fuel() {
   const theme = useTheme();
-  const { db, account, profile } = useApp();
+  const { db, account, profile, plan } = useApp();
   const [segment, setSegment] = useState('Today');
   const [meals, setMeals] = useState<MealItem[]>([]);
   const [targets, setTargets] = useState<Targets | null>(null);
@@ -32,7 +33,12 @@ export default function Fuel() {
     getTargets(db, account.id).then(setTargets);
     waterTotal(db, account.id, today).then((row) => setWater(row.total));
   }, [db, account, segment, today, week.from, week.to]);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(
+    useCallback(() => {
+      load();
+      if (db && account) void refreshHomeWidgets(db, account.id, profile, plan);
+    }, [load, db, account, profile, plan]),
+  );
 
   const totals = sumNutrients(meals.map((meal) => ({ kcal: meal.kcal, proteinG: meal.proteinG, carbsG: meal.carbsG, fatG: meal.fatG })));
   const hide = profile?.hideCalorieTargets || targets?.hideCalories;
@@ -79,17 +85,17 @@ export default function Fuel() {
         <PressScale
           accessibilityRole="button"
           accessibilityLabel="Log a meal with camera"
-          onPress={() => router.push('/nutrition/scan')}
+          onPress={() => router.push('/snap')}
           style={styles.hero}
         >
           <View style={[styles.heroCopy, { backgroundColor: theme.primary }]}>
-            <Text style={[styles.heroKicker, { color: theme.onPrimary }]}>Meal snap</Text>
-            <Text style={[styles.heroTitle, { color: theme.onPrimary }]}>Log a meal</Text>
+            <Text style={[styles.heroKicker, { color: theme.onPrimary }]}>Snap</Text>
+            <Text style={[styles.heroTitle, { color: theme.onPrimary }]}>Log anything</Text>
             <Text style={[styles.heroBody, { color: 'rgba(10,10,10,0.68)' }]}>
-              Photograph a plate, confirm, then it lands in your diary.
+              Plate, product, or label — Snap reads it, coaches you, and can auto-log.
             </Text>
             <View style={styles.heroCta}>
-              <Text style={[styles.heroCtaText, { color: theme.primary }]}>Open camera</Text>
+              <Text style={[styles.heroCtaText, { color: theme.primary }]}>Open Snap</Text>
             </View>
           </View>
           <View style={styles.heroMedia}>
@@ -101,7 +107,7 @@ export default function Fuel() {
       <StaggerItem index={2}>
         <View style={styles.actions}>
           <Action icon="explore" label="Search" onPress={() => router.push('/nutrition/search')} />
-          <Action icon="bolt" label="Barcode" onPress={() => router.push('/nutrition/barcode')} />
+          <Action icon="bolt" label="Snaps" onPress={() => router.push('/snaps')} />
           <Action icon="fuel" label="Custom" onPress={() => router.push('/nutrition/custom-food')} />
         </View>
       </StaggerItem>

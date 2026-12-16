@@ -1,21 +1,33 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { localCode } from '@/src/data/auth';
+import { cloudAuthEnabled, cloudResendSignup, cloudVerifyEmailOtp } from '@/src/data/cloudAuth';
 import { checkCode, markVerified, saveVerifyCode } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
 import { BigInput, FinePrint, Stage, StageCTA, StageError, StageLink, auth, leaveStage } from '@/src/ui/cinematic';
 
 export default function Verify() {
   const params = useLocalSearchParams<{ devCode?: string }>();
-  const { db, account, refresh } = useApp();
+  const { db, account, refresh, setSession } = useApp();
   const [code, setCode] = useState('');
   const [devCode, setDevCode] = useState(params.devCode ?? '');
   const [error, setError] = useState<string | null>(null);
   const story = { email: account?.email, codeLength: code.trim().length };
   const { chapter, step } = auth.position('verify');
+  const cloud = cloudAuthEnabled();
 
   async function submit() {
     if (!db || !account) return;
+
+    if (cloud) {
+      const result = await cloudVerifyEmailOtp({ db, email: account.email, token: code });
+      if (!result.ok) return setError(result.message);
+      await setSession(result.userId);
+      await refresh();
+      router.replace('/(onboarding)/sex');
+      return;
+    }
+
     const result = await checkCode(db, account.email, code, 'verify');
     if (!result.ok) return setError(result.reason);
     await markVerified(db, account.email);
@@ -25,6 +37,15 @@ export default function Verify() {
 
   async function resend() {
     if (!db || !account) return;
+
+    if (cloud) {
+      const sent = await cloudResendSignup(account.email);
+      if (!sent.ok) return setError(sent.message);
+      setDevCode('');
+      setError(null);
+      return;
+    }
+
     const next = await localCode();
     const saved = await saveVerifyCode(db, account.email, next, 'verify');
     if (!saved.ok) return setError(saved.reason);
@@ -65,7 +86,10 @@ export default function Verify() {
         returnKeyType="done"
         onSubmitEditing={submit}
       />
-      <FinePrint title="Local verification">{devCode ? `Development code: ${devCode}` : 'Request a code. It stays on this device.'}</FinePrint>
+      {cloud ? (
+        <FinePrint>Check your email for the Supabase confirmation code when email confirm is required.</FinePrint>
+      ) : null}
+      {devCode ? <FinePrint>{`Your code: ${devCode}`}</FinePrint> : null}
     </Stage>
   );
 }

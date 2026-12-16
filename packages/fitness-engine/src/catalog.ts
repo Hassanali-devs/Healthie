@@ -1,4 +1,4 @@
-export type Equipment = 'dumbbells' | 'barbell' | 'machines' | 'bodyweight' | 'bands';
+export type Equipment = 'dumbbells' | 'barbell' | 'kettlebell' | 'machines' | 'bodyweight' | 'bands';
 
 export type Exercise = {
   id: string;
@@ -60,6 +60,9 @@ export const EXERCISES: Exercise[] = [
   ex('good-morning', 'Band good morning', ['bands'], 'hinge', 'Hamstrings', 'beginner', ['back'], ['none'], 3, 10, 15),
   ex('chest-fly', 'Dumbbell chest fly', ['dumbbells'], 'push', 'Chest', 'beginner', ['shoulder'], ['none'], 3, 10, 15),
   ex('face-pull', 'Band face pull', ['bands'], 'pull', 'Upper back', 'beginner', ['shoulder'], ['none'], 3, 12, 15),
+  ex('kettlebell-swing', 'Kettlebell swing', ['kettlebell'], 'hinge', 'Glutes', 'beginner', ['back'], ['none'], 3, 10, 15),
+  ex('kettlebell-goblet-squat', 'Kettlebell goblet squat', ['kettlebell'], 'squat', 'Quads', 'beginner', ['knee'], ['none'], 3, 8, 12),
+  ex('kettlebell-row', 'Kettlebell row', ['kettlebell'], 'pull', 'Back', 'beginner', [], ['none'], 3, 8, 12),
 ];
 
 function ex(

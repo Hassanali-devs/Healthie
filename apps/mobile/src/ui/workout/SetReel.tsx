@@ -192,7 +192,7 @@ function SetFrame({
             style={[
               styles.effort,
               state === 'now' && !typedReps ? styles.hint : null,
-              { color: state === 'done' ? 'rgba(255,255,255,0.8)' : state === 'open' ? 'rgba(255,255,255,0.32)' : typedReps ? '#FFFFFF' : 'rgba(200,255,50,0.78)' },
+              { color: state === 'done' ? 'rgba(255,255,255,0.8)' : state === 'open' ? 'rgba(255,255,255,0.32)' : typedReps ? '#FFFFFF' : 'rgba(199,255,50,0.78)' },
             ]}
           >
             {effort}
@@ -242,11 +242,11 @@ const styles = StyleSheet.create({
   addText: { fontSize: 13, fontWeight: '800' },
   strip: { gap: GAP },
   frame: { borderRadius: 24, borderWidth: 1, padding: 14, justifyContent: 'space-between', overflow: 'hidden' },
-  done: { backgroundColor: 'rgba(200,255,50,0.1)', borderColor: 'rgba(200,255,50,0.42)' },
+  done: { backgroundColor: 'rgba(199,255,50,0.1)', borderColor: 'rgba(199,255,50,0.42)' },
   now: {
-    backgroundColor: 'rgba(200,255,50,0.16)',
-    borderColor: 'rgba(200,255,50,0.55)',
-    shadowColor: '#C8FF32',
+    backgroundColor: 'rgba(199,255,50,0.16)',
+    borderColor: 'rgba(199,255,50,0.55)',
+    shadowColor: '#C7FF32',
     shadowOpacity: 0.4,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 6 },

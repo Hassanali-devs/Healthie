@@ -1,4 +1,4 @@
-import { EXERCISES } from '@formiq/fitness-engine';
+import { EXERCISES } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text } from 'react-native';
@@ -24,7 +24,7 @@ export default function Builder() {
       router.back();
     }} />}>
       <StackHeader title="Builder" />
-      <Title subtitle="Order is the order you add them. Remove an exercise before saving if you change your mind.">Build a workout</Title>
+      <Title>Build a workout</Title>
       <Field label="Name" value={name} onChangeText={setName} />
       {ids.map((id) => <Text key={id} style={{ color: theme.ink }}>{EXERCISES.find((exercise) => exercise.id === id)?.name}</Text>)}
       {EXERCISES.slice(0, 12).map((exercise) => (

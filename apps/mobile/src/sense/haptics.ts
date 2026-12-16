@@ -6,7 +6,6 @@ type HapticsModule = typeof import('expo-haptics');
 let mod: HapticsModule | null = null;
 
 async function load(): Promise<HapticsModule | null> {
-  if (Platform.OS === 'web') return null;
   if (mod) return mod;
   try {
     mod = await import('expo-haptics');
@@ -57,6 +56,6 @@ export async function fireHaptic(event: SenseEvent): Promise<void> {
         return;
     }
   } catch {
-    // Haptics can fail under Low Power Mode, camera, or unsupported hardware.
+    // Haptics can fail under Low Power Mode, camera, unsupported hardware, or desktop browsers.
   }
 }

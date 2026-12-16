@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
 import { preloadAudio } from './audio';
 import { playSense } from './play';
 import { getCachedSensePrefs, loadSensePrefs, persistSensePrefs, setCachedSensePrefs, subscribeSensePrefs } from './prefs';
@@ -10,7 +9,6 @@ export { DEFAULT_SENSE_PREFS, loadSensePrefs, persistSensePrefs, setCachedSenseP
 export { useRestGoCue, useRestSense } from './rest';
 
 async function preload(): Promise<void> {
-  if (Platform.OS === 'web') return;
   await preloadAudio();
 }
 

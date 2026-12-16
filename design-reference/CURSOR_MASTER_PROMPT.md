@@ -1,6 +1,6 @@
-# FORMIQ AI V4 — complete Cursor master build prompt
+# FLEX V4 — complete Cursor master build prompt
 
-Copy this entire file into Cursor Agent at the root of the repository. Keep the complete V4 folder intact. Read `README.md`, `docs/HEALTH_INTEGRATION.md`, `docs/PRODUCT_AND_RELEASE_PLAN.md`, `UI_REFERENCE.html`, `design/design-tokens.json`, `design/screen-manifest.json`, `docs/SCREEN_ROUTE_AND_STATE_MAP.md`, and all 61 PNGs under `screens/`. V4 replaces all prior UI directions. The name FORMIQ AI is a working name, not trademark-cleared. Screens use fictional sample data, not production measurements. Build an original product, not a clone.
+Copy this entire file into Cursor Agent at the root of the repository. Keep the complete V4 folder intact. Read `README.md`, `docs/HEALTH_INTEGRATION.md`, `docs/PRODUCT_AND_RELEASE_PLAN.md`, `UI_REFERENCE.html`, `design/design-tokens.json`, `design/screen-manifest.json`, `docs/SCREEN_ROUTE_AND_STATE_MAP.md`, and all 61 PNGs under `screens/`. V4 replaces all prior UI directions. The name FLEX is a working name, not trademark-cleared. Screens use fictional sample data, not production measurements. Build an original product, not a clone.
 
 ## 0. Role, objective and working agreement
 Act as a principal mobile engineer, backend architect, AI systems engineer, product designer, accessibility specialist, security engineer, and QA lead. Build an exceptionally polished, production-oriented iOS and Android fitness platform for adults, combining adaptive strength/cardio training, exercise education, nutrition, food and calorie logging, recovery, wearable data, progress and an always-available AI coach. Do not pretend to be a doctor or registered dietitian. The app must be usable by beginners and serious lifters, at home or in the gym, with or without wearable devices or paid AI. Design a global product with English initially, translation-ready architecture, regional foods, metric/imperial units, and configurable local time/date.
@@ -93,7 +93,7 @@ Five bottom tabs: Today, Train, Fuel, Progress, Coach (Coach visually emphasized
 | 56 | Sync status | `/settings/health/sync` | Retry idempotently; source provenance; partial failures and offline state. |
 | 57 | Notifications | `/settings/notifications` | Permission denial, time zones, quiet hours and scheduling. |
 | 58 | AI plan review | `/coach/proposal/[id]` | Versioned proposal, explicit apply, stale proposal and rejection. |
-| 59 | FORMIQ Plus | `/billing/subscribe` | Store-local price, renewal disclosure, restore, cancel and pending purchase. |
+| 59 | FLEX PRO | `/billing/subscribe` | Store-local price, renewal disclosure, restore, cancel and pending purchase. |
 | 60 | Privacy & data | `/settings/privacy` | Export, revoke, scoped deletion, account deletion confirmation and status. |
 | 61 | Weekly insights | `/progress/weekly` | Compare completed workouts to plan, confirmed meal logging and available recovery; show date range, coverage and sources; actionable proposal needs confirmation. |
 

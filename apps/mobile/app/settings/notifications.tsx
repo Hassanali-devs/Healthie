@@ -5,7 +5,6 @@ import { syncLocalNudges } from '@/src/data/notifications';
 import { useApp } from '@/src/state/app';
 import {
   Beat,
-  FinePrint,
   MarqueeChoice,
   NumberDial,
   Stage,
@@ -126,9 +125,6 @@ export default function Notifications() {
               }}
               multiple
             />
-            <FinePrint title="On this device">
-              Saving asks for notification permission and schedules local daily nudges. Nothing is sent to a server.
-            </FinePrint>
           </>
         ) : null}
         {beat === 'quietStart' ? (

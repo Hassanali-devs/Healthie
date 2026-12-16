@@ -1,4 +1,4 @@
-# Complete screen route and state map — FORMIQ AI V4
+# Complete screen route and state map — FLEX V4
 
 **61 reference designs, not a production screen limit.** IDs are permanent design-reference IDs; routes are proposed native Expo Router paths. Production may add, split or merge screens, native dialogs and sheets as needed; maintain traceability in PLAN.md. Entry and exit IDs are expected navigation links, not a substitute for system Back, safe dismissal, or auth guards.
 
@@ -62,7 +62,7 @@
 | 56 | [Sync status](../screens/56-sync-status.png) | `/settings/health/sync` | 19, 54 | 19, 55 | Retry idempotently; source provenance; partial failures and offline state. | syncing, partial, offline, token expired |
 | 57 | [Notifications](../screens/57-notifications.png) | `/settings/notifications` | 20 | 20 | Permission denial, time zones, quiet hours and scheduling. | denied, quiet hours, saving |
 | 58 | [AI plan review](../screens/58-ai-plan-review.png) | `/coach/proposal/[id]` | 18, 52 | 18, 06, 15, 17 | Versioned proposal, explicit apply, stale proposal and rejection. | stale, conflict, rejected, applied |
-| 59 | [FORMIQ Plus](../screens/59-subscription.png) | `/billing/subscribe` | 20, 18 | 20, 18 | Store-local price, renewal disclosure, restore, cancel and pending purchase. | pending, canceled, restored, expired |
+| 59 | [FLEX PRO](../screens/59-subscription.png) | `/billing/subscribe` | 20, 18 | 20, 18 | Store-local price, renewal disclosure, restore, cancel and pending purchase. | pending, canceled, restored, expired |
 | 60 | [Privacy & data](../screens/60-privacy-data.png) | `/settings/privacy` | 20, 55 | 20, 55, 21 | Export, revoke, scoped deletion, account deletion confirmation and status. | export pending, delete pending, reauthentication |
 | 61 | [Weekly insights](../screens/61-weekly-insights.png) | `/progress/weekly` | 05, 16, 17, 18, 51 | 16, 17, 18, 35, 58 | Compare completed workouts to plan, confirmed meal logging and available recovery; show date range, coverage and sources; actionable proposal needs confirmation. | loading, no prior week, partial data, offline cached, stale, hidden metrics, proposed change |
 

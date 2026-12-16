@@ -1,4 +1,4 @@
-import { displayWeight, lbToKg } from '@formiq/fitness-engine';
+import { displayWeight, lbToKg } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -21,11 +21,7 @@ export default function EditSet() {
   const set = block?.sets.find((item) => item.id === setId);
 
   useEffect(() => {
-    if (!db) return;
-    if (!sessionId) {
-      setSession(null);
-      return;
-    }
+    if (!db || !sessionId) return;
     let live = true;
     getSession(db, String(sessionId)).then((loaded) => {
       if (!live) return;
@@ -38,6 +34,10 @@ export default function EditSet() {
       live = false;
     };
   }, [db, sessionId, setId, unit]);
+
+  if (!sessionId) {
+    return <View style={styles.blank} />;
+  }
 
   async function save() {
     if (!db || !setId) return;
@@ -60,7 +60,7 @@ export default function EditSet() {
         key: 'edit',
         eyebrow: block ? `${block.name}${set ? ` · Set ${set.setIndex} of ${block.sets.length}` : ''}` : 'Edit set',
         title: set ? `Edit *set ${set.setIndex}*.` : 'Edit *set*.',
-        subtitle: 'Saved on this device immediately.',
+        subtitle: undefined,
       }}
       onBack={leaveStage}
       footer={
