@@ -36,7 +36,13 @@ export type MetricTone =
   | 'streak'
   | 'workouts'
   | 'trophy'
-  | 'recovery';
+  | 'recovery'
+  | 'weight'
+  | 'tape'
+  | 'photo'
+  | 'insight'
+  | 'challenge'
+  | 'run';
 
 export const metricTone: Record<MetricTone, { color: string; symbol: SFSymbol; mark: keyof typeof homeMarks }> = {
   steps: { color: '#C7FF32', symbol: 'figure.walk', mark: 'runner' },
@@ -54,6 +60,12 @@ export const metricTone: Record<MetricTone, { color: string; symbol: SFSymbol; m
   workouts: { color: '#C7FF32', symbol: 'dumbbell.fill', mark: 'runner' },
   trophy: { color: '#FFD45C', symbol: 'trophy.fill', mark: 'target' },
   recovery: { color: '#C7FF32', symbol: 'leaf.fill', mark: 'heart' },
+  weight: { color: '#C7FF32', symbol: 'scalemass.fill', mark: 'target' },
+  tape: { color: '#FFC277', symbol: 'ruler.fill', mark: 'target' },
+  photo: { color: '#5AC8FA', symbol: 'camera.fill', mark: 'target' },
+  insight: { color: '#8E7CFF', symbol: 'chart.line.uptrend.xyaxis', mark: 'target' },
+  challenge: { color: '#FF5A6A', symbol: 'flag.checkered', mark: 'target' },
+  run: { color: '#45C8EE', symbol: 'figure.run', mark: 'runner' },
 };
 
 /** Bare SF Symbol in a tone colour — for inline labels where a chip is too heavy. */
