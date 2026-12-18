@@ -1,0 +1,40 @@
+{
+  "colors": {
+    "background": "#080C0E",
+    "surface": "#151C1D",
+    "surfaceRaised": "#1C2527",
+    "border": "#2C3638",
+    "primary": "#C7FF32",
+    "text": "#F5F7F6",
+    "secondary": "#AAB4B5",
+    "heart": "#FF606D",
+    "pace": "#45C8EE",
+    "warning": "#FFC277"
+  },
+  "spacing": [
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32
+  ],
+  "radius": {
+    "card": 18,
+    "sheet": 28,
+    "pill": 999
+  },
+  "typography": {
+    "family": "system",
+    "body": 16,
+    "caption": 13,
+    "title": 30,
+    "distance": 60,
+    "numeric": "tabular-nums"
+  },
+  "touchTarget": {
+    "ios": 44,
+    "android": 48
+  }
+}

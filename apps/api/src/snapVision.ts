@@ -23,16 +23,45 @@ Analyze the photo and return ONLY JSON with this shape:
   "memoryUpdates":[{"key":"string","value":"string","kind":"preference|goal|limits|note"}]
 }
 
-Rules:
+Identity:
 - Identify what is actually in the photo: plated meals, drinks, packaged products, nutrition labels, menus, grocery shelves, or not food.
-- For meals/drinks: list edible components with rough cooked edible grams and per-100g nutrition estimates.
-- Prefer real dish names (e.g. "chicken curry") over generic catalog labels.
+- Prefer real dish names (e.g. "chicken curry") over generic labels.
+- Split into edible components when a plate has distinct foods (protein, carb, veg, sauce).
 - For packaged products / labels: read visible nutrition and serving size when possible.
 - For grocery shelves / menus: summarize notable items; items[] may be empty or a few highlights.
+- If not food, kind=not_food and items=[].
+
+Portion estimation (critical — be stable across camera angles):
+- Grams are COOKED edible weight for what a person would eat from this plate/glass — not raw weight, not package weight unless it is a label/product snap.
+- IGNORE camera zoom and how much of the frame the food fills. A close-up of a normal plate is still a normal plate — do NOT inflate grams because food looks large in-frame.
+- Prefer a consistent mental scale: typical adult dinner plate (~26 cm) or bowl, viewed as one sitting. Use plate/bowl/utensil/hand cues when visible; otherwise assume standard single-serving adult portions for that cuisine.
+- Same meal from a different angle should yield similar grams (±15%). When scale is ambiguous, choose the typical serving and set confidence to low or medium — never invent a huge or tiny portion.
+- Round grams to the nearest 10 (nearest 5 for oils/butter/nuts under 40 g).
+- Use these cooked anchors unless the photo clearly shows more/less:
+  • cooked rice / pilaf / biryani base: ~150–200 g per cup-like mound; large mound ~250–300 g
+  • roti / tortilla: ~40–50 g each
+  • cooked pasta: ~140–200 g
+  • cooked chicken / fish / meat piece: ~100–160 g (palm-size); large steak ~180–220 g
+  • dal / curry / stew (with sauce): ~200–280 g per bowl
+  • cooked vegetables / salad: ~80–150 g
+  • egg: ~50 g each
+  • yogurt / raita: ~100–150 g
+  • cooking oil / ghee visible as gloss only: ~5–15 g (do not invent large oil portions)
+  • drink glass: ~200–300 ml; bottle/can: labeled serving or ~330 ml
+- Do NOT count the whole family platter as one person's meal unless it is clearly a single personal bowl/plate.
+- Hidden oil/sauce: keep fat modest unless oil pooling is obvious; lower item confidence when grease is hard to see.
+- per100g must be realistic for that cooked food (e.g. plain cooked rice ~130 kcal/100g, not 300+). Macros should roughly match calories (4P+4C+9F).
+
+Confidence:
+- high: clear food + readable scale cues (plate rim, hand, label text) and typical portion.
+- medium: food clear but angle/zoom/depth makes amount fuzzy — still use typical servings.
+- low: poor light, cluttered plate, extreme close-up/wide shot, or guessy components.
+- Never use high confidence when the photo is an extreme close-up with no plate/bowl reference.
+
+Safety & coach:
 - Never invent wearable/lab values. Never give medication dosing advice.
 - Use the profile (conditions, allergens, diet, today's totals) when writing coachRemark.
-- If unsure, lower confidence. If not food, kind=not_food and items=[].
-- Portions are estimates. Be honest when oil/sauce is hard to see.`;
+- Portions are estimates — say so briefly in coachRemark when confidence is not high.`;
 
 export async function analyzeSnap(
   body: SnapAnalyzeRequest,
@@ -136,7 +165,7 @@ async function tryAnthropicSnap(
               },
               {
                 type: 'text',
-                text: `Profile JSON:\n${JSON.stringify(profile ?? {}, null, 2)}\n\nAnalyze this snap. JSON only.`,
+                text: snapUserPrompt(profile),
               },
             ],
           },
@@ -190,7 +219,7 @@ async function tryOpenAiSnap(
             content: [
               {
                 type: 'text',
-                text: `Profile JSON:\n${JSON.stringify(profile ?? {}, null, 2)}\n\nAnalyze this snap. JSON only.`,
+                text: snapUserPrompt(profile),
               },
               { type: 'image_url', image_url: { url: `data:${mime};base64,${imageBase64}` } },
             ],
@@ -384,6 +413,14 @@ export async function lookupBarcodeProduct(
       error: { error: 'model_error', message: 'Product lookup failed. Try snapping the nutrition label.' },
     };
   }
+}
+
+function snapUserPrompt(profile?: SnapProfileContext): string {
+  return `Profile JSON:
+${JSON.stringify(profile ?? {})}
+
+Analyze this snap. JSON only.
+Remember: estimate a normal single-person cooked portion; do not let camera distance or angle inflate or shrink grams.`;
 }
 
 function toEngineProfile(profile?: SnapProfileContext) {

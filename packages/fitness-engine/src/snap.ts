@@ -93,8 +93,13 @@ export function sumSnapNutrients(items: SnapItemDraft[]): Nutrients {
 }
 
 /** Clamp model nutrition so macros roughly match label calories. */
-export function sanitizeItemNutrition(item: SnapItemDraft): SnapItemDraft {
-  const grams = clamp(item.grams, 5, 1500);
+export function sanitizeItemNutrition(
+  item: SnapItemDraft,
+  options?: { userAdjusted?: boolean },
+): SnapItemDraft {
+  const stabilized = options?.userAdjusted
+    ? { grams: clampUserGrams(item), forcedLowConfidence: false }
+    : stabilizePortionGrams(item);
   const per100g = {
     kcal: clamp(item.per100g.kcal, 0, 900),
     proteinG: clamp(item.per100g.proteinG, 0, 100),
@@ -108,19 +113,148 @@ export function sanitizeItemNutrition(item: SnapItemDraft): SnapItemDraft {
   return {
     ...item,
     name: item.name.trim().slice(0, 120) || 'Food',
-    grams,
+    grams: stabilized.grams,
     per100g,
-    confidence: item.confidence ?? 'low',
+    confidence: downgradeConfidence(item.confidence ?? 'low', stabilized.forcedLowConfidence),
   };
+}
+
+/** Light clamp for user portion edits — does not pull toward "typical". */
+function clampUserGrams(item: SnapItemDraft): number {
+  const band = portionBandForName(item.name.toLowerCase());
+  const step = band.step;
+  const grams = Math.round(clamp(item.grams, Math.min(5, band.min), Math.max(800, band.max)) / step) * step;
+  return Math.max(step, grams);
+}
+
+/**
+ * Nudge wild vision grams toward typical cooked servings and round them.
+ * Camera angle/zoom often inflates close-ups; category clamps keep logs usable.
+ */
+export function stabilizePortionGrams(item: SnapItemDraft): {
+  grams: number;
+  forcedLowConfidence: boolean;
+} {
+  const name = item.name.toLowerCase();
+  const raw = Number.isFinite(item.grams) ? item.grams : 100;
+  const band = portionBandForName(name);
+  let grams = clamp(raw, band.min, band.max);
+  let forcedLowConfidence = raw < band.min * 0.55 || raw > band.max * 1.35;
+
+  // Soft-pull extreme values toward the typical center instead of hard-clip only.
+  if (raw > band.typical * 2.2) {
+    grams = Math.round((raw * 0.35 + band.typical * 0.65) / band.step) * band.step;
+    grams = clamp(grams, band.min, band.max);
+    forcedLowConfidence = true;
+  } else if (raw < band.typical * 0.35 && raw > 0) {
+    grams = Math.round((raw * 0.45 + band.typical * 0.55) / band.step) * band.step;
+    grams = clamp(grams, band.min, band.max);
+    forcedLowConfidence = true;
+  } else {
+    grams = Math.round(grams / band.step) * band.step;
+    grams = clamp(grams, band.min, band.max);
+  }
+
+  if (grams < 5) grams = band.step;
+  return { grams, forcedLowConfidence };
+}
+
+type PortionBand = { min: number; max: number; typical: number; step: number };
+
+function portionBandForName(name: string): PortionBand {
+  if (/oil|ghee|butter|mayo|dressing|cream\b/.test(name)) {
+    return { min: 5, max: 40, typical: 10, step: 5 };
+  }
+  if (/nut|almond|cashew|peanut|seed|trail mix/.test(name)) {
+    return { min: 10, max: 80, typical: 30, step: 5 };
+  }
+  if (/egg/.test(name)) {
+    return { min: 40, max: 150, typical: 50, step: 10 };
+  }
+  if (/roti|chapati|tortilla|wrap|bread|toast|naan|pita/.test(name)) {
+    return { min: 30, max: 160, typical: 50, step: 10 };
+  }
+  if (/rice|biryani|pilaf|pulao|quinoa|couscous/.test(name)) {
+    return { min: 80, max: 350, typical: 180, step: 10 };
+  }
+  if (/pasta|noodle|macaroni|spaghetti/.test(name)) {
+    return { min: 100, max: 350, typical: 180, step: 10 };
+  }
+  if (/dal|daal|curry|stew|soup|sambar|rasam|kadhi/.test(name)) {
+    return { min: 120, max: 400, typical: 240, step: 10 };
+  }
+  if (/chicken|turkey|beef|lamb|mutton|fish|salmon|tuna|shrimp|paneer|tofu|steak|meat/.test(name)) {
+    return { min: 60, max: 280, typical: 140, step: 10 };
+  }
+  if (/yogurt|yoghurt|raita|curd/.test(name)) {
+    return { min: 60, max: 250, typical: 120, step: 10 };
+  }
+  if (/salad|spinach|lettuce|cucumber|tomato|vegetable|veg |broccoli|cabbage|greens/.test(name)) {
+    return { min: 40, max: 250, typical: 100, step: 10 };
+  }
+  if (/juice|smoothie|milk|shake|soda|coffee|tea|drink|water|latte/.test(name)) {
+    return { min: 120, max: 500, typical: 250, step: 10 };
+  }
+  if (/fries|chips|potato/.test(name)) {
+    return { min: 50, max: 250, typical: 120, step: 10 };
+  }
+  return { min: 30, max: 450, typical: 150, step: 10 };
+}
+
+function downgradeConfidence(current: SnapConfidence, forceLow: boolean): SnapConfidence {
+  if (!forceLow) return current;
+  if (current === 'high') return 'medium';
+  if (current === 'medium') return 'low';
+  return 'low';
+}
+
+/** Overall plate confidence after item cleanup (extreme totals → lower trust). */
+export function stabilizeSnapConfidence(
+  confidence: SnapConfidence,
+  items: SnapItemDraft[],
+): SnapConfidence {
+  if (!items.length) return confidence;
+  const totals = sumSnapNutrients(items);
+  const anyLow = items.some((item) => item.confidence === 'low');
+  let next: SnapConfidence = confidence;
+  if (anyLow && next === 'high') next = 'medium';
+  // Single-person meal rarely exceeds these unless it's a feast / mis-scaled close-up.
+  if (totals.kcal > 1400 && next === 'high') next = 'medium';
+  if (totals.kcal > 1800) next = 'low';
+  if (totals.kcal < 80 && items.length >= 2) next = downgradeConfidence(next, true);
+  return next;
 }
 
 export function kcalRangeForItems(items: SnapItemDraft[], confidence: SnapConfidence): { low: number; high: number } {
   const total = sumSnapNutrients(items).kcal;
-  const spread = confidence === 'high' ? 0.12 : confidence === 'medium' ? 0.22 : 0.35;
+  // Wider bands: vision portions move with angle; UI should show a range, not a fake exact kcal.
+  const spread = confidence === 'high' ? 0.15 : confidence === 'medium' ? 0.28 : 0.4;
   return {
     low: Math.max(0, Math.round(total * (1 - spread))),
     high: Math.round(total * (1 + spread)),
   };
+}
+
+/** Scale item grams (e.g. user picks Smaller / Looks right / Larger). */
+export function scaleSnapItemGrams(item: SnapItemDraft, scale: number): SnapItemDraft {
+  return sanitizeItemNutrition(
+    {
+      ...item,
+      grams: item.grams * clamp(scale, 0.4, 2.5),
+    },
+    { userAdjusted: true },
+  );
+}
+
+/** Nudge grams by a delta (portion stepper). */
+export function nudgeSnapItemGrams(item: SnapItemDraft, deltaGrams: number): SnapItemDraft {
+  return sanitizeItemNutrition(
+    {
+      ...item,
+      grams: item.grams + deltaGrams,
+    },
+    { userAdjusted: true },
+  );
 }
 
 function allergenHit(allergensLikely: string[], profileAllergens: string[]): string[] {
@@ -184,7 +318,7 @@ function energyFlags(input: SnapEngineInput, totals: Nutrients): string[] {
 }
 
 export function decideSnapVerdict(input: SnapEngineInput): SnapVerdict {
-  const items = input.items.map(sanitizeItemNutrition);
+  const items = input.items.map((item) => sanitizeItemNutrition(item));
   const totals = sumSnapNutrients(items);
   const allergensLikely = input.allergensLikely ?? [];
   const hits = allergenHit(allergensLikely, input.profile?.allergens ?? []);
@@ -298,14 +432,15 @@ export function refineSnap(input: SnapEngineInput, autoLogEnabled = true): SnapE
     };
   }
 
-  const items = input.items.map(sanitizeItemNutrition).slice(0, 12);
+  const items = input.items.map((item) => sanitizeItemNutrition(item)).slice(0, 12);
+  const confidence = stabilizeSnapConfidence(input.confidence, items);
   const allergensLikely = [...new Set((input.allergensLikely ?? []).map((a) => a.trim()).filter(Boolean))].slice(0, 12);
   const totals = sumSnapNutrients(items);
-  const verdict = decideSnapVerdict({ ...input, items, allergensLikely });
+  const verdict = decideSnapVerdict({ ...input, items, confidence, allergensLikely });
   const hits = allergenHit(allergensLikely, input.profile?.allergens ?? []);
   const policy = shouldAutoLogSnap({
     kind: input.kind,
-    confidence: input.confidence,
+    confidence,
     verdict: verdict.rating,
     allergenHits: hits.length > 0,
     autoLogEnabled,
@@ -316,8 +451,8 @@ export function refineSnap(input: SnapEngineInput, autoLogEnabled = true): SnapE
     clarifyingQuestion =
       verdict.rating === 'avoid'
         ? 'Did you eat this anyway? Confirm only if you did.'
-        : input.confidence === 'low'
-          ? 'Does this look right enough to log?'
+        : confidence === 'low'
+          ? 'Portions look uncertain — adjust size, then log.'
           : 'Log this to your diary?';
   } else if (
     input.kind === 'packaged_product' ||
@@ -326,17 +461,19 @@ export function refineSnap(input: SnapEngineInput, autoLogEnabled = true): SnapE
     input.kind === 'grocery_shelf'
   ) {
     clarifyingQuestion = 'Are you eating this now?';
+  } else if (confidence !== 'high') {
+    clarifyingQuestion = clarifyingQuestion ?? 'Does the portion size look right?';
   }
 
   return {
     kind: input.kind,
     title: (input.title || 'Snap').slice(0, 160),
-    confidence: input.confidence,
+    confidence,
     items,
-    kcalRange: kcalRangeForItems(items, input.confidence),
+    kcalRange: kcalRangeForItems(items, confidence),
     allergensLikely,
     verdict,
-    coachRemark: buildCoachRemark({ ...input, items }, verdict, totals),
+    coachRemark: buildCoachRemark({ ...input, items, confidence }, verdict, totals),
     clarifyingQuestion,
     ...policy,
   };

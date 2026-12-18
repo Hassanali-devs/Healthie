@@ -1,0 +1,1 @@
+Concept PNG crops plus separate scalable SVG/PNG shield implementations for earned and locked 1K, 5K, 10K, 21K and 42K milestones. Actual unlock is based on qualifying saved runs, not demo values. Use precise 21.0975/42.195 km thresholds for half/full marathon labels.

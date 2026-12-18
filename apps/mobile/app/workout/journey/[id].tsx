@@ -13,6 +13,7 @@ import {
   enrollInJourney,
   getActiveSession,
   getJourneyEnrollment,
+  regenDietPlanForJourneyWeek,
   startSession,
   syncJourneyEnrollmentWeek,
   type JourneyEnrollment,
@@ -81,6 +82,11 @@ export default function JourneyDetail() {
       if (!activeEnrollment) {
         activeEnrollment = await enrollInJourney(db, account.id, journey.id);
         setEnrollment(activeEnrollment);
+        await regenDietPlanForJourneyWeek(db, account.id, {
+          week: activeEnrollment.currentWeek,
+          journeyId: journey.id,
+          rationale: `Diet plan refreshed for journey “${journey.title}”. Coach will hold the new fuel focus.`,
+        });
       }
 
       const pick = sessionForJourneyWeek(journey, activeEnrollment.currentWeek, weekdayIndex(todayISO()));
@@ -222,11 +228,11 @@ export default function JourneyDetail() {
             <View style={{ backgroundColor: theme.card, borderRadius: 24, padding: 16, marginBottom: 14, width: '100%' }}>
               <Text style={{ color: theme.ink, fontWeight: '800', fontSize: 16 }}>{todayProgram.title}</Text>
               <Text style={{ color: theme.muted, marginTop: 4, fontSize: 13 }}>
-                {todayProgram.minutes} min · {todayProgram.level} · {todayProgram.intensity}
+                {todayProgram.minutes} min · {todayProgram.level}
               </Text>
               {phase?.fuelFocus ? (
                 <Text style={{ color: theme.ink, marginTop: 10, fontSize: 13, lineHeight: 19 }}>
-                  Fuel focus: {phase.fuelFocus}
+                  Fuel · {phase.fuelFocus}
                 </Text>
               ) : null}
               <View style={{ marginTop: 12 }}>
@@ -356,7 +362,7 @@ function MetricTile({
       >
         {icon}
         <View>
-          <Text style={{ color: accent ? theme.onPrimary : theme.ink, fontSize: 24, fontWeight: '800' }} numberOfLines={1}>
+          <Text style={{ color: accent ? theme.onPrimary : theme.ink, fontSize: 24, fontWeight: '900', fontStyle: 'italic' }} numberOfLines={1}>
             {value}
           </Text>
           <Text style={{ color: accent ? 'rgba(10,10,10,0.65)' : theme.muted, marginTop: 4 }} numberOfLines={1}>

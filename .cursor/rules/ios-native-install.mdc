@@ -1,0 +1,25 @@
+---
+description: Always install FLEX to iPhone via native Xcode, never Expo CLI run:ios
+alwaysApply: true
+---
+
+# iOS device installs — native only
+
+When the user asks to put FLEX on an iPhone, TestFlight-style update, or “release to my phone”:
+
+**Do**
+- Build with `xcodebuild` against `apps/mobile/ios/FLEX.xcworkspace`, scheme `FLEX`
+- Prefer **Release** configuration so the app does not depend on Metro
+- Target the connected physical device UDID (e.g. Hassan Ali’s iPhone)
+- Use `-allowProvisioningUpdates`, `DEVELOPMENT_TEAM=YZ234F5G8L`, `CODE_SIGN_STYLE=Automatic`
+- Install/launch with `xcrun devicectl device install app` and `device process launch` (bundle id `com.flex.local`)
+
+**Do not**
+- Use `npx expo run:ios` / `expo start --ios` for device installs
+- Leave the phone on a Debug/dev-client build that requires a local Metro bundler unless the user explicitly asks for a dev client
+
+**Typical sequence**
+1. `cd apps/mobile/ios`
+2. `xcodebuild -workspace FLEX.xcworkspace -scheme FLEX -configuration Release -destination "id=<UDID>" -derivedDataPath build -allowProvisioningUpdates DEVELOPMENT_TEAM=YZ234F5G8L CODE_SIGN_STYLE=Automatic build`
+3. `xcrun devicectl device install app --device <UDID> build/Build/Products/Release-iphoneos/FLEX.app`
+4. `xcrun devicectl device process launch --device <UDID> com.flex.local`

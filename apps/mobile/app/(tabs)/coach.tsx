@@ -1,4 +1,4 @@
-import { sanitizeCoachMessage } from '@flex/fitness-engine';
+import { sanitizeCoachMessage, type CoachBrief } from '@flex/fitness-engine';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -15,6 +15,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, { runOnJS } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buildCoachContext } from '@/src/data/buildCoachContext';
 import { applyCoachMemoryUpdates } from '@/src/data/coachMemory';
@@ -28,9 +30,12 @@ import {
   type CoachMemoryRow,
   type CoachMessageRow,
 } from '@/src/data/db';
+import { loadCoachBrief } from '@/src/data/loadCoachBrief';
 import { createId } from '@/src/data/auth';
+import { formatVoiceDuration, liveActivities } from '@/src/liveActivities';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
+import { CoachBriefCard } from '@/src/ui/coach/CoachBriefCard';
 import { HoldToTalkMic, RecordingStrip, type VoiceDraft } from '@/src/ui/coach/CoachVoiceRecorder';
 import { ProposalActionCard, type CoachActionCard } from '@/src/ui/coach/ProposalActionCard';
 import { VoiceNoteBubble } from '@/src/ui/coach/VoiceNoteBubble';
@@ -39,7 +44,6 @@ import { PressScale, enterUp } from '@/src/ui/motion';
 import { photos } from '@/src/ui/photos';
 import { ResponsiveShell, useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
-import Animated from 'react-native-reanimated';
 
 const PROMPTS = [
   'How am I doing this week?',
@@ -103,12 +107,14 @@ export default function Coach() {
   const [canGoBack, setCanGoBack] = useState(false);
   const [holdingVoice, setHoldingVoice] = useState(false);
   const [holdMs, setHoldMs] = useState(0);
+  const [brief, setBrief] = useState<CoachBrief | null>(null);
 
   const load = useCallback(async () => {
     if (!db || !account) return;
-    const [nextMessages, nextMemories] = await Promise.all([
+    const [nextMessages, nextMemories, nextBrief] = await Promise.all([
       listMessages(db, account.id),
       listCoachMemories(db, account.id),
+      loadCoachBrief({ db, userId: account.id, profile, plan }),
     ]);
     setMessages(
       nextMessages.map((item) => {
@@ -122,7 +128,8 @@ export default function Coach() {
       }),
     );
     setMemories(nextMemories);
-  }, [db, account]);
+    setBrief(nextBrief);
+  }, [db, account, profile, plan]);
 
   useFocusEffect(
     useCallback(() => {
@@ -152,6 +159,28 @@ export default function Coach() {
     });
   }, []);
 
+  const leaveCoach = useCallback(() => {
+    Keyboard.dismiss();
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/today');
+  }, []);
+
+  // Tabs swallow the native stack edge-swipe — mirror the back button with a left-edge pan.
+  const edgeBackGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(canGoBack)
+        .activeOffsetX(18)
+        .failOffsetY([-24, 24])
+        .onEnd((event) => {
+          'worklet';
+          if (event.translationX > 56 || event.velocityX > 520) {
+            runOnJS(leaveCoach)();
+          }
+        }),
+    [canGoBack, leaveCoach],
+  );
+
   useEffect(() => {
     if (!messages.length && !busy) return;
     const timer = setTimeout(() => scrollToLatest(true), 60);
@@ -167,6 +196,7 @@ export default function Coach() {
   const tools = useMemo(
     () => [
       { id: 'meal', label: 'Snap', onPress: () => router.push('/snap') },
+      { id: 'diet', label: 'Diet plan', onPress: () => router.push('/nutrition/meal-plan') },
       { id: 'snaps', label: 'Snap media', onPress: () => router.push('/snaps') },
       { id: 'train', label: 'Train', onPress: () => router.push('/(tabs)/train') },
       { id: 'recovery', label: 'Recovery', onPress: () => router.push('/recovery') },
@@ -182,12 +212,13 @@ export default function Coach() {
     Keyboard.dismiss();
     const href = typeof action.payload?.href === 'string' ? action.payload.href : null;
     if (action.type === 'open-train') return router.push((href as never) || '/(tabs)/train');
-    if (action.type === 'log-meal') return router.push((href as never) || '/snap');
+    if (action.type === 'log-meal') return router.push((href as never) || '/nutrition/meal-plan');
+    if (action.type === 'open-diet') return router.push((href as never) || '/nutrition/meal-plan');
     if (action.type === 'open-recovery') return router.push((href as never) || '/recovery');
     if (action.type === 'open-health') {
       return router.push((href as never) || (action.id === 'meds-rhythm' ? '/health/meds' : '/settings/health'));
     }
-    if (action.type === 'adjust-session' || action.type === 'weekly') {
+    if (action.type === 'adjust-session' || action.type === 'weekly' || action.type === 'adjust-diet') {
       const id = await addProposal(db, account.id, {
         kind: action.type,
         title: action.title,
@@ -201,11 +232,28 @@ export default function Coach() {
   useEffect(() => {
     if (!holdingVoice) {
       setHoldMs(0);
+      void liveActivities.endVoice(true);
       return;
     }
     const started = Date.now();
-    const tick = setInterval(() => setHoldMs(Date.now() - started), 100);
-    return () => clearInterval(tick);
+    void liveActivities.startVoice({
+      title: 'Recording',
+      durationLabel: '0:00',
+      detail: 'Hold to talk',
+    });
+    const tick = setInterval(() => {
+      const ms = Date.now() - started;
+      setHoldMs(ms);
+      void liveActivities.updateVoice({
+        title: 'Recording',
+        durationLabel: formatVoiceDuration(ms),
+        detail: 'Hold to talk',
+      });
+    }, 100);
+    return () => {
+      clearInterval(tick);
+      void liveActivities.endVoice(true);
+    };
   }, [holdingVoice]);
 
   async function send(raw?: string, voice?: VoiceDraft) {
@@ -301,12 +349,9 @@ export default function Coach() {
   const emptyState = (
     <View style={styles.emptyWrap}>
       <Text style={{ color: theme.ink, fontSize: isTablet ? 22 : 20, fontWeight: '800', letterSpacing: -0.4 }}>
-        {firstName ? `Ready when you are, ${firstName}` : 'Ask me anything'}
+        {firstName ? `I’m on it, ${firstName}` : 'Ask me anything'}
       </Text>
-      <Text style={{ color: theme.muted, marginTop: 6, marginBottom: 16, lineHeight: 20 }}>
-        Training, fuel, recovery, or what I remember about you.
-      </Text>
-      <Text style={{ color: theme.muted, fontSize: 12, fontWeight: '700', marginBottom: 10 }}>Try asking</Text>
+      <Text style={{ color: theme.muted, fontSize: 12, fontWeight: '700', marginTop: 12, marginBottom: 10 }}>Try asking</Text>
       <View style={{ gap: 8 }}>
         {PROMPTS.map((prompt) => (
           <PressScale
@@ -387,17 +432,22 @@ export default function Coach() {
       keyboardVerticalOffset={0}
     >
       <View style={{ flex: 1, paddingTop: insets.top + 4 }}>
+        {canGoBack ? (
+          <GestureDetector gesture={edgeBackGesture}>
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={styles.edgeBackHit}
+            />
+          </GestureDetector>
+        ) : null}
         <ResponsiveShell style={styles.header}>
           <View style={styles.coachHeader}>
             {canGoBack ? (
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
-                onPress={() => {
-                  Keyboard.dismiss();
-                  if (router.canGoBack()) router.back();
-                  else router.replace('/(tabs)/today');
-                }}
+                onPress={leaveCoach}
                 style={styles.backBtn}
               >
                 <Icon name="back" color={theme.ink} />
@@ -406,11 +456,11 @@ export default function Coach() {
             <CoachFace size={76} ring />
             <View style={styles.coachHeaderCopy}>
               <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.1 }}>FLEX COACH</Text>
-              <Text style={{ color: theme.ink, fontSize: 24, fontWeight: '800', letterSpacing: -0.6, marginTop: 2 }}>
+              <Text style={{ color: theme.ink, fontSize: 24, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6, marginTop: 2 }}>
                 {firstName ? `Hey ${firstName}` : 'Your coach'}
               </Text>
               <Text style={{ color: theme.muted, fontSize: 13, marginTop: 3 }}>
-                {busy ? 'Typing…' : 'Here for you'}
+                {busy ? 'Typing…' : 'Ready when you are'}
               </Text>
             </View>
             <PressScale
@@ -444,7 +494,36 @@ export default function Coach() {
             onContentSizeChange={() => {
               if (messages.length > 0 || busy) scrollToLatest(false);
             }}
-            ListHeaderComponent={messages.length === 0 ? emptyState : undefined}
+            ListHeaderComponent={
+              <View>
+                {brief ? (
+                  <CoachBriefCard
+                    brief={brief}
+                    onOpenItem={(item) => {
+                      if (!item.action) return;
+                      void handleAction({
+                        id: item.action.id,
+                        type: item.action.type,
+                        title: item.action.title,
+                        rationale: item.action.rationale,
+                        payload: { href: item.action.href },
+                      });
+                    }}
+                    onOpenAction={() => {
+                      if (!brief.nextAction) return;
+                      void handleAction({
+                        id: brief.nextAction.id,
+                        type: brief.nextAction.type,
+                        title: brief.nextAction.title,
+                        rationale: brief.nextAction.rationale,
+                        payload: { href: brief.nextAction.href },
+                      });
+                    }}
+                  />
+                ) : null}
+                {messages.length === 0 ? emptyState : null}
+              </View>
+            }
             ListFooterComponent={footerExtras}
             renderItem={({ item, index }) => (
               <Animated.View
@@ -521,10 +600,8 @@ export default function Coach() {
                   multiline
                   blurOnSubmit={false}
                   onFocus={() => {
-                    setKeyboardVisible(true);
                     scrollToLatest(true);
                   }}
-                  onBlur={() => setKeyboardVisible(false)}
                   onSubmitEditing={() => {
                     if (Platform.OS !== 'ios') void send();
                   }}
@@ -583,7 +660,7 @@ export default function Coach() {
               paddingBottom: Math.max(insets.bottom, 20),
             }}
           >
-            <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '800' }}>Coach tools</Text>
+            <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '900', fontStyle: 'italic' }}>Coach tools</Text>
             <Text style={{ color: theme.muted, marginTop: 6, marginBottom: 16, lineHeight: 19 }}>
               Jump into logs and plans without leaving the conversation.
             </Text>
@@ -649,7 +726,7 @@ export default function Coach() {
               paddingBottom: Math.max(insets.bottom, 20),
             }}
           >
-            <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '800' }}>Coach memory</Text>
+            <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '900', fontStyle: 'italic' }}>Coach memory</Text>
             <Text style={{ color: theme.muted, marginTop: 6, marginBottom: 14, lineHeight: 19 }}>
               Facts remembered from your profile and conversations. Used to personalize coaching.
             </Text>
@@ -702,6 +779,14 @@ export default function Coach() {
 const styles = StyleSheet.create({
   header: {
     paddingBottom: 14,
+  },
+  edgeBackHit: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 28,
+    zIndex: 40,
   },
   coachHeader: {
     flexDirection: 'row',

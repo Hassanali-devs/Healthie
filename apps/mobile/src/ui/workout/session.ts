@@ -1,14 +1,19 @@
 import { displayWeight, exerciseById } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import type { LoggedSet, SessionBlock, SessionRecord } from '../../data/db';
-import { exerciseStillKey, hasExercisePhoto, type PhotoKey } from '../photos';
+import {
+  exerciseStillKey,
+  hasExercisePhoto,
+  resolveExerciseMediaId,
+  themedExerciseFallback,
+  type PhotoKey,
+} from '../photos';
 
 export type Units = 'metric' | 'imperial';
 
-/** Starting or resuming a workout lands on the full-screen session clock, with the set logger one step back. */
+/** Starting or resuming a workout lands straight in the player: a fresh session opens on its 3-2-1 lead-in. */
 export function openSession(sessionId: string) {
   router.push(`/workout/active/${sessionId}`);
-  router.push('/workout/rest');
 }
 
 /** The exercise being worked: the first one with an open set, otherwise the last. */
@@ -34,8 +39,15 @@ export function blockMuscle(block: SessionBlock | undefined): string | undefined
 /** Photo key for Stage/Backdrop — prefers a FLEX exercise still id when available. */
 export function blockPhoto(block: SessionBlock | undefined, fallback: PhotoKey = 'woman_lift'): string {
   if (!block) return fallback;
-  if (hasExercisePhoto(block.exerciseId)) return block.exerciseId;
+  const resolved = resolveExerciseMediaId(block.exerciseId);
+  if (hasExercisePhoto(resolved)) return resolved;
   const exercise = exerciseById(block.exerciseId);
+  const themed = themedExerciseFallback(
+    block.exerciseId,
+    exercise?.primaryMuscle ?? blockMuscle(block),
+    exercise?.pattern,
+  );
+  if (themed) return themed;
   return exerciseStillKey(block.name, exercise?.primaryMuscle ?? blockMuscle(block), exercise?.pattern);
 }
 

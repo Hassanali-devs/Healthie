@@ -3,10 +3,12 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { getActiveSession, type SessionRecord } from '@/src/data/db';
+import { syncWorkoutLiveActivity } from '@/src/liveActivities/workoutLive';
 import { useApp } from '@/src/state/app';
 import { wallClockMs } from '@/src/time';
 import { Stage, StageCTA, StageLink, leaveStage, useStageMetrics } from '@/src/ui/cinematic';
 import { RestRing, SessionRing, blockPhoto, currentBlock, lastCompleted } from '@/src/ui/workout';
+import { VoiceToggle } from '@/src/voice';
 
 const CHAPTERS = [{ id: 'rest', label: 'Rest' }];
 const LIVE = [{ id: 'live', label: 'Live' }];
@@ -40,6 +42,11 @@ export default function Rest() {
   const total = lastCompleted(session)?.block.restSeconds ?? block?.restSeconds ?? 0;
   const resting = remaining > 0;
   const running = live && !!nextSet;
+
+  useEffect(() => {
+    if (!session) return;
+    syncWorkoutLiveActivity(session, resting ? 1_000 : 15_000);
+  }, [session, now, resting]);
   const sets = session?.exercises.flatMap((exercise) => exercise.sets) ?? [];
   const logged = sets.filter((set) => set.completedAt).length;
   const elapsed = session && now ? Math.floor((now - Date.parse(session.startedAt)) / 1000) : 0;
@@ -50,6 +57,16 @@ export default function Rest() {
     else if (sessionId) router.replace(`/workout/active/${sessionId}`);
     else router.replace('/(tabs)/today');
   }
+
+  // A rest that runs out here hands straight back to the player, where the next set's clock is already going.
+  const restOver = !live && !!session && !!deadline && !!now && now >= deadline && !!nextSet;
+  useEffect(() => {
+    if (!restOver) return;
+    const back = setTimeout(() => {
+      if (router.canGoBack()) router.back();
+    }, 1400);
+    return () => clearTimeout(back);
+  }, [restOver]);
 
   if (session === undefined) return <View style={styles.blank} />;
 
@@ -70,6 +87,7 @@ export default function Rest() {
               : 'No workout is running right now.',
       }}
       onBack={leaveStage}
+      topAccessory={<VoiceToggle />}
       footer={
         <StageCTA
           id={running ? 'start' : 'back'}

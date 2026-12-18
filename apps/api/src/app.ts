@@ -5,6 +5,7 @@ import {
   snapAnalyzeRequestSchema,
 } from '@flex/contracts';
 import {
+  buildWeeklyDietPlan,
   buildWeeklyPlan,
   coachConversation,
   EXERCISES,
@@ -12,6 +13,7 @@ import {
   type Equipment,
   type Experience,
   type Goal,
+  type WeeklyPlan,
 } from '@flex/fitness-engine';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { requireSnapAuth } from './auth.js';
@@ -19,6 +21,7 @@ import { generateCoachMessage } from './llmCoach.js';
 import { analyzeMealPhoto } from './mealVision.js';
 import { analyzeSnap, lookupBarcodeProduct } from './snapVision.js';
 import { transcribeCoachAudio } from './transcribe.js';
+import { searchUsdaFdc, usdaApiKey } from './usdaFdc.js';
 
 export function buildApp(): FastifyInstance {
   const app = Fastify({
@@ -40,6 +43,20 @@ export function buildApp(): FastifyInstance {
 
   app.get('/v1/foods/search', async (request) => {
     const query = (request.query as { q?: string }).q ?? '';
+    const key = usdaApiKey();
+    if (key) {
+      try {
+        const foods = await searchUsdaFdc(query, key);
+        return {
+          source: 'usda-fdc',
+          notice:
+            'Nutrient values from USDA FoodData Central. Allergen completeness is not guaranteed — verify labels.',
+          foods,
+        };
+      } catch {
+        // Fall through to fixtures when USDA is unreachable.
+      }
+    }
     return {
       source: 'fixture-approximate',
       notice: 'USDA is not configured. These are labeled approximate fixtures, not verified database records.',
@@ -68,6 +85,45 @@ export function buildApp(): FastifyInstance {
       return { plan, status: 'proposed', applied: false };
     } catch (error) {
       return reply.code(400).send({ error: 'plan_rejected', message: error instanceof Error ? error.message : 'Could not build a plan.' });
+    }
+  });
+
+  app.post('/v1/meal-plans/propose', async (request, reply) => {
+    const body = request.body as {
+      allergens?: string[];
+      dietPattern?: string;
+      goal?: Goal;
+      conditionIds?: string[];
+      targetKcal?: number | null;
+      proteinG?: number | null;
+      hideCalories?: boolean;
+      trainingPlan?: WeeklyPlan | null;
+      journeyId?: string | null;
+      fuelFocus?: string | null;
+      mealsPerDay?: 3 | 4;
+      weekKey?: string;
+    };
+    try {
+      const plan = buildWeeklyDietPlan({
+        allergens: body.allergens ?? [],
+        dietPattern: body.dietPattern,
+        goal: body.goal ?? 'fitness',
+        conditionIds: body.conditionIds,
+        targetKcal: body.targetKcal ?? null,
+        proteinG: body.proteinG ?? null,
+        hideCalories: !!body.hideCalories,
+        trainingPlan: body.trainingPlan ?? null,
+        journeyId: body.journeyId ?? null,
+        fuelFocus: body.fuelFocus ?? null,
+        mealsPerDay: body.mealsPerDay ?? 4,
+        weekKey: body.weekKey,
+      });
+      return { plan, status: 'proposed', applied: false };
+    } catch (error) {
+      return reply.code(400).send({
+        error: 'meal_plan_rejected',
+        message: error instanceof Error ? error.message : 'Could not build a meal plan.',
+      });
     }
   });
 
@@ -132,6 +188,14 @@ export function buildApp(): FastifyInstance {
       memoryNotes: parsed.data.memoryNotes,
       userSnapshot: parsed.data.userSnapshot,
       recentSnaps: parsed.data.recentSnaps,
+      hasDietPlan: parsed.data.hasDietPlan,
+      dietPlanSummary: parsed.data.dietPlanSummary ?? null,
+      plannedMealSlotsToday: parsed.data.plannedMealSlotsToday,
+      matchedMealSlotsToday: parsed.data.matchedMealSlotsToday,
+      commitments: parsed.data.commitments,
+      followUpsDue: parsed.data.followUpsDue,
+      hideCalories: parsed.data.hideCalories,
+      suggestedDietSwap: parsed.data.suggestedDietSwap ?? null,
     };
     const local = coachConversation(context);
     // Urgent/caution safety never goes through the LLM.

@@ -37,7 +37,6 @@ export function BalanceHero({
         ) : null}
       </View>
       <Text style={[styles.headline, { color: theme.ink }]}>{balance.headline}</Text>
-      <Text style={[styles.detail, { color: theme.muted }]}>{balance.detail}</Text>
       {balance.progress != null ? (
         <View style={styles.meter}>
           <View style={[styles.track, { backgroundColor: theme.input }]}>
@@ -56,6 +55,8 @@ export function BalanceHero({
             </View>
           ) : null}
         </View>
+      ) : balance.detail ? (
+        <Text style={[styles.detail, { color: theme.muted }]}>{balance.detail}</Text>
       ) : null}
     </View>
   );
@@ -81,7 +82,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 999,
   },
-  headline: { fontSize: 30, fontWeight: '800', letterSpacing: -1, marginTop: 10 },
+  headline: { fontSize: 30, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1, marginTop: 10 },
   detail: { marginTop: 8, lineHeight: 20, fontSize: 14 },
   meter: { marginTop: 18 },
   track: { height: 6, borderRadius: 999, overflow: 'hidden' },

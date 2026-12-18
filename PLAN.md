@@ -15,9 +15,9 @@ Updated 14 Dec 2026 after the first runnable slice. Reference IDs stay stable. P
 |---|---|---|
 | 0 Foundation | Monorepo, tokens, routes, theme, CI workflow | `pnpm test` 16 passing, `pnpm --filter @flex/mobile typecheck` clean. Native device build not run. |
 | 1 Training alpha | Onboarding, plan confirm, offline set logging | Implemented on device SQLite. Not verified on a physical phone. |
-| 1 Health alpha | HealthKit and Health Connect read | Blocked. Native modules are not linked. UI records `error` / `unsupported`. |
-| 2 Nutrition | Search, servings, diary, water, targets | Local fixtures only. USDA not configured. |
-| 3 Coach | Proposals require apply | On-device rules only. |
+| 1 Health alpha | HealthKit and Health Connect read | Adapters exist; step cursors + coach cites local aggregates. Device proof required on a physical iPhone. |
+| 2 Nutrition | Search, servings, diary, water, targets | Fixtures offline; USDA FDC via API when `USDA_FDC_API_KEY` is set. |
+| 3 Coach | Proposals require apply; firm stance (no default shorten); diet plan + brief | On-device rules + optional LLM; brief on Coach/Today. |
 | 4 Sensors | Write-back, pose | Not implemented. |
 | 5 Launch | Store, export/delete, privacy copy | Export and local delete work. Store billing does not. Do not submit. |
 
@@ -39,10 +39,10 @@ Updated 14 Dec 2026 after the first runnable slice. Reference IDs stay stable. P
 | 12 | `/(tabs)/fuel` | Confirmed meals only. | Nutrient tests |
 | 13 | `/nutrition/scan` | No upload and no invented foods. Manual path works. | Not implemented vision |
 | 14 | `/nutrition/scan/review` | Empty review. Does not log a guess. | Not implemented vision |
-| 15 | `/nutrition/meal-plan` | Allergen filter, explicit add. | Recipe tests |
+| 15 | `/nutrition/meal-plan` | Versioned weekly diet plan: generate/accept, train/rest coupling, swap, log planned, groceries from active plan. | Diet plan engine tests |
 | 16 | `/(tabs)/progress` | Weight trend from saved weigh-ins. | Not device-tested |
 | 17 | `/recovery` | Check-in only. Sleep called unavailable. | Readiness test |
-| 18 | `/(tabs)/coach` | On-device reply from real counts. | `coachReply` tests |
+| 18 | `/(tabs)/coach` | Firm coach stance + daily brief triage; diet/train gaps named first; ease only on request. | `coachConversation` / brief tests |
 | 19 | `/settings/health` | Platform rows. No connected badge. | Not device-tested |
 | 20 | `/settings` | Profile, links, logout. | Not device-tested |
 | 21 | `/(auth)/sign-in` | Local credentials. | Not device-tested |
@@ -52,7 +52,7 @@ Updated 14 Dec 2026 after the first runnable slice. Reference IDs stay stable. P
 | 25 | `/(onboarding)/training` | Equipment, days, duration. | Plan tests |
 | 26 | `/(onboarding)/constraints` | Optional tags. Not a diagnosis. | Knee-filter test |
 | 27 | `/(onboarding)/nutrition` | Allergens hard-filter recipes. | Allergen test |
-| 28 | `/(onboarding)/permissions` | Continue without health. | Not device-tested |
+| 28 | `/(onboarding)/permissions` | Optional Connect Apple Health + continue without. | Device proof pending |
 | 29 | `/workout/template/[id]` | Plan day preview and start. | Not device-tested |
 | 30 | `/workout/builder` | Saves a template. Starting that template from Train is not wired yet. | Partial |
 | 31 | `/exercise/filters` | Combine and reset. | Not device-tested |
@@ -63,7 +63,7 @@ Updated 14 Dec 2026 after the first runnable slice. Reference IDs stay stable. P
 | 36 | `/workout/history/[id]` | Snapshot plus delete. | Not device-tested |
 | 37 | `/workout/records` | Same exercise and rep count only. | `comparableRecord` test |
 | 38 | `/workout/form/setup` | Explains the feature is off. | Not implemented |
-| 39 | `/nutrition/search` | Local fixtures, source labeled. | API search test |
+| 39 | `/nutrition/search` | Merges API (USDA when keyed) with local customs; caches USDA rows. | API + mapping tests |
 | 40 | `/nutrition/barcode` | No camera read and no guessed product. | Not implemented |
 | 41 | `/nutrition/food/[id]` | Grams recalculate before save. | `nutrientsForGrams` test |
 | 42 | `/nutrition/custom-food` | Rejects negative nutrients. | Not device-tested |
@@ -77,11 +77,11 @@ Updated 14 Dec 2026 after the first runnable slice. Reference IDs stay stable. P
 | 50 | `/progress/photos` | No picker and no upload in this run. Delete path exists. | Partial |
 | 51 | `/progress/activity` | Missing source, not zeros. | Not device-tested |
 | 52 | `/recovery/check-in` | Saved. Does not change the plan. | Not device-tested |
-| 53 | `/settings/health/apple` | Does not claim a HealthKit grant. | Blocked on native module |
+| 53 | `/settings/health/apple` | HealthKit adapter linked; connect only after a verified read. | Device proof pending |
 | 54 | `/settings/health/samsung` | Health Connect and direct SDK both described as unavailable. | Blocked |
 | 55 | `/settings/health/permissions` | Preferences are not OS grants. | Not device-tested |
 | 56 | `/settings/health/sync` | Retry stores the error. No fake samples. | Not device-tested |
-| 57 | `/settings/notifications` | Preferences saved. No system prompt and no scheduled notification. | Partial |
+| 57 | `/settings/notifications` | Local `expo-notifications` schedules meal/workout/health + diet follow-up nudges; reschedules on launch. Remote APNs/FCM blocked until store push credentials. | Partial (local only) |
 | 58 | `/coach/proposal/[id]` | Apply writes a new plan version. 7-day stale proposals cannot apply. | Not device-tested |
 | 59 | `/billing/subscribe` | No price and no purchase. | Blocked on store setup |
 | 60 | `/settings/privacy` | Local export and delete. | Not device-tested |
@@ -90,11 +90,12 @@ Updated 14 Dec 2026 after the first runnable slice. Reference IDs stay stable. P
 
 ## Blockers
 
-1. No physical iPhone or Android run, so HealthKit and Health Connect stay out.
-2. No Supabase project, USDA key, mail provider, or store products.
-3. Exercise text is draft. Do not treat it as trainer-approved instruction.
-4. Password hashing is salted SHA-256 for a single device, not a production KDF.
+1. Physical iPhone Release install + Health connect proof still required for HealthKit acceptance.
+2. USDA live search needs `USDA_FDC_API_KEY`; without it fixtures remain the offline fallback.
+3. Remote push (APNs/FCM) blocked until store push credentials; local nudges only.
+4. Exercise text is draft. Do not treat it as trainer-approved instruction.
+5. Password hashing is salted SHA-256 for a single device, not a production KDF.
 
 ## Next
 
-Wire the custom template into Train, add the image picker for progress photos behind an explicit consent control, then a development build that links Health Connect and HealthKit without marking either connected until a real read succeeds.
+Device QA: Release install on a connected iPhone, smoke meal-plan / coach brief / proposal / notifications / Health connect. Apply Supabase `004_diet_plans.sql` when a project is configured.

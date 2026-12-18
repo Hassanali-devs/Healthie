@@ -1,5 +1,16 @@
+import { useEvent } from 'expo';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, type ReactNode } from 'react';
-import { Image, StyleSheet, Text, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ImageSourcePropType,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -131,7 +142,7 @@ export function SceneBanner({
             {eyebrow}
           </Text>
         ) : null}
-        <Text style={{ color: '#FFFFFF', fontSize: 24, fontWeight: '800', letterSpacing: -0.6 }}>{title}</Text>
+        <Text style={{ color: '#FFFFFF', fontSize: 24, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6 }}>{title}</Text>
         {body ? <Text style={{ color: 'rgba(255,255,255,0.78)', marginTop: 4, lineHeight: 18 }}>{body}</Text> : null}
       </View>
     </LivingPhoto>
@@ -141,7 +152,6 @@ export function SceneBanner({
 /** Photo framed like a demo reel — honest still, play cue for realism. */
 export function DemoStill({
   source,
-  label = 'Preview still',
   height = 210,
   onPressAffordance,
 }: {
@@ -153,9 +163,6 @@ export function DemoStill({
   return (
     <LivingPhoto source={source} style={{ height, borderRadius: 28, marginBottom: 14 }} intensity={0.85}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.28)' }]} />
-      <View style={styles.demoBadge}>
-        <Text style={styles.demoBadgeText}>{label}</Text>
-      </View>
       {onPressAffordance !== false ? (
         <View style={styles.playWrap}>
           <View style={styles.play}>
@@ -166,6 +173,58 @@ export function DemoStill({
         </View>
       ) : null}
     </LivingPhoto>
+  );
+}
+
+/** Looping muted exercise demo from a FLEX still. Tap to pause/play. */
+export function DemoVideo({
+  source,
+  poster,
+  label = 'Exercise demo',
+  height = 210,
+}: {
+  source: number;
+  /** Still shown under the video while the first frame buffers. */
+  poster: ImageSourcePropType;
+  label?: string;
+  height?: number;
+}) {
+  const reduceMotion = useReducedMotion();
+  const player = useVideoPlayer(source, (instance) => {
+    instance.loop = true;
+    instance.muted = true;
+    if (!reduceMotion) instance.play();
+  });
+  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+
+  return (
+    <View style={[styles.videoShell, { height }]}>
+      <Image source={poster} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
+      <VideoView
+        style={StyleSheet.absoluteFill}
+        player={player}
+        contentFit="cover"
+        nativeControls={false}
+        accessibilityLabel={label}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={isPlaying ? 'Pause demo' : 'Play demo'}
+        onPress={() => {
+          if (isPlaying) player.pause();
+          else player.play();
+        }}
+        style={styles.playWrap}
+      >
+        {isPlaying ? null : (
+          <View style={styles.play}>
+            <Svg width={22} height={22} viewBox="0 0 24 24" fill="#0A0A0A">
+              <Path d="M8 5v14l11-7z" />
+            </Svg>
+          </View>
+        )}
+      </Pressable>
+    </View>
   );
 }
 
@@ -186,7 +245,7 @@ export function MediaTile({
     <LivingPhoto source={source} style={{ minHeight: 112, borderRadius: 24, marginBottom: 10 }} intensity={0.55}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.42)' }]} />
       <View style={{ flex: 1, padding: 14, justifyContent: 'flex-end' }}>
-        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16 }}>{title}</Text>
+        <Text style={{ color: '#FFFFFF', fontWeight: '900', fontStyle: 'italic', fontSize: 17, letterSpacing: -0.3 }}>{title}</Text>
         {body ? <Text style={{ color: 'rgba(255,255,255,0.72)', marginTop: 2, fontSize: 12 }}>{body}</Text> : null}
       </View>
     </LivingPhoto>
@@ -378,16 +437,13 @@ const styles = StyleSheet.create({
   fillImage: { width: '120%', height: '120%', marginLeft: '-10%', marginTop: '-10%' },
   fillTop: { marginTop: 0 },
   pinTop: { transformOrigin: 'top' },
-  demoBadge: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
+  videoShell: {
+    overflow: 'hidden',
+    position: 'relative',
+    borderRadius: 28,
+    marginBottom: 14,
+    backgroundColor: '#0A0A0A',
   },
-  demoBadgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
   playWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   play: {
     width: 56,

@@ -1,11 +1,15 @@
 import {
   conditionCoachLines,
+  dietDayForWeekday,
   energyBalance,
   exerciseById,
   journeyById,
   phaseForWeek,
+  recipeById,
+  suggestDietSwaps,
   type CoachContext,
   type Goal,
+  type MealType,
 } from '@flex/fitness-engine';
 import type * as SQLite from 'expo-sqlite';
 import { memoryLinesForCoach, refreshCoachMemory } from './coachMemory';
@@ -13,16 +17,22 @@ import {
   countCompletedSessions,
   getActiveJourneyEnrollment,
   getActiveSession,
+  getCurrentDietPlan,
+  getDailyAggregate,
+  getDietPlanAdherence,
   getTargets,
   latestBp,
   latestCheckIn,
   latestGlucose,
   latestMedCheckIn,
   latestSleep,
+  listCoachCommitments,
+  listCoachFollowUpsDue,
   listMeals,
   listMessages,
   listSessions,
   listSnaps,
+  refreshDietFollowUps,
   syncJourneyEnrollmentWeek,
   waterTotal,
   type Profile,
@@ -43,6 +53,7 @@ export async function buildCoachContext(input: {
 
   const week = currentWeek();
   const today = todayISO();
+  await refreshDietFollowUps(db, userId, today);
   const [
     completed,
     meals,
@@ -59,6 +70,13 @@ export async function buildCoachContext(input: {
     memoryNotes,
     snaps,
     journeyEnrollment,
+    dietPlan,
+    dietAdherence,
+    commitments,
+    followUpsDue,
+    stepsAgg,
+    sleepAgg,
+    glucoseAgg,
   ] = await Promise.all([
     countCompletedSessions(db, userId, week.from, week.to),
     listMeals(db, userId, today, today),
@@ -75,6 +93,13 @@ export async function buildCoachContext(input: {
     memoryLinesForCoach(db, userId),
     listSnaps(db, userId, 8),
     getActiveJourneyEnrollment(db, userId),
+    getCurrentDietPlan(db, userId),
+    getDietPlanAdherence(db, userId, today),
+    listCoachCommitments(db, userId),
+    listCoachFollowUpsDue(db, userId),
+    getDailyAggregate(db, userId, today, 'steps'),
+    getDailyAggregate(db, userId, today, 'sleep'),
+    getDailyAggregate(db, userId, today, 'blood_glucose'),
   ]);
 
   let activeJourney: CoachContext['activeJourney'] = null;
@@ -110,6 +135,35 @@ export async function buildCoachContext(input: {
 
   const weekday = new Date().getDay(); // 0 Sun
   const planIndex = weekday === 0 ? 6 : weekday - 1;
+  const loggedFoodIds = new Set(meals.map((meal) => meal.foodId));
+  const dietDay = dietPlan ? dietDayForWeekday(dietPlan.plan, planIndex) : null;
+  let suggestedDietSwap: CoachContext['suggestedDietSwap'] = null;
+  if (dietPlan && dietDay) {
+    const unmatched = dietDay.slots.find((slot) => {
+      const recipe = recipeById(slot.recipeId);
+      return !recipe?.items.some((item) => loggedFoodIds.has(item.foodId));
+    });
+    const focusSlot =
+      unmatched ??
+      dietDay.slots.find((slot) => slot.mealType === 'Lunch') ??
+      dietDay.slots[0] ??
+      null;
+    if (focusSlot) {
+      const swap = suggestDietSwaps(dietPlan.plan, planIndex, focusSlot.mealType as MealType, { limit: 1 })[0];
+      const fromRecipe = recipeById(focusSlot.recipeId);
+      if (swap && fromRecipe) {
+        suggestedDietSwap = {
+          weekday: planIndex,
+          mealType: focusSlot.mealType,
+          fromRecipeId: focusSlot.recipeId,
+          fromRecipeName: fromRecipe.name,
+          recipeId: swap.recipeId,
+          recipeName: swap.name,
+          servings: swap.servings,
+        };
+      }
+    }
+  }
   const todayDay = plan?.plan.days[planIndex] ?? null;
   const todayPlan = todayDay
     ? {
@@ -156,9 +210,21 @@ export async function buildCoachContext(input: {
       loggedKcal: balance.loggedKcal,
       targetKcal: balance.targetKcal,
     },
-    latestGlucoseLabel: glucose ? `${Math.round(glucose.mgDl)} mg/dL` : null,
+    latestGlucoseLabel:
+      glucoseAgg && glucoseAgg.value > 0
+        ? `${Math.round(glucoseAgg.value)} mg/dL`
+        : glucose
+          ? `${Math.round(glucose.mgDl)} mg/dL`
+          : null,
     latestBpLabel: bp ? `${bp.systolic}/${bp.diastolic}` : null,
-    latestSleepLabel: sleep ? `${sleep.hours}h` : null,
+    latestSleepLabel:
+      sleepAgg && sleepAgg.value > 0
+        ? `${Math.round(sleepAgg.value * 10) / 10}h`
+        : sleep
+          ? `${sleep.hours}h`
+          : null,
+    latestStepsLabel:
+      stepsAgg && stepsAgg.value > 0 ? `${Math.round(stepsAgg.value).toLocaleString()} today` : null,
     medRhythmToday: !!medCheck && medCheck.localDate === today,
     experience: profile?.experience ?? null,
     daysPerWeek: profile?.daysPerWeek ?? null,
@@ -210,5 +276,15 @@ export async function buildCoachContext(input: {
         localDate: snap.localDate,
       };
     }),
+    hasDietPlan: !!dietPlan,
+    dietPlanSummary: dietPlan
+      ? `Diet plan v${dietPlan.version} (${dietPlan.weekKey}): today ${dietAdherence.matchedSlots}/${dietAdherence.plannedSlots} slots matched.`
+      : null,
+    plannedMealSlotsToday: dietAdherence.plannedSlots,
+    matchedMealSlotsToday: dietAdherence.matchedSlots,
+    commitments,
+    followUpsDue,
+    hideCalories: !!(profile?.hideCalorieTargets || targets?.hideCalories),
+    suggestedDietSwap,
   };
 }

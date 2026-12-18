@@ -3,8 +3,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import {
-  addProposal,
-  averageSleepHours,
+  averageDailySteps,
+  averageSleepHoursWithSource,
   countCheckIns,
   countCompletedSessions,
   countGlucoseLogs,
@@ -14,6 +14,7 @@ import {
 } from '@/src/data/db';
 import { currentWeek } from '@/src/data/dates';
 import { markWeeklyReportViewed } from '@/src/gamification';
+import { hasRequestedHealthAccess, runHealthSync } from '@/src/health/sync';
 import { useApp } from '@/src/state/app';
 import { Button, Card, Screen, StackHeader, Title } from '@/src/ui/kit';
 import { SceneBanner } from '@/src/ui/media';
@@ -35,10 +36,11 @@ export default function Weekly() {
       listMeals(db, account.id, week.from, week.to),
       countCheckIns(db, account.id, week.from, week.to),
       getTargets(db, account.id),
-      averageSleepHours(db, account.id, week.from, week.to),
+      averageSleepHoursWithSource(db, account.id, week.from, week.to),
       countMedCheckIns(db, account.id, week.from, week.to),
       countGlucoseLogs(db, account.id, week.from, week.to),
-    ]).then(([completed, meals, checkIns, targets, avgSleep, medCheckIns, glucoseLogs]) => {
+      averageDailySteps(db, account.id, week.from, week.to),
+    ]).then(([completed, meals, checkIns, targets, sleep, medCheckIns, glucoseLogs, stepAvg]) => {
       const days = new Set(meals.map((meal) => meal.localDate));
       const planned = plan?.plan.days.filter((day) => day.kind === 'training').length ?? 0;
       const insight = buildWeeklyInsight({
@@ -49,10 +51,10 @@ export default function Weekly() {
         mealDaysLogged: days.size,
         daysInRange: 7,
         checkIns,
-        sleepHours: avgSleep,
-        sleepSource: avgSleep == null ? null : 'manual',
-        steps: null,
-        stepsSource: null,
+        sleepHours: sleep.average,
+        sleepSource: sleep.source,
+        steps: stepAvg.average,
+        stepsSource: stepAvg.source,
       });
       setBody(insight);
       const totals = sumNutrients(meals.map((meal) => ({ kcal: meal.kcal, proteinG: meal.proteinG, carbsG: meal.carbsG, fatG: meal.fatG })));
@@ -72,7 +74,7 @@ export default function Weekly() {
           conditionIds: profile?.conditionIds,
           avgKcal: balance.status === 'hidden' ? null : avgKcal,
           targetKcal: targets?.kcal ?? null,
-          avgSleepHours: avgSleep,
+          avgSleepHours: sleep.average,
           medCheckIns,
           glucoseLogs,
         }),
@@ -82,10 +84,17 @@ export default function Weekly() {
 
   useFocusEffect(
     useCallback(() => {
-      load();
-      if (db && account) {
-        void markWeeklyReportViewed(db, account.id, `${week.from}_${week.to}`);
+      if (!db || !account) {
+        load();
+        return;
       }
+      void (async () => {
+        if (await hasRequestedHealthAccess(db, account.id)) {
+          await runHealthSync(db, account.id);
+        }
+        load();
+        void markWeeklyReportViewed(db, account.id, `${week.from}_${week.to}`);
+      })();
     }, [load, db, account, week.from, week.to]),
   );
 
@@ -112,7 +121,7 @@ export default function Weekly() {
             }}
           >
             <Text style={{ color: 'rgba(10,10,10,0.55)', fontSize: 11, fontWeight: '800', letterSpacing: 1.1 }}>WEEKLY HEALTH REVIEW</Text>
-            <Text style={{ color: theme.onPrimary, fontSize: 26, fontWeight: '800', letterSpacing: -0.6, marginTop: 8 }}>{review.title}</Text>
+            <Text style={{ color: theme.onPrimary, fontSize: 26, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6, marginTop: 8 }}>{review.title}</Text>
             <Text style={{ color: 'rgba(10,10,10,0.72)', marginTop: 8, lineHeight: 20 }}>{review.summary}</Text>
             {review.bullets.map((bullet) => (
               <Text key={bullet} style={{ color: theme.onPrimary, marginTop: 10, fontWeight: '600' }}>
@@ -147,7 +156,10 @@ export default function Weekly() {
           </Text>
           <Text style={{ color: theme.muted, marginTop: 8 }}>{body.recovery.note}</Text>
           <Text style={{ color: theme.muted, marginTop: 8 }}>
-            Steps: {body.activity.steps === null ? 'unavailable' : body.activity.steps}
+            Steps:{' '}
+            {body.activity.steps === null
+              ? 'unavailable'
+              : `${body.activity.steps.toLocaleString('en-US')}/day avg${body.activity.source ? ` · ${body.activity.source}` : ''}`}
           </Text>
           {body.gaps.map((gap) => (
             <Text key={gap} style={{ color: theme.muted, marginTop: 6 }}>
@@ -159,20 +171,17 @@ export default function Weekly() {
 
       {body?.proposal ? (
         <Button
-          label="Review suggestion"
-          onPress={async () => {
-            if (!db || !account || !body.proposal) return;
-            const id = await addProposal(db, account.id, {
-              kind: 'weekly',
-              title: body.proposal.title,
-              rationale: body.proposal.rationale,
-              payload: {},
-            });
-            router.push(`/coach/proposal/${id}`);
+          label={/fuel|meal/i.test(body.proposal.title) ? 'Open coach on fuel' : 'Ask coach to hold the plan'}
+          onPress={() => {
+            if (/fuel|meal/i.test(body.proposal?.title ?? '')) {
+              router.push('/(tabs)/coach');
+              return;
+            }
+            router.push('/(tabs)/coach');
           }}
         />
       ) : (
-        <Text style={{ color: theme.muted }}>No change is suggested from the logs in this range.</Text>
+        <Text style={{ color: theme.muted }}>No gaps flagged from the logs in this range.</Text>
       )}
     </Screen>
   );

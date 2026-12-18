@@ -19,9 +19,9 @@ export function ProposalActionCard({
 }) {
   const theme = useTheme();
   const eyebrow =
-    action.type === 'adjust-session' || action.type === 'weekly'
+    action.type === 'adjust-session' || action.type === 'weekly' || action.type === 'adjust-diet'
       ? 'PROPOSAL'
-      : action.type === 'log-meal'
+      : action.type === 'log-meal' || action.type === 'open-diet'
         ? 'FUEL'
         : action.type === 'open-recovery'
           ? 'RECOVERY'
@@ -46,7 +46,6 @@ export function ProposalActionCard({
       <Text style={{ color: theme.ink, fontSize: 18, fontWeight: '800', marginTop: 6, letterSpacing: -0.3 }}>
         {action.title}
       </Text>
-      <Text style={{ color: theme.muted, marginTop: 6, lineHeight: 19 }}>{action.rationale}</Text>
       <View
         style={{
           marginTop: 12,
@@ -58,7 +57,9 @@ export function ProposalActionCard({
         }}
       >
         <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 13 }}>
-          {action.type === 'adjust-session' || action.type === 'weekly' ? 'Review proposal' : 'Open'}
+          {action.type === 'adjust-session' || action.type === 'weekly' || action.type === 'adjust-diet'
+            ? 'Review proposal'
+            : 'Open'}
         </Text>
       </View>
     </PressScale>

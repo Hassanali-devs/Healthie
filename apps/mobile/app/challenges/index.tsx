@@ -84,7 +84,7 @@ export default function ChallengesIndex() {
                   <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.1 }}>
                     {completed ? 'EARNED' : 'REWARD BADGE'}
                   </Text>
-                  <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '800', marginTop: 4 }} numberOfLines={1}>
+                  <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '900', fontStyle: 'italic', marginTop: 4 }} numberOfLines={1}>
                     {row.title}
                   </Text>
                   <Text style={{ color: theme.muted, marginTop: 6, lineHeight: 19 }} numberOfLines={2}>

@@ -75,11 +75,8 @@ export default function Train() {
     <TabScreen>
       <StaggerItem index={0}>
         <Text style={{ color: theme.muted, fontSize: 13, marginBottom: 4 }}>Explore</Text>
-        <Text accessibilityRole="header" style={{ color: theme.ink, fontSize: titleSize, fontWeight: '800', letterSpacing: -1.2 }}>
+        <Text accessibilityRole="header" style={{ color: theme.ink, fontSize: titleSize, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1.2 }}>
           Train
-        </Text>
-        <Text style={{ color: theme.muted, marginTop: 6, marginBottom: 14 }}>
-          Multi-week journeys and a session library
         </Text>
       </StaggerItem>
 
@@ -95,7 +92,7 @@ export default function Train() {
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '700', letterSpacing: 0.8 }}>TODAY’S PLAN</Text>
                 <Text style={{ color: theme.ink, fontWeight: '800', fontSize: 16 }} numberOfLines={1}>{current.label}</Text>
-                <Text style={{ color: theme.muted }} numberOfLines={1}>{current.minutes} min · {current.exerciseIds.length} exercises</Text>
+                <Text style={{ color: theme.muted }} numberOfLines={1}>{current.minutes} min</Text>
               </View>
               <Icon name="train" color={theme.primary} />
             </View>
@@ -104,9 +101,8 @@ export default function Train() {
       ) : null}
 
       <StaggerItem index={2}>
-        <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.1, marginBottom: 4 }}>FEATURED JOURNEYS</Text>
-        <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '800', letterSpacing: -0.6, marginBottom: 12 }}>
-          Transformation tracks
+        <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6, marginBottom: 12 }}>
+          Journeys
         </Text>
       </StaggerItem>
 
@@ -152,7 +148,7 @@ export default function Train() {
                 <StaggerItem key={journey.id} index={5 + index}>
                   <RowProgramCard
                     title={journey.title}
-                    subtitle={`${journey.durationWeeks} weeks · ${journey.minutesPerSession} min · ${journey.outcomeFocus}`}
+                    subtitle={`${journey.durationWeeks} wk · ${journey.minutesPerSession} min`}
                     intensity={journey.level}
                     image={journeyStill(journey)}
                     onPress={() => router.push(`/workout/journey/${journey.id}`)}
@@ -166,7 +162,7 @@ export default function Train() {
       />
 
       <StaggerItem index={7}>
-        <Text style={{ color: theme.ink, fontSize: 18, fontWeight: '700', marginTop: 4, marginBottom: 10 }}>
+        <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6, marginTop: 4, marginBottom: 10 }}>
           All journeys
         </Text>
       </StaggerItem>
@@ -183,7 +179,7 @@ export default function Train() {
             <StaggerItem key={`journey-${journey.id}`} index={8 + (index % 6)}>
               <RowProgramCard
                 title={journey.title}
-                subtitle={`${journey.durationWeeks} weeks · ${journey.level} · ${journey.outcomeFocus}`}
+                subtitle={`${journey.durationWeeks} wk · ${journey.level}`}
                 intensity={journey.level}
                 image={journeyStill(journey)}
                 onPress={() => router.push(`/workout/journey/${journey.id}`)}
@@ -195,14 +191,8 @@ export default function Train() {
       )}
 
       <StaggerItem index={14}>
-        <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.1, marginTop: 12, marginBottom: 4 }}>
-          WORKOUT LIBRARY
-        </Text>
-        <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '800', letterSpacing: -0.6, marginBottom: 6 }}>
-          Choose a session
-        </Text>
-        <Text style={{ color: theme.muted, marginBottom: 14 }}>
-          {programs.length} programs · filters update instantly
+        <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6, marginTop: 12, marginBottom: 14 }}>
+          Sessions
         </Text>
       </StaggerItem>
 
@@ -231,7 +221,7 @@ export default function Train() {
             <StaggerItem index={16}>
               <HeroCard
                 title={hero.title}
-                subtitle={`${hero.seriesCount} series · ${hero.estimatedKcal} kcal est.`}
+                subtitle={`${hero.seriesCount} series`}
                 minutes={hero.minutes}
                 level={hero.level}
                 image={programStill(hero, sex)}
@@ -248,7 +238,7 @@ export default function Train() {
                 <StaggerItem key={program.id} index={17 + index}>
                   <RowProgramCard
                     title={program.title}
-                    subtitle={`${program.minutes} min · ${program.estimatedKcal}kcal · ${program.seriesCount} series`}
+                    subtitle={`${program.minutes} min · ${program.level}`}
                     intensity={program.intensity}
                     image={programStill(program, sex)}
                     onPress={() => router.push(`/workout/program/${program.id}`)}
@@ -263,7 +253,7 @@ export default function Train() {
 
       <StaggerItem index={19}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, marginBottom: 12, width: '100%' }}>
-          <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '700', flex: 1, minWidth: 0 }} numberOfLines={1}>
+          <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '900', fontStyle: 'italic', flex: 1, minWidth: 0 }} numberOfLines={1}>
             {category === 'all' ? 'All programs' : PROGRAM_CATEGORIES.find((item) => item.id === category)?.label}
           </Text>
           <PressScale accessibilityRole="button" onPress={() => router.push('/exercise/library')}>
@@ -284,7 +274,7 @@ export default function Train() {
             <StaggerItem key={`grid-${program.id}`} index={20 + (index % 6)}>
               <RowProgramCard
                 title={program.title}
-                subtitle={`${program.minutes} min · ${program.estimatedKcal}kcal · ${program.seriesCount} series`}
+                subtitle={`${program.minutes} min · ${program.level}`}
                 intensity={program.intensity}
                 image={programStill(program, sex)}
                 onPress={() => router.push(`/workout/program/${program.id}`)}

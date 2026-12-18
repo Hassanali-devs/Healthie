@@ -29,7 +29,7 @@ export function StreakCard({ streak, next, onPressAchievements, onPressChallenge
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.1 }}>STREAK</Text>
-          <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.8, marginTop: 4 }}>
+          <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.8, marginTop: 4 }}>
             {streak.paused ? 'Paused' : `${streak.current} day${streak.current === 1 ? '' : 's'}`}
           </Text>
           <Text style={{ color: theme.muted, marginTop: 4, fontSize: 13 }}>

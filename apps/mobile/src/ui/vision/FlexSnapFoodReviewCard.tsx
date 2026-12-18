@@ -2,14 +2,19 @@ import { StyleSheet, Text, View } from 'react-native';
 import { PressScale } from '@/src/ui/motion';
 import { LIME } from './FlexVisionHeader';
 
+export type PortionFit = 'smaller' | 'typical' | 'larger';
+
 type Props = {
   name: string;
   portion: string;
   calories: number | null;
+  calorieRange?: { low: number; high: number } | null;
   protein: number | null;
   carbs: number | null;
   fat: number | null;
   estimated: boolean;
+  portionFit: PortionFit;
+  onPortionFit: (fit: PortionFit) => void;
   onEdit: () => void;
   coachInsight?: string;
   onCoach?: () => void;
@@ -25,14 +30,22 @@ export function FlexSnapFoodReviewCard({
   name,
   portion,
   calories,
+  calorieRange,
   protein,
   carbs,
   fat,
   estimated,
+  portionFit,
+  onPortionFit,
   onEdit,
   coachInsight,
   onCoach,
 }: Props) {
+  const rangeLabel =
+    calorieRange && calorieRange.high > calorieRange.low
+      ? `${fmt(calorieRange.low)}–${fmt(calorieRange.high)} kcal`
+      : null;
+
   return (
     <View style={styles.group}>
       <View style={styles.card}>
@@ -46,11 +59,38 @@ export function FlexSnapFoodReviewCard({
           {estimated ? 'Estimated portion · ' : ''}
           {portion}
         </Text>
+
+        <View style={styles.fitRow}>
+          {(
+            [
+              ['smaller', 'Smaller'],
+              ['typical', 'Looks right'],
+              ['larger', 'Larger'],
+            ] as const
+          ).map(([key, label]) => {
+            const on = portionFit === key;
+            return (
+              <PressScale
+                key={key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`Portion ${label}`}
+                sense="select"
+                onPress={() => onPortionFit(key)}
+                style={[styles.fitChip, on && styles.fitChipOn]}
+              >
+                <Text style={[styles.fitText, on && styles.fitTextOn]}>{label}</Text>
+              </PressScale>
+            );
+          })}
+        </View>
+
         <View style={styles.divider} />
         <Text style={styles.kcal}>
           {fmt(calories)} <Text style={styles.muted}>kcal</Text>
         </Text>
-        {estimated ? <Text style={styles.estimate}>ESTIMATED</Text> : null}
+        {rangeLabel ? <Text style={styles.range}>{rangeLabel} likely range</Text> : null}
+        {estimated ? <Text style={styles.estimate}>ESTIMATED · adjust if angle fooled the size</Text> : null}
         <View style={styles.macros}>
           {(
             [
@@ -96,7 +136,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  title: { flex: 1, fontSize: 22, fontWeight: '800', color: '#fff' },
+  title: { flex: 1, fontSize: 22, fontWeight: '900', fontStyle: 'italic', color: '#fff' },
   edit: {
     minHeight: 44,
     paddingHorizontal: 14,
@@ -106,16 +146,34 @@ const styles = StyleSheet.create({
   },
   editText: { fontWeight: '700', color: '#fff' },
   muted: { color: '#A3A3A3', fontSize: 14 },
+  fitRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  fitChip: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 14,
+    backgroundColor: '#242424',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  fitChipOn: {
+    backgroundColor: '#1F2A0A',
+    borderWidth: 1.5,
+    borderColor: LIME,
+  },
+  fitText: { color: '#A3A3A3', fontWeight: '700', fontSize: 12 },
+  fitTextOn: { color: '#fff' },
   divider: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: '#303030',
     marginVertical: 5,
   },
-  kcal: { fontSize: 38, fontWeight: '800', color: '#fff' },
+  kcal: { fontSize: 38, fontWeight: '900', fontStyle: 'italic', color: '#fff' },
+  range: { color: '#A3A3A3', fontSize: 13, fontWeight: '600' },
   estimate: {
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 1,
+    letterSpacing: 0.4,
     color: LIME,
   },
   macros: { flexDirection: 'row', paddingTop: 8 },

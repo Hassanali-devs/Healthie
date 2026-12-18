@@ -36,7 +36,7 @@ export default function SnapSettings() {
   return (
     <Screen>
       <StackHeader title="Snap" />
-      <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 }}>Snap preferences</Text>
+      <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6 }}>Snap preferences</Text>
       <Note
         title="How Snap works"
         body="Photos are sent to the FLEX API and an AI vision provider to identify food and products. Results, coach remarks, and photos stay on this device in Snap media."

@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     marginBottom: 6,
   },
-  title: { color: '#fff', fontSize: 27, fontWeight: '800', letterSpacing: -0.7 },
+  title: { color: '#fff', fontSize: 27, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.7 },
   desc: { color: '#B6B6B6', fontSize: 15, lineHeight: 22, marginTop: 5 },
   track: {
     height: 3,

@@ -59,7 +59,8 @@ export async function preloadAudio(): Promise<void> {
     try {
       await mod.setAudioModeAsync({
         playsInSilentMode: true,
-        shouldPlayInBackground: false,
+        // FLEX Voice keeps coaching runs with the screen locked; both modules must agree on this.
+        shouldPlayInBackground: true,
         interruptionMode: 'mixWithOthers',
       });
     } catch {

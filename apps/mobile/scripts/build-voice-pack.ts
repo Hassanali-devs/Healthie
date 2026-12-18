@@ -1,0 +1,186 @@
+/**
+ * Records the FLEX Voice packs once, offline. The app never calls a speech API at runtime.
+ *
+ *   pnpm voice:pack            # record new or changed clips for every voice
+ *   pnpm voice:pack blaze      # only one voice
+ *
+ * Needs OPENAI_API_KEY (root .env) and macOS `afconvert`. Re-runs only record clips whose text,
+ * voice, or delivery instructions changed (tracked in assets/voice/manifest.json).
+ */
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { ALL_CLIPS, VOICE_PACKS, type VoicePack } from '../src/voice/pack/spec';
+
+const run = promisify(execFile);
+const mobile = join(dirname(fileURLToPath(import.meta.url)), '..');
+const assetsDir = join(mobile, 'assets/voice');
+const manifestPath = join(assetsDir, 'manifest.json');
+const generatedPath = join(mobile, 'src/voice/pack/assets.generated.ts');
+const rawDir = join(mobile, '.voice-cache');
+/** Bump when trimming or encoding changes; clips are rebuilt from the raw cache. */
+const PROCESS_VERSION = 'trim1-32k';
+const MODEL = process.env.OPENAI_TTS_MODEL?.trim() || 'gpt-4o-mini-tts';
+const CONCURRENCY = 6;
+const BITRATE = 32_000;
+const MIN_CLIP_SECONDS = 0.2;
+
+/** Building blocks are stitched into sentences, so they must be read flat and without extra words. */
+const BLOCK_INSTRUCTIONS =
+  'Say exactly the given word or number and nothing else, clearly, with neutral mid-sentence intonation, so it can be joined with other clips.';
+
+type Manifest = Record<string, Record<string, string>>;
+
+function isBlock(id: string): boolean {
+  return id.startsWith('n.') || id.startsWith('w.');
+}
+
+function instructionsFor(pack: VoicePack, id: string): string {
+  return isBlock(id) ? `${pack.instructions} ${BLOCK_INSTRUCTIONS}` : pack.instructions;
+}
+
+function hashFor(pack: VoicePack, id: string, text: string): string {
+  return createHash('sha1').update([MODEL, pack.openaiVoice, instructionsFor(pack, id), text].join('|')).digest('hex').slice(0, 16);
+}
+
+async function synthesize(key: string, pack: VoicePack, id: string, text: string): Promise<Buffer> {
+  for (let attempt = 1; ; attempt += 1) {
+    const response = await fetch('https://api.openai.com/v1/audio/speech', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: MODEL, voice: pack.openaiVoice, input: text, instructions: instructionsFor(pack, id), response_format: 'mp3' }),
+    }).catch((error: unknown) => ({ ok: false, status: 0, text: async () => String(error) }) as const);
+    if (response.ok && 'arrayBuffer' in response) return Buffer.from(await response.arrayBuffer());
+    const retryable = response.status === 0 || response.status === 429 || response.status >= 500;
+    if (!retryable || attempt >= 5) throw new Error(`${pack.id}/${id}: HTTP ${response.status} ${(await response.text()).slice(0, 200)}`);
+    await new Promise((resolve) => setTimeout(resolve, 1_000 * 2 ** attempt));
+  }
+}
+
+/** Strips TTS lead-in and trailing air (~0.7s) so stitched clips flow like one sentence. */
+const TRIM =
+  'silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,areverse,' +
+  'silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.06,areverse';
+
+async function toM4a(mp3: Buffer, out: string): Promise<void> {
+  const base = join(tmpdir(), `flex-voice-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  writeFileSync(`${base}.mp3`, mp3);
+  try {
+    await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', `${base}.mp3`, '-af', TRIM, '-ac', '1', `${base}.wav`]);
+    await run('afconvert', [`${base}.wav`, out, '-f', 'm4af', '-d', 'aac', '-b', String(BITRATE), '-c', '1']);
+  } finally {
+    rmSync(`${base}.mp3`, { force: true });
+    rmSync(`${base}.wav`, { force: true });
+  }
+}
+
+async function clipSeconds(file: string): Promise<number> {
+  const { stdout } = await run('afinfo', [file]).catch(() => ({ stdout: '' }));
+  return Number(/estimated duration: ([\d.]+)/.exec(stdout)?.[1] ?? 0);
+}
+
+/** Raw API audio, kept outside the bundle so post-processing changes never pay for TTS twice. */
+function rawPath(pack: VoicePack, id: string, text: string): string {
+  return join(rawDir, pack.id, `${id}.${hashFor(pack, id, text)}.mp3`);
+}
+
+async function pool<T>(items: T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) await work(items[next++]!);
+    }),
+  );
+}
+
+function writeGenerated(packs: VoicePack[]): void {
+  const ids = Object.keys(ALL_CLIPS).sort();
+  const lines = [
+    '// Generated by apps/mobile/scripts/build-voice-pack.ts. Do not edit by hand.',
+    "import type { VoicePackId } from './spec';",
+    '',
+    'export const PACK_ASSETS: Record<VoicePackId, Record<string, number>> = {',
+  ];
+  for (const pack of packs) {
+    lines.push(`  ${pack.id}: {`);
+    for (const id of ids) {
+      if (existsSync(join(assetsDir, pack.id, `${id}.m4a`))) {
+        lines.push(`    ${JSON.stringify(id)}: require('../../../assets/voice/${pack.id}/${id}.m4a'),`);
+      }
+    }
+    lines.push('  },');
+  }
+  lines.push('};', '');
+  writeFileSync(generatedPath, lines.join('\n'));
+}
+
+async function main() {
+  const key = process.env.OPENAI_API_KEY?.trim();
+  if (!key) throw new Error('OPENAI_API_KEY is required (add it to the root .env).');
+  const only = process.argv[2];
+  const targets = only ? VOICE_PACKS.filter((pack) => pack.id === only) : VOICE_PACKS;
+  if (!targets.length) throw new Error(`Unknown voice "${only}". Use one of: ${VOICE_PACKS.map((p) => p.id).join(', ')}`);
+
+  mkdirSync(assetsDir, { recursive: true });
+  const manifest: Manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : {};
+  const entries = Object.entries(ALL_CLIPS);
+  let recorded = 0;
+  let failed = 0;
+
+  for (const pack of targets) {
+    const dir = join(assetsDir, pack.id);
+    mkdirSync(dir, { recursive: true });
+    const done = (manifest[pack.id] ??= {});
+    mkdirSync(join(rawDir, pack.id), { recursive: true });
+    const stamp = (id: string, text: string) => `${hashFor(pack, id, text)}.${PROCESS_VERSION}`;
+    const todo = entries.filter(([id, text]) => done[id] !== stamp(id, text) || !existsSync(join(dir, `${id}.m4a`)));
+    console.log(`${pack.name}: ${entries.length - todo.length} cached, ${todo.length} to build`);
+
+    await pool(todo, CONCURRENCY, async ([id, text]) => {
+      try {
+        const raw = rawPath(pack, id, text);
+        const out = join(dir, `${id}.m4a`);
+        for (let attempt = 1; ; attempt += 1) {
+          let mp3: Buffer | null = existsSync(raw) ? readFileSync(raw) : null;
+          if (!mp3) {
+            mp3 = await synthesize(key, pack, id, text);
+            writeFileSync(raw, mp3);
+          }
+          await toM4a(mp3, out);
+          if ((await clipSeconds(out)) >= MIN_CLIP_SECONDS) break;
+          // The TTS API occasionally returns pure silence; record that clip again.
+          rmSync(raw, { force: true });
+          if (attempt >= 4) throw new Error(`${pack.id}/${id}: still silent after ${attempt} recordings`);
+        }
+        done[id] = stamp(id, text);
+        recorded += 1;
+        if (recorded % 50 === 0) {
+          console.log(`  ${recorded} recorded`);
+          writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
+        }
+      } catch (error) {
+        failed += 1;
+        console.error(`  failed ${pack.id}/${id}:`, error instanceof Error ? error.message : error);
+      }
+    });
+
+    for (const file of readdirSync(dir)) {
+      const id = file.replace(/\.m4a$/, '');
+      if (!(id in ALL_CLIPS)) {
+        rmSync(join(dir, file));
+        delete done[id];
+      }
+    }
+  }
+
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 1));
+  writeGenerated(VOICE_PACKS);
+  console.log(`Done: ${recorded} recorded, ${failed} failed. Wrote ${generatedPath}`);
+  if (failed) process.exitCode = 1;
+}
+
+void main();

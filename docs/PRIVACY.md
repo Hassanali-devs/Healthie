@@ -16,7 +16,7 @@ Progress photos remain local-only and are separate from Snap. They are not sent 
 
 ## Health data
 
-Imported Apple Health and Health Connect samples are not collected in this build. The API rejects a coach request that includes an `importedHealth` field. Analytics and ads are not wired.
+When you connect Apple Health or Health Connect, FLEX stores daily aggregates (and provenance) in on-device SQLite for Progress, Activity, and Weekly insights. Raw samples are not uploaded to the coach API — the API rejects a coach request that includes an `importedHealth` field. You can clear imported health data in Settings → Privacy without deleting manual glucose, BP, or sleep logs. Analytics and ads are not wired.
 
 ## Export and delete
 

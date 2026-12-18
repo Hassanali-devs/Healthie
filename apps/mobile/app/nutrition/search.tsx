@@ -1,7 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { searchFoodRows, type FoodRow } from '@/src/data/db';
+import type { FoodRow } from '@/src/data/db';
+import { searchFoodsMerged } from '@/src/data/foodSearchClient';
 import { useApp } from '@/src/state/app';
 import { Stage, StageCTA, StageLink, leaveStage } from '@/src/ui/cinematic';
 import { LivingPhoto } from '@/src/ui/media';
@@ -14,9 +15,13 @@ export default function FoodSearch() {
   const { db, account } = useApp();
   const [query, setQuery] = useState('');
   const [foods, setFoods] = useState<FoodRow[]>([]);
+  const [notice, setNotice] = useState('');
   const load = useCallback(() => {
     if (!db || !account) return;
-    searchFoodRows(db, account.id, query).then(setFoods);
+    searchFoodsMerged(db, account.id, query).then((result) => {
+      setFoods(result.foods);
+      setNotice(result.notice);
+    });
   }, [db, account, query]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -52,6 +57,7 @@ export default function FoodSearch() {
         autoFocus
         style={styles.search}
       />
+      {notice && query.trim() ? <Text style={styles.notice}>{notice}</Text> : null}
       {foods.length === 0 ? (
         <View style={styles.emptyBox}>
           <Text style={styles.empty}>
@@ -106,6 +112,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.05)',
   },
   empty: { color: 'rgba(255,255,255,0.58)', lineHeight: 21, fontSize: 14.5 },
+  notice: {
+    color: 'rgba(255,255,255,0.5)',
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginBottom: 8,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

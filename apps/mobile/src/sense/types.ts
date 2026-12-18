@@ -18,6 +18,12 @@ export type SensePrefs = {
   uiSounds: boolean;
   restHaptics: boolean;
   restCues: boolean;
+  /** FLEX Voice: spoken coach during workouts and runs. */
+  voiceCoach: boolean;
+  /** When off, the coach keeps instructions (sets, rest, splits) and drops hype lines. */
+  voiceHype: boolean;
+  /** Recorded coach voice (`VoicePackId`). */
+  voicePack: string;
 };
 
 export const DEFAULT_SENSE_PREFS: SensePrefs = {
@@ -26,4 +32,7 @@ export const DEFAULT_SENSE_PREFS: SensePrefs = {
   uiSounds: false,
   restHaptics: true,
   restCues: true,
+  voiceCoach: true,
+  voiceHype: true,
+  voicePack: 'blaze',
 };

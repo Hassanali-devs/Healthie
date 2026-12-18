@@ -1,8 +1,15 @@
-import { recommendedJourneys } from '@flex/fitness-engine';
+import { buildWeeklyDietPlan, fuelFocusForJourneyWeek, journeyById, recommendedJourneys } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
-import { enrollInJourney } from '@/src/data/db';
+import {
+  acceptDietPlan,
+  enrollInJourney,
+  getCurrentDietPlan,
+  getCurrentPlan,
+  getTargets,
+} from '@/src/data/db';
+import { currentWeek } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
 import { FinePrint, Stage, StageCTA, intake, leaveStage, storyOf } from '@/src/ui/cinematic';
 import { LivingPhoto } from '@/src/ui/media';
@@ -30,17 +37,46 @@ export default function JourneyOfferScreen() {
   );
 
   useEffect(() => {
-    if (!pick) router.replace('/(tabs)/today');
+    if (!pick) router.replace('/(tabs)/coach');
   }, [pick]);
 
   async function startJourney() {
     if (!db || !account || !pick || busy) {
-      router.replace('/(tabs)/today');
+      router.replace('/(tabs)/coach');
       return;
     }
     setBusy(true);
     try {
       await enrollInJourney(db, account.id, pick.id);
+      const journey = journeyById(pick.id);
+      const [training, targets, existingDiet] = await Promise.all([
+        getCurrentPlan(db, account.id),
+        getTargets(db, account.id),
+        getCurrentDietPlan(db, account.id),
+      ]);
+      if (profile && (existingDiet || training)) {
+        const week = currentWeek();
+        const diet = buildWeeklyDietPlan({
+          allergens: profile.allergens,
+          dietPattern: profile.dietPattern,
+          goal: profile.goal ?? 'fitness',
+          conditionIds: profile.conditionIds,
+          targetKcal: targets?.kcal ?? null,
+          proteinG: targets?.proteinG ?? null,
+          hideCalories: !!(profile.hideCalorieTargets || targets?.hideCalories),
+          trainingPlan: training?.plan ?? null,
+          journeyId: pick.id,
+          fuelFocus: journey ? fuelFocusForJourneyWeek(journey, 1) : null,
+          weekKey: `${week.from}_${week.to}`,
+          mealsPerDay: 4,
+        });
+        await acceptDietPlan(
+          db,
+          account.id,
+          diet,
+          `Diet plan refreshed for journey “${pick.title}”. Coach will hold the new fuel focus.`,
+        );
+      }
       await refresh();
       router.replace(`/workout/journey/${pick.id}`);
     } finally {
@@ -49,7 +85,7 @@ export default function JourneyOfferScreen() {
   }
 
   function skip() {
-    router.replace('/(tabs)/today');
+    router.replace('/(tabs)/coach');
   }
 
   if (!pick) return null;
@@ -64,9 +100,8 @@ export default function JourneyOfferScreen() {
         key: 'journey-offer',
         eyebrow: 'Optional · Journey',
         title: 'Want a featured track?',
-        subtitle: 'Your weekly plan is saved. Add a multi-week journey for structure — or skip and browse later in Train.',
+        subtitle: 'Browse later in Train anytime.',
       }}
-      echo={intake.echo('week', story)}
       onBack={leaveStage}
       chapterCard={false}
       footer={
@@ -92,16 +127,13 @@ export default function JourneyOfferScreen() {
       >
         <LivingPhoto source={journeyStill(pick)} style={{ width: '100%', height: 160 }} intensity={0.7} />
         <View style={{ padding: 16 }}>
-          <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '800', letterSpacing: -0.4 }}>{pick.title}</Text>
-          <Text style={{ color: theme.muted, marginTop: 6, fontSize: 14, lineHeight: 20 }}>{pick.subtitle}</Text>
-          <Text style={{ color: theme.ink, marginTop: 10, fontSize: 13, fontWeight: '600' }}>
-            {pick.durationWeeks} weeks · {pick.minutesPerSession} min sessions · {pick.level}
+          <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.4 }}>{pick.title}</Text>
+          <Text style={{ color: theme.ink, marginTop: 8, fontSize: 13, fontWeight: '600' }}>
+            {pick.durationWeeks} weeks · {pick.minutesPerSession} min · {pick.level}
           </Text>
         </View>
       </View>
-      <FinePrint title="Lifestyle coaching only">
-        Journeys guide training and fuel habits. They do not diagnose, treat, or replace your clinician. Your weekly plan stays active either way.
-      </FinePrint>
+      <FinePrint>Lifestyle coaching only — not a diagnosis or treatment. Your weekly plan stays either way.</FinePrint>
     </Stage>
   );
 }

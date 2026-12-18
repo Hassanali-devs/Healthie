@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   ScrollView,
@@ -10,6 +10,7 @@ import {
   type StyleProp,
   type TextStyle,
   type ViewStyle,
+  type ScrollViewInstance,
 } from 'react-native';
 import Animated, { useAnimatedProps, useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +18,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { FlexAiLockup, FlexBrandLoader, FlexHeaderLogo, FlexMark, FLEX_IDENTITY, useBrandLaunch } from '../brand';
 import { FadeMount, PressScale, StaggerItem, useProgress } from './motion';
 import { ResponsiveShell, useResponsive } from './responsive';
+import { displayTitle } from '@/src/ui/typography';
 import { useTheme, type AppTheme } from './theme';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -82,19 +84,60 @@ export function Screen({
 }
 
 /** A tab's page. Every tab opens with the brand: the FLEX logo, or the FLEX AI lockup on the coach. */
-export function TabScreen({ children, brand = 'flex' }: { children: ReactNode; brand?: 'flex' | 'ai' }) {
+export function TabScreen({
+  children,
+  brand = 'flex',
+  autoScroll = false,
+  /** Edge-to-edge hero (Home): no top safe-area pad, optional hidden brand row. */
+  flushTop = false,
+  showBrand = true,
+}: {
+  children: ReactNode;
+  brand?: 'flex' | 'ai';
+  /** Slow top→bottom scroll for full-page capture (e.g. ?fullSnap=1). */
+  autoScroll?: boolean;
+  flushTop?: boolean;
+  showBrand?: boolean;
+}) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { tabBottomPad, width } = useResponsive();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+
+  useEffect(() => {
+    if (!autoScroll) return;
+    let id: ReturnType<typeof setInterval> | undefined;
+    let stop: ReturnType<typeof setTimeout> | undefined;
+    // Hold at top so the first screenshot captures the hero before scrolling.
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    const start = setTimeout(() => {
+      let y = 0;
+      const step = 280;
+      id = setInterval(() => {
+        y += step;
+        scrollRef.current?.scrollTo({ y, animated: true });
+      }, 550);
+      stop = setTimeout(() => {
+        if (id) clearInterval(id);
+      }, 16000);
+    }, 1800);
+    return () => {
+      clearTimeout(start);
+      if (id) clearInterval(id);
+      if (stop) clearTimeout(stop);
+    };
+  }, [autoScroll]);
+
   return (
     <View style={[styles.fill, { backgroundColor: theme.background, width: '100%' }]}>
       <ScrollView
+        ref={scrollRef}
         style={{ flex: 1, width: '100%' }}
         contentContainerStyle={{
           // Do not use flexGrow:1 — it gives percentage-height children a leftover
           // viewport to expand into (RowProgramCard became a full-screen blank slab).
           alignItems: 'stretch',
-          paddingTop: insets.top + 6,
+          paddingTop: flushTop ? 0 : insets.top + 6,
           paddingBottom: tabBottomPad + insets.bottom,
           // Numeric width — percentage width inside ScrollView shrink-wraps on iOS.
           width,
@@ -103,10 +146,12 @@ export function TabScreen({ children, brand = 'flex' }: { children: ReactNode; b
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <ResponsiveShell>
-          <View style={styles.brandRow}>
-            {brand === 'ai' ? <FlexAiLockup height={44} flush /> : <FlexHeaderLogo height={36} flush />}
-          </View>
+        <ResponsiveShell noPad={flushTop}>
+          {showBrand ? (
+            <View style={styles.brandRow}>
+              {brand === 'ai' ? <FlexAiLockup height={44} flush /> : <FlexHeaderLogo height={36} flush />}
+            </View>
+          ) : null}
           {children}
         </ResponsiveShell>
       </ScrollView>
@@ -133,7 +178,7 @@ export function Title({ children, subtitle }: { children: string; subtitle?: str
   const { titleSize } = useResponsive();
   return (
     <StaggerItem index={0} style={{ marginBottom: 16 }}>
-      <Text accessibilityRole="header" style={{ color: theme.ink, fontSize: titleSize, lineHeight: titleSize + 4, fontWeight: '800', letterSpacing: -1.2 }}>{children}</Text>
+      <Text accessibilityRole="header" style={{ color: theme.ink, ...displayTitle(titleSize + 4) }}>{children}</Text>
       {subtitle ? <Text style={{ color: theme.muted, fontSize: 15, lineHeight: 21, marginTop: 8 }}>{subtitle}</Text> : null}
     </StaggerItem>
   );
@@ -148,10 +193,10 @@ export function Section({ title, action, onAction }: { title: string; action?: s
   const theme = useTheme();
   return (
     <View style={styles.section}>
-      <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '700', letterSpacing: -0.4 }}>{title}</Text>
+      <Text accessibilityRole="header" style={{ color: theme.ink, ...displayTitle(24) }}>{title}</Text>
       {action ? (
         <PressScale accessibilityRole="button" onPress={onAction}>
-          <Text style={{ color: theme.primary, fontWeight: '600' }}>{action}</Text>
+          <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 13 }}>{action}</Text>
         </PressScale>
       ) : null}
     </View>
@@ -428,7 +473,10 @@ export function Icon({
     | 'play'
     | 'pause'
     | 'plan'
-    | 'bars';
+    | 'bars'
+    | 'flame'
+    | 'heart'
+    | 'sleep';
   color: string;
   size?: number;
 }) {
@@ -436,6 +484,30 @@ export function Icon({
   if (name === 'back') return <Svg {...common}><Path d="M15 5 8 12l7 7" /></Svg>;
   if (name === 'home') return <Svg {...common}><Path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" /></Svg>;
   if (name === 'train') return <Svg {...common}><Path d="M4 7v10M7 4v16M17 4v16M20 7v10M7 12h10" /></Svg>;
+  if (name === 'flame') {
+    return (
+      <Svg {...common}>
+        <Path d="M12 3c2 3.2-.2 5.2-1.2 6.4C9.5 11 9 12.2 9 13.6A3.4 3.4 0 0 0 12.4 17c2.2 0 3.6-1.8 3.6-4 0-3.2-2.2-5.4-4-10z" />
+        <Path d="M10.2 16.2c.4 1.2 1.3 1.8 2.4 1.8 1.5 0 2.6-1.1 2.6-2.7" />
+      </Svg>
+    );
+  }
+  if (name === 'heart') {
+    return (
+      <Svg {...common}>
+        <Path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
+      </Svg>
+    );
+  }
+  if (name === 'sleep') {
+    return (
+      <Svg {...common}>
+        <Path d="M3 18h18" />
+        <Path d="M5 18V11l7-5 7 5v7" />
+        <Path d="M10 18v-4h4v4" />
+      </Svg>
+    );
+  }
   if (name === 'plan') {
     return (
       <Svg {...common}>
@@ -531,7 +603,7 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   brandRow: { height: 44, justifyContent: 'center', marginBottom: 10 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  headerTitle: { fontSize: 16, fontWeight: '700' },
+  headerTitle: { fontSize: 18, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.4 },
   circle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   section: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, marginBottom: 12 },
   sectionTight: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },

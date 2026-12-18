@@ -3,8 +3,10 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { BrandLaunchProvider } from '@/src/brand';
+import '@/src/run/location';
 import { AppProvider } from '@/src/state/app';
 import { filmScreenOptions, stackScreenOptions } from '@/src/ui/stackOptions';
+import { startRunVoice } from '@/src/voice/runVoice';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -12,6 +14,7 @@ export default function RootLayout() {
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => undefined);
   }, []);
+  useEffect(() => startRunVoice(), []);
   return (
     <AppProvider>
       <BrandLaunchProvider>

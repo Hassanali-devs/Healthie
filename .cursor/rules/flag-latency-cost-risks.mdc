@@ -1,0 +1,15 @@
+---
+description: Warn about latency and cost risks before building live network or AI features
+alwaysApply: true
+---
+
+# Flag latency and cost risks before building
+
+Before writing code for anything that puts a **live network or AI call in a real-time path** (audio, timers, taps, animations, workout/run cues) or that **runs up per-use costs** (TTS, LLM, vision, paid APIs per event):
+
+1. Stop and tell the user, in plain words, the expected latency (e.g. "OpenAI TTS takes 2–4 s per new line") and the cost model (per call / per character / per minute).
+2. Say what the user will feel (e.g. "the voice will lag behind fast taps").
+3. Propose an offline, precomputed, cached, or bundled alternative and recommend one.
+4. Only build the live version if the user still wants it after hearing this.
+
+Precedent: FLEX Voice first shipped with live OpenAI TTS; cues lagged 2–4 s behind taps and cost money per line. It was replaced by bundled pre-recorded voice packs (`apps/mobile/src/voice/pack/`). Default to that kind of design for real-time UX.

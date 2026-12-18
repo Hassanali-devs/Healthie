@@ -1,0 +1,87 @@
+export type RunGoalKind = 'open' | 'distance' | 'time';
+export type RunStatus = 'active' | 'paused' | 'finished' | 'discarded';
+export type RunSyncState = 'pending' | 'success' | 'failed' | 'skipped';
+export type GpsLock = 'unknown' | 'searching' | 'locked' | 'denied';
+export type RunKind = 'outdoor' | 'indoor';
+/** Where an indoor run's distance comes from — never GPS. */
+export type IndoorSource = 'treadmill' | 'sensor';
+/** Stored per session so history can label how distance was measured. */
+export type DistanceSource = 'gps' | 'health' | 'treadmill' | 'sensor' | 'manual';
+
+export type IndoorSetup = {
+  source: IndoorSource;
+  speedKmh: number;
+  inclinePct: number;
+};
+
+export type RunGoal = {
+  kind: RunGoalKind;
+  /** Distance in km, or time in minutes. Null for open run. */
+  value: number | null;
+};
+
+export type RunPoint = {
+  lat: number;
+  lng: number;
+  altitude: number | null;
+  accuracy: number | null;
+  speed: number | null;
+  recordedAt: string;
+};
+
+export type RunLap = {
+  index: number;
+  distanceM: number;
+  durationMs: number;
+  paceSecPerKm: number | null;
+  recordedAt: string;
+};
+
+export type RunSession = {
+  id: string;
+  userId: string;
+  status: RunStatus;
+  kind: RunKind;
+  distanceSource: DistanceSource | null;
+  goalKind: RunGoalKind;
+  goalValue: number | null;
+  audioCues: boolean;
+  paceGoalSecPerKm: number | null;
+  routeVisible: boolean;
+  startedAt: string;
+  finishedAt: string | null;
+  pausedMs: number;
+  localDate: string;
+  distanceM: number;
+  durationMs: number;
+  calories: number;
+  steps: number;
+  avgHr: number | null;
+  elevGainM: number;
+  syncState: RunSyncState;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type RunSessionDetail = RunSession & {
+  points: RunPoint[];
+  laps: RunLap[];
+};
+
+export type RunSetupOptions = {
+  goal: RunGoal;
+  audioCues: boolean;
+  paceGoalSecPerKm: number | null;
+  routeVisible: boolean;
+  kind?: RunKind;
+  indoor?: IndoorSetup | null;
+};
+
+export type RunPrefs = {
+  /** Calibrated from a corrected indoor run (distance ÷ steps); null until calibrated. */
+  strideM: number | null;
+  treadmillKmh: number;
+  inclinePct: number;
+  indoorSource: IndoorSource;
+};

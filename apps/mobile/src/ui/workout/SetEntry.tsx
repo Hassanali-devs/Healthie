@@ -18,13 +18,16 @@ type SetEntryProps = {
   /** The planned range, printed beside the effort label. */
   target?: string;
   onFocus?: () => void;
+  /** Bodyweight moves log effort only. */
+  showWeight?: boolean;
 };
 
 /** Weight and effort as two headline numerals on a dark stage; steppers snap to plate-sized jumps. */
-export function SetEntry({ weight, reps, onWeight, onReps, unit, measure, target, onFocus }: SetEntryProps) {
+export function SetEntry({ weight, reps, onWeight, onReps, unit, measure, target, onFocus, showWeight = true }: SetEntryProps) {
   const seconds = measure === 'seconds';
   return (
     <View style={styles.row}>
+      {showWeight ? (
       <Dial
         label="Weight"
         tag={unit === 'imperial' ? 'lb' : 'kg'}
@@ -37,6 +40,7 @@ export function SetEntry({ weight, reps, onWeight, onReps, unit, measure, target
         max={unit === 'imperial' ? 2000 : 1000}
         onFocus={onFocus}
       />
+      ) : null}
       <Dial
         label={seconds ? 'Seconds' : 'Reps'}
         tag={target}

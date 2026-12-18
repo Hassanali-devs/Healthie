@@ -42,7 +42,7 @@ export function UnlockCelebration({ unlocks, visible, onDismiss }: Props) {
         >
           <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '800', letterSpacing: 1.2 }}>UNLOCKED</Text>
           <AchievementBadge id={first.id} unlocked size="unlock" />
-          <Text style={{ color: theme.ink, fontSize: 24, fontWeight: '800', textAlign: 'center' }}>{first.title}</Text>
+          <Text style={{ color: theme.ink, fontSize: 24, fontWeight: '900', fontStyle: 'italic', textAlign: 'center' }}>{first.title}</Text>
           {unlocks.length > 1 ? (
             <Text style={{ color: theme.muted, textAlign: 'center' }}>
               +{unlocks.length - 1} more {unlocks.length === 2 ? 'badge' : 'badges'}

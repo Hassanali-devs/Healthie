@@ -481,6 +481,12 @@ export function currentJourneyWeek(startedAtIso: string, durationWeeks: number, 
   return Math.min(durationWeeks, Math.max(1, elapsedWeeks + 1));
 }
 
+/** Fuel copy for the active journey week — drives diet-plan generation. */
+export function fuelFocusForJourneyWeek(journey: TransformationJourney, week: number): string | null {
+  const phase = phaseForWeek(journey, week);
+  return phase?.fuelFocus?.trim() || phase?.focus?.trim() || journey.subtitle || null;
+}
+
 export function phaseForWeek(journey: TransformationJourney, week: number): JourneyPhase | undefined {
   if (week < 1 || week > journey.durationWeeks) return undefined;
   return journey.phases.find((item) => week >= item.weekStart && week <= item.weekEnd);

@@ -1,10 +1,12 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { loadSensePrefs, persistSensePrefs, sense, setCachedSensePrefs, type SensePrefs } from '@/src/sense';
 import { useApp } from '@/src/state/app';
-import { MarqueeChoice, Stage, StageCTA, leaveStage, type ChoiceOption } from '@/src/ui/cinematic';
+import { MarqueeChoice, Stage, StageCTA, StageLink, leaveStage, type ChoiceOption } from '@/src/ui/cinematic';
+import { voiceCoach } from '@/src/voice';
+import { VOICE_PACKS } from '@/src/voice/pack/spec';
 
-type PrefKey = keyof SensePrefs;
+type PrefKey = Exclude<keyof SensePrefs, 'voicePack'>;
 
 const OPTIONS: ChoiceOption<PrefKey>[] = [
   { value: 'haptics', label: 'Haptics', detail: 'Taps, dials, and selections' },
@@ -12,6 +14,8 @@ const OPTIONS: ChoiceOption<PrefKey>[] = [
   { value: 'uiSounds', label: 'Dial tick sounds', detail: 'Quiet ticks while sliding weight, time, and steppers' },
   { value: 'restHaptics', label: 'Rest timer haptics', detail: 'Countdown ticks and a go cue when rest ends' },
   { value: 'restCues', label: 'Rest timer sounds', detail: 'Audio for the last seconds and the go cue' },
+  { value: 'voiceCoach', label: 'Coach voice', detail: 'FLEX talks you through sets, rest, and runs' },
+  { value: 'voiceHype', label: 'Hype lines', detail: 'Encouragement between cues. Off keeps essentials only' },
 ];
 
 const CHAPTERS = [{ id: 'sense', label: 'Sense' }];
@@ -37,13 +41,18 @@ export default function SenseSettings() {
   }, [db, account]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const selected = (Object.keys(draft) as PrefKey[]).filter((key) => draft[key]);
+  const selected = OPTIONS.map((option) => option.value).filter((key) => draft[key]);
+  const voiceName = VOICE_PACKS.find((pack) => pack.id === draft.voicePack)?.name ?? VOICE_PACKS[0]!.name;
 
   function toggle(key: PrefKey) {
     setSaved(false);
     const next = { ...draft, [key]: !draft[key] };
     setDraft(next);
     setCachedSensePrefs(next);
+    if (key === 'voiceCoach' || key === 'voiceHype') {
+      if (next.voiceCoach) voiceCoach.cue(key === 'voiceHype' && next.voiceHype ? 'restSkipped' : 'unmuted');
+      return;
+    }
     // Preview ignores the new pref so turning a channel off still lets the user hear/feel the sample.
     void sense.play(demoEvent(key), { preview: true });
   }
@@ -65,12 +74,13 @@ export default function SenseSettings() {
         key: `sense.${saved ? 'saved' : 'edit'}`,
         eyebrow: 'FLEX Sense',
         title: saved ? 'Sense *saved.*' : 'Sound &*haptics*',
-        subtitle: saved ? undefined : 'Dials, rest cues, and logged sets.',
+        subtitle: saved ? undefined : 'Dials, rest cues, logged sets, and your coach voice.',
       }}
       onBack={leaveStage}
       footer={<StageCTA id={saved ? 'saved' : 'save'} label={saved ? 'Saved' : 'Save'} onPress={save} />}
     >
       <MarqueeChoice label="Feedback preferences" options={OPTIONS} value={selected} onChange={toggle} multiple />
+      <StageLink label={`Coach voice: ${voiceName}`} onPress={() => router.push('/settings/voice')} />
     </Stage>
   );
 }

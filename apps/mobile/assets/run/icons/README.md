@@ -1,0 +1,1 @@
+Individual 24-unit SVGs use currentColor; use the existing compatible native SVG renderer or the supplied 96px white/lime PNGs. UI sizes 20–24dp, active controls 28–32dp, hit targets 44pt/48dp. No emoji or rasterized text as icons. Existing global nav icons remain unchanged.

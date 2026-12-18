@@ -1,12 +1,18 @@
 import { Tabs, router } from 'expo-router';
-import { Text, View } from 'react-native';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Keyboard, Platform, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { RequireMember } from '@/src/state/guard';
 import { PressScale } from '@/src/ui/motion';
 import { useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
+
+type TabRoute = { key: string; name: string };
+type TabBarProps = {
+  state: { index: number; routes: TabRoute[] };
+  navigateToTab: (routeKey: string) => void;
+};
 
 type DockIconName = 'home' | 'plan' | 'progress' | 'coach';
 
@@ -261,19 +267,25 @@ function DockBackground({ width, height }: { width: number; height: number }) {
   );
 }
 
-type TabRoute = { key: string; name: string };
-type TabBarProps = {
-  state: { index: number; routes: TabRoute[] };
-  navigateToTab: (routeKey: string) => void;
-};
-
 function TabBar({ state, navigateToTab }: TabBarProps) {
   const insets = useSafeAreaInsets();
   const { tabBarMax, gutter, width } = useResponsive();
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
   const barWidth = Math.min(width - gutter * 2, tabBarMax ?? width - gutter * 2);
   // Reference spacing: tab centres at 13% / 31% / 50% / 69% / 87% of the dock.
   const sidePadding = Math.round(barWidth * 0.04);
   const snapSlot = Math.max(Math.round(barWidth * 0.19), FAB_SIZE + 8);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const visible = state.routes.filter((r: TabRoute) => r.name in TAB_META);
   const left = visible.filter((r: TabRoute) => r.name === 'today' || r.name === 'train');
@@ -292,6 +304,11 @@ function TabBar({ state, navigateToTab }: TabBarProps) {
       />
     );
   };
+
+  // Floating dock paints over the keyboard if left up — hide for the whole keyboard session.
+  if (keyboardVisible) {
+    return <View style={{ height: 0 }} pointerEvents="none" />;
+  }
 
   return (
     <View style={{ height: 0 }} pointerEvents="box-none">
@@ -340,9 +357,10 @@ export default function TabsLayout() {
   return (
     <RequireMember>
       <Tabs
-        tabBar={(props) => <TabBar {...props} />}
+        tabBar={(props) => <TabBar state={props.state} navigateToTab={props.navigateToTab} />}
         screenOptions={{
           headerShown: false,
+          tabBarHideOnKeyboard: true,
           sceneStyle: { backgroundColor: '#000000', width: '100%', flex: 1 },
         }}
       >

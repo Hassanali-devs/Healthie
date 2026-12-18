@@ -1,11 +1,13 @@
 import type * as SQLite from 'expo-sqlite';
-import type { WeeklyPlan } from '@flex/fitness-engine';
+import type { WeeklyDietPlan, WeeklyPlan } from '@flex/fitness-engine';
 import {
   emptyProfile,
+  getCurrentDietPlan,
   getCurrentPlan,
   getProfile,
   saveProfile,
   type Profile,
+  type StoredDietPlan,
   type StoredPlan,
 } from './db';
 import { getSupabase, isSupabaseConfigured } from './supabase';
@@ -75,6 +77,19 @@ export async function pullCloudState(db: SQLite.SQLiteDatabase, userId: string):
     await upsertLocalPlan(db, planRow as RemotePlan);
   }
 
+  const { data: dietRow } = await supabase
+    .from('diet_plans')
+    .select('id, user_id, version, status, rationale, week_key, schedule_json, targets_snapshot_json, accepted_at, created_at')
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .order('version', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (dietRow) {
+    await upsertLocalDietPlan(db, dietRow as RemoteDietPlan);
+  }
+
   await pullGamification(db, userId);
 }
 
@@ -120,6 +135,48 @@ export async function pushPlan(userId: string, plan: StoredPlan): Promise<void> 
   if (error) console.warn('[flex] plan sync failed', error.message);
 }
 
+type RemoteDietPlan = {
+  id: string;
+  user_id: string;
+  version: number;
+  status: string;
+  rationale: string;
+  week_key: string;
+  schedule_json: WeeklyDietPlan | Record<string, unknown>;
+  targets_snapshot_json?: unknown;
+  accepted_at: string | null;
+  created_at: string | null;
+};
+
+export async function pushDietPlan(userId: string, plan: StoredDietPlan): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase || !isSupabaseConfigured()) return;
+
+  await supabase
+    .from('diet_plans')
+    .update({ status: 'replaced' })
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .neq('id', plan.id);
+
+  const { error } = await supabase.from('diet_plans').upsert(
+    {
+      id: plan.id,
+      user_id: userId,
+      version: plan.version,
+      status: plan.status,
+      rationale: plan.rationale,
+      week_key: plan.weekKey,
+      schedule_json: plan.plan,
+      targets_snapshot_json: plan.plan.targetsSnapshot,
+      accepted_at: plan.acceptedAt,
+      created_at: plan.acceptedAt ?? new Date().toISOString(),
+    },
+    { onConflict: 'id' },
+  );
+  if (error) console.warn('[flex] diet plan sync failed', error.message);
+}
+
 /** After local writes, push if cloud is configured. */
 export async function syncAfterLocalWrite(db: SQLite.SQLiteDatabase, userId: string): Promise<void> {
   if (!isSupabaseConfigured()) return;
@@ -127,6 +184,8 @@ export async function syncAfterLocalWrite(db: SQLite.SQLiteDatabase, userId: str
   if (profile) await pushProfile(profile);
   const plan = await getCurrentPlan(db, userId);
   if (plan) await pushPlan(userId, plan);
+  const diet = await getCurrentDietPlan(db, userId);
+  if (diet) await pushDietPlan(userId, diet);
   await pushGamification(db, userId);
 }
 
@@ -289,6 +348,49 @@ async function upsertLocalPlan(db: SQLite.SQLiteDatabase, remote: RemotePlan): P
     remote.status,
     remote.rationale,
     JSON.stringify(schedule),
+    remote.created_at ?? new Date().toISOString(),
+    remote.accepted_at,
+  );
+}
+
+async function upsertLocalDietPlan(db: SQLite.SQLiteDatabase, remote: RemoteDietPlan): Promise<void> {
+  const fallback: WeeklyDietPlan = {
+    version: 1,
+    weekKey: remote.week_key,
+    days: [],
+    targetsSnapshot: { kcal: null, proteinG: null, hideCalories: false },
+    constraints: { allergens: [] },
+    rationale: remote.rationale,
+  };
+  const schedule =
+    remote.schedule_json && typeof remote.schedule_json === 'object'
+      ? (remote.schedule_json as WeeklyDietPlan)
+      : fallback;
+
+  await db.runAsync(
+    `UPDATE diet_plans SET status = 'replaced' WHERE user_id = ? AND status = 'active' AND id != ?`,
+    remote.user_id,
+    remote.id,
+  );
+  await db.runAsync(
+    `INSERT INTO diet_plans (id, user_id, version, status, rationale, week_key, schedule_json, targets_snapshot_json, created_at, accepted_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       version = excluded.version,
+       status = excluded.status,
+       rationale = excluded.rationale,
+       week_key = excluded.week_key,
+       schedule_json = excluded.schedule_json,
+       targets_snapshot_json = excluded.targets_snapshot_json,
+       accepted_at = excluded.accepted_at`,
+    remote.id,
+    remote.user_id,
+    remote.version,
+    remote.status,
+    remote.rationale,
+    remote.week_key,
+    JSON.stringify(schedule),
+    JSON.stringify(schedule.targetsSnapshot ?? remote.targets_snapshot_json ?? null),
     remote.created_at ?? new Date().toISOString(),
     remote.accepted_at,
   );

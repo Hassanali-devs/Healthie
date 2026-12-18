@@ -1,10 +1,11 @@
 import type { AccessState } from '@flex/contracts';
 import { Platform } from 'react-native';
+import { createHealthConnectAdapter } from './health_connect';
+import { createHealthKitAdapter } from './healthkit';
+import type { HealthAdapter } from './types';
+import { SYNC_METRICS } from './types';
 
 export type HealthProviderId = 'healthkit' | 'health_connect' | 'samsung_direct';
-
-const DETAIL =
-  'Native HealthKit and Health Connect modules are not in this build. No permission was requested and no sample was created. Manual logging still works.';
 
 export type ProviderStatus = {
   provider: HealthProviderId;
@@ -18,15 +19,28 @@ export function defaultProvider(): HealthProviderId {
 }
 
 export function unavailableStatus(provider: HealthProviderId): ProviderStatus {
-  const supported = provider === 'samsung_direct' ? Platform.OS === 'android' : Platform.OS === 'ios' || Platform.OS === 'android';
+  if (provider === 'samsung_direct') {
+    return {
+      provider,
+      state: Platform.OS === 'android' ? 'unsupported' : 'unsupported',
+      detail:
+        'Direct Samsung Health is off. It needs partner approval, the release package name, and the release signing certificate. Use Health Connect instead.',
+      lastAttemptAt: null,
+    };
+  }
   return {
     provider,
-    state: supported ? 'error' : 'unsupported',
-    detail: provider === 'samsung_direct'
-      ? 'Direct Samsung Health is off. It needs partner approval, the release package name, and the release signing certificate. Use Health Connect when that module is added. No data was read.'
-      : DETAIL,
+    state: 'unsupported',
+    detail: 'This health provider is not available on this platform.',
     lastAttemptAt: null,
   };
+}
+
+/** Prefer the platform’s native health store; never invent a connected state. */
+export function getHealthAdapter(): HealthAdapter | null {
+  if (Platform.OS === 'ios') return createHealthKitAdapter();
+  if (Platform.OS === 'android') return createHealthConnectAdapter();
+  return null;
 }
 
 export const HEALTH_METRICS = [
@@ -35,10 +49,13 @@ export const HEALTH_METRICS = [
   { id: 'active_energy', label: 'Active energy' },
   { id: 'workouts', label: 'Workouts' },
   { id: 'sleep', label: 'Sleep' },
-  { id: 'heart_rate', label: 'Heart rate' },
+  { id: 'heart_rate', label: 'Heart rate (daily average)' },
   { id: 'resting_heart_rate', label: 'Resting heart rate' },
-  { id: 'hrv', label: 'Heart rate variability' },
+  { id: 'hrv', label: 'Heart rate variability (SDNN)' },
   { id: 'weight', label: 'Weight' },
+  { id: 'blood_glucose', label: 'Blood glucose' },
   { id: 'nutrition', label: 'Nutrition and water' },
-  { id: 'blood_glucose', label: 'Blood glucose (future CGM / HealthKit)' },
 ] as const;
+
+export { SYNC_METRICS };
+export type { HealthAdapter, SyncMetric } from './types';

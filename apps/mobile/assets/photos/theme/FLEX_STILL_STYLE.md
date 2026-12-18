@@ -54,5 +54,7 @@ The "Targets" picture on the exercise screen: the same athlete, standing, with o
 
 - Style reference: `theme/style_reference.jpg`
 - Exercise stills: `exercises/{id}.jpg` (male) and `exercises/female/{id}.jpg` (36 each)
+- Exercise videos: see `theme/FLEX_VIDEO_STYLE.md` — `exercises/videos/{id}.mp4` and `exercises/videos/female/{id}.mp4`
 - Muscle stills: `muscles/{slug}.jpg` (male) and `muscles/female/{slug}.jpg` (13 each)
-- App wiring: `photos.ts` → `exerciseStill(..., sex)`, `muscleStill(label, sex)`, `programStill(program, sex)`, `sessionStill(label, ids, sex)`
+- Journey heroes: see `theme/FLEX_JOURNEY_STILL.md` — `journeys/{journey-id}.jpg`
+- App wiring: `photos.ts` → `exerciseStill(..., sex)`, `exerciseVideo(id, sex)`, `muscleStill(label, sex)`, `programStill(program, sex)`, `sessionStill(label, ids, sex)`, `journeyStill(journey)`

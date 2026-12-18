@@ -145,9 +145,9 @@ export function dailyGuidance(input: {
   } else if (input.hasPlannedWorkout && hour < 20) {
     cards.push({
       id: 'train-today',
-      eyebrow: 'Train',
-      title: 'Today’s session is ready',
-      body: 'A short plan beats a skipped week.',
+      eyebrow: 'Coach',
+      title: 'Train as planned',
+      body: 'The session is on the plan. Hold it — ease only if you ask.',
       actionLabel: 'Open plan',
       href: '/(tabs)/train',
       tone: 'primary',
@@ -157,28 +157,28 @@ export function dailyGuidance(input: {
   if (input.mealsLogged === 0) {
     cards.push({
       id: 'snap-meal',
-      eyebrow: 'Fuel',
+      eyebrow: 'Coach',
       title: hour < 11 ? 'Log breakfast' : hour < 16 ? 'Log a midday plate' : 'Log today’s food',
-      body: 'Snap a meal or search — nothing counts until you confirm.',
-      actionLabel: 'Meal Snap',
-      href: '/nutrition/scan',
+      body: 'No meals confirmed yet — that gap is open until you log.',
+      actionLabel: 'Open diet plan',
+      href: '/nutrition/meal-plan',
       tone: 'primary',
     });
   } else if (input.balance.status === 'under' && (input.balance.remainingKcal ?? 0) > 400 && hour >= 17) {
     cards.push({
       id: 'evening-fuel',
-      eyebrow: 'Fuel',
-      title: 'Room left tonight',
+      eyebrow: 'Coach',
+      title: 'Fuel still short tonight',
       body: input.balance.detail,
       actionLabel: 'Add food',
       href: '/(tabs)/fuel',
-      tone: 'soft',
+      tone: 'caution',
     });
   } else if (input.balance.status === 'over') {
     cards.push({
       id: 'balance-note',
-      eyebrow: 'Balance',
-      title: 'Over target — still fine',
+      eyebrow: 'Coach',
+      title: 'Over target — note it',
       body: input.balance.detail,
       actionLabel: 'See Fuel',
       href: '/(tabs)/fuel',

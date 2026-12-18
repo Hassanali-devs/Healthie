@@ -1,5 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import type * as SQLite from 'expo-sqlite';
+import { getNotificationPrefs } from './db';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -16,6 +18,11 @@ export type NudgePrefs = {
   health: boolean;
   quietStart: string;
   quietEnd: string;
+};
+
+export type NudgeOptions = {
+  /** Mid-afternoon diet follow-up when planned slots remain unmatched. */
+  dietFollowUp?: boolean;
 };
 
 function parseHourMinute(clock: string): { hour: number; minute: number } | null {
@@ -52,8 +59,12 @@ export async function requestNotificationPermission(): Promise<'granted' | 'deni
 /**
  * Cancels prior FLEX local schedules, then registers daily meal / workout / health nudges.
  * Skips scheduling when permission is missing. Quiet hours are honored by shifting meal nudge out of the window.
+ * Remote APNs/FCM stays off until store push credentials exist.
  */
-export async function syncLocalNudges(prefs: NudgePrefs): Promise<{ scheduled: number; permission: string }> {
+export async function syncLocalNudges(
+  prefs: NudgePrefs,
+  options?: NudgeOptions,
+): Promise<{ scheduled: number; permission: string }> {
   if (Platform.OS === 'web') return { scheduled: 0, permission: 'unsupported' };
   await Notifications.cancelAllScheduledNotificationsAsync();
 
@@ -80,6 +91,15 @@ export async function syncLocalNudges(prefs: NudgePrefs): Promise<{ scheduled: n
   if (prefs.meals) {
     await daily('flex.meals.lunch', 'Fuel check', 'Snap or log a meal when you can — nothing counts until you confirm.', 12, 30);
     await daily('flex.meals.evening', 'Evening plate?', 'A quick log keeps today’s balance honest.', 18, 30);
+    if (options?.dietFollowUp) {
+      await daily(
+        'flex.meals.diet_followup',
+        'Diet plan gap',
+        'Planned meals still unmatched today — open Diet plan and log or swap.',
+        15,
+        0,
+      );
+    }
   }
   if (prefs.workouts) {
     await daily('flex.workouts.morning', 'Train today?', 'Open FLEX when you’re ready.', 9, 0);
@@ -97,4 +117,27 @@ export async function syncLocalNudges(prefs: NudgePrefs): Promise<{ scheduled: n
   }
 
   return { scheduled, permission: 'granted' };
+}
+
+/** Reload saved prefs and reschedule (used on launch and after diet adherence changes). */
+export async function rescheduleNudgesFromPrefs(
+  db: SQLite.SQLiteDatabase,
+  userId: string,
+  options?: NudgeOptions,
+): Promise<{ scheduled: number; permission: string }> {
+  const prefs = await getNotificationPrefs(db, userId);
+  if (prefs.permission !== 'granted' && Platform.OS !== 'web') {
+    const current = await Notifications.getPermissionsAsync();
+    if (!current.granted) return { scheduled: 0, permission: prefs.permission };
+  }
+  return syncLocalNudges(
+    {
+      workouts: prefs.workouts,
+      meals: prefs.meals,
+      health: prefs.health,
+      quietStart: prefs.quietStart,
+      quietEnd: prefs.quietEnd,
+    },
+    options,
+  );
 }

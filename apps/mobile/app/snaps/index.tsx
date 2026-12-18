@@ -27,7 +27,7 @@ export default function SnapsGallery() {
     <Screen>
       <StackHeader title="Snaps" />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 }}>Media</Text>
+        <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6 }}>Media</Text>
         <PressScale
           accessibilityRole="button"
           onPress={() => router.push('/snap')}

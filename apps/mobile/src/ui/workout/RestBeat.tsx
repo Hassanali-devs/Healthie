@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -8,12 +8,15 @@ import Animated, {
   cancelAnimation,
   useAnimatedProps,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
+  withRepeat,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import { formatClock } from '../../data/dates';
 import { useRestGoCue, useRestSense } from '../../sense';
+import { playSense } from '../../sense/play';
 import { useStageMetrics } from '../cinematic/metrics';
 import { PressScale } from '../motion';
 import { useTheme } from '../theme';
@@ -124,6 +127,114 @@ export function GoBeat({ caption }: { caption: string }) {
   );
 }
 
+/** The lead-in before the first set: 3, 2, 1 with a soft tick on each count. */
+export function CountdownBeat({ count, caption }: { count: number; caption: string }) {
+  const theme = useTheme();
+  const clock = useClockType(BEAT_SCALE);
+  useRestSense(count, { ticks: true, go: false });
+
+  return (
+    <Animated.View entering={FadeIn.duration(320)} exiting={FadeOut.duration(220)} style={styles.beat}>
+      <Text style={[styles.eyebrow, { color: theme.primary }]}>Get set</Text>
+      <View style={styles.clockRow}>
+        <Animated.Text key={count} entering={FadeInDown.duration(260)} style={[styles.clock, clock, { color: '#FFFFFF' }]}>
+          {count}
+        </Animated.Text>
+        <Text numberOfLines={2} style={[styles.caption, styles.aside]}>
+          {caption}
+        </Text>
+      </View>
+    </Animated.View>
+  );
+}
+
+/**
+ * The set in motion. Rep sets count up from the start; timed holds count down to the target
+ * and fill a bar toward it. The first seconds carry the "Go." cue.
+ */
+export function WorkBeat({
+  label,
+  elapsed,
+  hold,
+  caption,
+  cue,
+}: {
+  label: string;
+  elapsed: number;
+  /** Target seconds for a timed hold; omit for rep sets. */
+  hold?: number;
+  caption: string;
+  /** Play the go sound — only while this screen is the one in front. */
+  cue: boolean;
+}) {
+  const theme = useTheme();
+  const clock = useClockType(BEAT_SCALE);
+  const reduceMotion = useReducedMotion();
+  const pulse = useSharedValue(1);
+  const fresh = elapsed < 3;
+  const left = hold ? Math.max(0, hold - elapsed) : 0;
+  const share = hold ? Math.min(1, elapsed / hold) : 0;
+  useRestSense(hold ? left : 0, { ticks: !!hold && cue, go: false });
+
+  const opening = useRef({ fresh, cue, hold, caption });
+  useEffect(() => {
+    const start = opening.current;
+    if (start.fresh && start.cue) void playSense('restGo');
+    AccessibilityInfo.announceForAccessibility(start.hold ? `Hold for ${spokenClock(start.hold)}` : `Set started. ${start.caption}`);
+  }, []);
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    pulse.value = withRepeat(withTiming(0.25, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true);
+    return () => cancelAnimation(pulse);
+  }, [reduceMotion, pulse]);
+  const dot = useAnimatedStyle(() => ({ opacity: pulse.value }));
+
+  return (
+    <Animated.View
+      entering={FadeInDown.duration(380)}
+      exiting={FadeOut.duration(260)}
+      accessible
+      accessibilityRole="timer"
+      accessibilityLabel={hold ? `${spokenClock(left)} left in the hold` : `${spokenClock(elapsed)} into the set`}
+      style={styles.beat}
+    >
+      <View style={styles.liveRow}>
+        <Animated.View style={[styles.liveDot, { backgroundColor: theme.primary }, dot]} />
+        <Text style={[styles.eyebrow, styles.liveEyebrow, { color: theme.primary }]}>{fresh ? `${label} · Go` : label}</Text>
+      </View>
+      <View style={styles.clockRow}>
+        <Text style={[styles.clock, clock, { color: hold && left <= 5 ? theme.primary : '#FFFFFF' }]}>
+          {fresh && !hold ? 'Go.' : formatClock(hold ? left : elapsed)}
+        </Text>
+        <Text numberOfLines={2} style={[styles.caption, styles.aside]}>
+          {caption}
+        </Text>
+      </View>
+      {hold ? (
+        <View style={styles.track}>
+          <View style={[styles.fill, { backgroundColor: theme.primary, width: `${share * 100}%` }]} />
+        </View>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+/** The set just stopped: a beat to check the prefilled numbers before rest starts. */
+export function ConfirmBeat({ label, caption }: { label: string; caption: string }) {
+  const theme = useTheme();
+  useEffect(() => {
+    void playSense('commit');
+  }, []);
+
+  return (
+    <Animated.View entering={FadeInDown.duration(320)} exiting={FadeOut.duration(220)} style={styles.beat}>
+      <Text style={[styles.eyebrow, { color: theme.primary }]}>{label}</Text>
+      <Text style={styles.confirmCaption}>{caption}</Text>
+    </Animated.View>
+  );
+}
+
 /** Full-screen countdown ring for the rest route. */
 export function RestRing({ deadline, remaining, total, size }: { deadline: number | null; remaining: number; total: number; size: number }) {
   const theme = useTheme();
@@ -226,6 +337,10 @@ const styles = StyleSheet.create({
   caption: { color: 'rgba(255,255,255,0.78)', fontSize: 14, lineHeight: 18, fontWeight: '600' },
   open: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   openText: { fontSize: 13, fontWeight: '800' },
+  confirmCaption: { color: 'rgba(255,255,255,0.82)', fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 4 },
+  liveRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 2 },
+  liveDot: { width: 7, height: 7, borderRadius: 4 },
+  liveEyebrow: { marginBottom: 0 },
   ring: { alignSelf: 'center' },
   ringCenter: { alignItems: 'center', justifyContent: 'center' },
   ringCaption: { color: 'rgba(255,255,255,0.6)', fontSize: 13, fontWeight: '700', letterSpacing: 0.4, marginTop: 2, fontVariant: ['tabular-nums'] },

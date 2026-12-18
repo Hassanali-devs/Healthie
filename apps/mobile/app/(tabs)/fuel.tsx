@@ -2,7 +2,15 @@ import { energyBalance, sumNutrients } from '@flex/fitness-engine';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { getTargets, listMeals, waterTotal, type MealItem, type Targets } from '@/src/data/db';
+import {
+  getCurrentDietPlan,
+  getDietPlanAdherence,
+  getTargets,
+  listMeals,
+  waterTotal,
+  type MealItem,
+  type Targets,
+} from '@/src/data/db';
 import { currentWeek, formatLongDate, todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
 import { BalanceHero } from '@/src/ui/BalanceHero';
@@ -22,6 +30,8 @@ export default function Fuel() {
   const [meals, setMeals] = useState<MealItem[]>([]);
   const [targets, setTargets] = useState<Targets | null>(null);
   const [water, setWater] = useState(0);
+  const [hasDietPlan, setHasDietPlan] = useState(false);
+  const [dietMatch, setDietMatch] = useState<{ planned: number; matched: number }>({ planned: 0, matched: 0 });
   const today = todayISO();
   const week = currentWeek();
 
@@ -32,6 +42,10 @@ export default function Fuel() {
     listMeals(db, account.id, from, to).then(setMeals);
     getTargets(db, account.id).then(setTargets);
     waterTotal(db, account.id, today).then((row) => setWater(row.total));
+    getCurrentDietPlan(db, account.id).then((row) => setHasDietPlan(!!row));
+    getDietPlanAdherence(db, account.id, today).then((row) =>
+      setDietMatch({ planned: row.plannedSlots, matched: row.matchedSlots }),
+    );
   }, [db, account, segment, today, week.from, week.to]);
   useFocusEffect(
     useCallback(() => {
@@ -92,7 +106,7 @@ export default function Fuel() {
             <Text style={[styles.heroKicker, { color: theme.onPrimary }]}>Snap</Text>
             <Text style={[styles.heroTitle, { color: theme.onPrimary }]}>Log anything</Text>
             <Text style={[styles.heroBody, { color: 'rgba(10,10,10,0.68)' }]}>
-              Plate, product, or label — Snap reads it, coaches you, and can auto-log.
+              Plate, product, or label.
             </Text>
             <View style={styles.heroCta}>
               <Text style={[styles.heroCtaText, { color: theme.primary }]}>Open Snap</Text>
@@ -105,6 +119,23 @@ export default function Fuel() {
       </StaggerItem>
 
       <StaggerItem index={2}>
+        <PressScale
+          accessibilityRole="button"
+          onPress={() => router.push('/nutrition/meal-plan')}
+          style={[styles.surface, { backgroundColor: theme.card, marginBottom: 12 }]}
+        >
+          <Text style={[styles.kicker, { color: theme.muted }]}>Diet plan</Text>
+          <Text style={[styles.surfaceTitle, { color: theme.ink }]}>
+            {!hasDietPlan
+              ? 'No diet plan accepted'
+              : dietMatch.planned === 0
+                ? 'Diet plan active'
+                : `${dietMatch.matched}/${dietMatch.planned} planned slots matched today`}
+          </Text>
+          <Text style={[styles.link, { color: theme.primary }]}>
+            {!hasDietPlan ? 'Build diet plan' : 'Open diet plan'}
+          </Text>
+        </PressScale>
         <View style={styles.actions}>
           <Action icon="explore" label="Search" onPress={() => router.push('/nutrition/search')} />
           <Action icon="bolt" label="Snaps" onPress={() => router.push('/snaps')} />
@@ -144,7 +175,7 @@ export default function Fuel() {
                   segment === 'Week' && balance.status !== 'hidden' && balance.status !== 'no_target'
                     ? balance.headline.replace('left', 'left / day avg').replace('logged', 'avg / day')
                     : balance.headline,
-                detail: segment === 'Week' ? `${balance.detail} 7-day average vs daily target.` : balance.detail,
+                detail: balance.detail,
               }}
               onPress={() => router.push('/nutrition/goals')}
             />
@@ -285,7 +316,7 @@ function Action({
 
 const styles = StyleSheet.create({
   date: { fontSize: 13, fontWeight: '600', marginBottom: 4 },
-  title: { fontSize: 34, fontWeight: '800', letterSpacing: -1.2, marginBottom: 18 },
+  title: { fontSize: 34, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1.2, marginBottom: 18 },
   hero: {
     height: 196,
     borderRadius: 32,
@@ -306,7 +337,7 @@ const styles = StyleSheet.create({
   },
   heroMedia: { flex: 1, minWidth: 0, overflow: 'hidden' },
   heroKicker: { fontSize: 12, fontWeight: '800', letterSpacing: 0.2 },
-  heroTitle: { fontSize: 24, fontWeight: '800', letterSpacing: -0.7, lineHeight: 28 },
+  heroTitle: { fontSize: 24, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.7, lineHeight: 28 },
   heroBody: { fontSize: 13, lineHeight: 18, marginTop: 4 },
   heroCta: {
     alignSelf: 'flex-start',
@@ -340,7 +371,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   kicker: { fontSize: 12, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: 6 },
-  surfaceTitle: { fontSize: 26, fontWeight: '800', letterSpacing: -0.7 },
+  surfaceTitle: { fontSize: 26, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.7 },
   surfaceBody: { marginTop: 6, fontSize: 14, lineHeight: 20 },
   link: { marginTop: 16, fontWeight: '700', fontSize: 14 },
   linkInline: { fontWeight: '700', fontSize: 14 },
@@ -353,7 +384,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginBottom: 12,
   },
-  sectionTitle: { fontSize: 18, fontWeight: '800', letterSpacing: -0.3 },
+  sectionTitle: { fontSize: 18, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.3 },
   group: {
     fontSize: 12,
     fontWeight: '700',
@@ -386,7 +417,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 14,
   },
-  emptyTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.4 },
+  emptyTitle: { fontSize: 20, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.4 },
   emptyBtn: {
     marginTop: 16,
     minHeight: 44,
@@ -397,7 +428,7 @@ const styles = StyleSheet.create({
   },
   emptyBtnText: { fontWeight: '800', fontSize: 14 },
   water: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 4, marginBottom: 8 },
-  waterValue: { fontSize: 28, fontWeight: '800', letterSpacing: -0.8, marginTop: 2 },
+  waterValue: { fontSize: 28, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.8, marginTop: 2 },
   waterTrack: { height: 6, borderRadius: 999, overflow: 'hidden', marginTop: 12 },
   waterFill: { height: 6, borderRadius: 999 },
   waterMark: {

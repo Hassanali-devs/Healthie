@@ -45,7 +45,7 @@ export default function SnapDetail() {
         {snap.localUri && snap.localUri !== 'sample' ? (
           <Image source={{ uri: snap.localUri }} style={{ height: 280, borderRadius: 24, marginBottom: 16 }} />
         ) : null}
-        <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 }}>{snap.title}</Text>
+        <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6 }}>{snap.title}</Text>
         <Text style={{ color: theme.muted, marginTop: 6 }}>
           {snap.kind.replace(/_/g, ' ')} · {snap.verdict} · {snap.localDate}
           {snap.logged ? ' · logged' : ''}

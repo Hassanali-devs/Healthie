@@ -1,9 +1,17 @@
-import { applyShortSessionPatch } from '@flex/fitness-engine';
+import { applyDietPlanPatch, applyShortSessionPatch } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { FlexAiLockup } from '@/src/brand';
-import { acceptPlan, getCurrentPlan, getProposal, setProposalStatus, type ProposalRow } from '@/src/data/db';
+import {
+  acceptPlan,
+  getCurrentDietPlan,
+  getCurrentPlan,
+  getProposal,
+  replaceDietPlanFromPatch,
+  setProposalStatus,
+  type ProposalRow,
+} from '@/src/data/db';
 import { useApp } from '@/src/state/app';
 import { wallClockMs } from '@/src/time';
 import { Button, Note, Screen, StackHeader, Title } from '@/src/ui/kit';
@@ -28,7 +36,15 @@ export default function Proposal() {
     const payload = proposal?.payload ?? {};
     const maxExercises = typeof payload.maxExercises === 'number' ? payload.maxExercises : 2;
     const maxMinutes = typeof payload.maxMinutes === 'number' ? payload.maxMinutes : 30;
-    return { maxExercises, maxMinutes, mode: typeof payload.mode === 'string' ? payload.mode : 'shorten' };
+    return {
+      maxExercises,
+      maxMinutes,
+      mode: typeof payload.mode === 'string' ? payload.mode : 'shorten',
+      weekday: typeof payload.weekday === 'number' ? payload.weekday : null,
+      mealType: typeof payload.mealType === 'string' ? payload.mealType : null,
+      recipeId: typeof payload.recipeId === 'string' ? payload.recipeId : null,
+      servings: typeof payload.servings === 'number' ? payload.servings : null,
+    };
   }, [proposal]);
 
   async function accept() {
@@ -42,10 +58,25 @@ export default function Proposal() {
         });
         await acceptPlan(db, account.id, { ...next, rationale: proposal.rationale }, proposal.rationale);
       }
+      await setProposalStatus(db, account.id, proposal.id, 'accepted');
+      await refresh();
+      router.replace('/(tabs)/train');
+      return;
+    }
+    if (proposal.kind === 'adjust-diet') {
+      const current = await getCurrentDietPlan(db, account.id);
+      if (current) {
+        const next = applyDietPlanPatch(current.plan, proposal.payload ?? {});
+        await replaceDietPlanFromPatch(db, account.id, next, proposal.rationale);
+      }
+      await setProposalStatus(db, account.id, proposal.id, 'accepted');
+      await refresh();
+      router.replace('/nutrition/meal-plan');
+      return;
     }
     await setProposalStatus(db, account.id, proposal.id, 'accepted');
     await refresh();
-    router.replace('/(tabs)/train');
+    router.back();
   }
 
   async function reject() {
@@ -65,7 +96,18 @@ export default function Proposal() {
           <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 12, letterSpacing: 1 }}>DIFF</Text>
           <Text style={{ color: theme.ink, marginTop: 8, lineHeight: 20 }}>
             Shorten each training day to up to {patchPreview.maxExercises} exercises and {patchPreview.maxMinutes} minutes.
-            Rest days stay unchanged. Nothing applies until you confirm.
+            Rest days stay unchanged. Nothing applies until you confirm — this is a tradeoff you asked for.
+          </Text>
+        </View>
+      ) : null}
+      {proposal?.kind === 'adjust-diet' ? (
+        <View style={{ marginTop: 12, backgroundColor: theme.card, borderRadius: 18, padding: 14 }}>
+          <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 12, letterSpacing: 1 }}>DIET DIFF</Text>
+          <Text style={{ color: theme.ink, marginTop: 8, lineHeight: 20 }}>
+            Swap {patchPreview.mealType ?? 'a meal'}
+            {patchPreview.weekday != null ? ` on day ${patchPreview.weekday + 1}` : ''}
+            {patchPreview.recipeId ? ` to recipe ${patchPreview.recipeId}` : ''}.
+            Logged meals stay untouched. Nothing applies until you confirm.
           </Text>
         </View>
       ) : null}

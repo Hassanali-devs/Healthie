@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import { Text } from 'react-native';
 import { latestCheckIn, type CheckInRow } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
-import { Button, Card, Note, Screen, StackHeader, Title } from '@/src/ui/kit';
+import { Button, Card, Screen, StackHeader, Title } from '@/src/ui/kit';
 import { SceneBanner } from '@/src/ui/media';
 import { photos } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';

@@ -76,7 +76,14 @@ export default function Notifications() {
 
   async function save() {
     if (!db || !account) return;
-    const result = await syncLocalNudges({ workouts, meals, health, quietStart, quietEnd });
+    const { getDietPlanAdherence } = await import('@/src/data/db');
+    const { todayISO } = await import('@/src/data/dates');
+    const adherence = await getDietPlanAdherence(db, account.id, todayISO());
+    const dietFollowUp = adherence.plannedSlots > 0 && adherence.matchedSlots < adherence.plannedSlots;
+    const result = await syncLocalNudges(
+      { workouts, meals, health, quietStart, quietEnd },
+      { dietFollowUp },
+    );
     await saveNotificationPrefs(db, account.id, {
       workouts,
       meals,

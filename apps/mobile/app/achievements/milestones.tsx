@@ -42,7 +42,7 @@ export default function MilestonesScreen() {
                     accessibilityLabel={`${row.displayLabel}, ${row.reached ? 'reached' : 'locked'}`}
                   />
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '800' }}>{row.count}</Text>
+                    <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '900', fontStyle: 'italic' }}>{row.count}</Text>
                     <Text style={{ color: theme.muted, marginTop: 4 }}>{row.displayLabel}</Text>
                     <Text style={{ color: row.reached ? theme.primary : theme.muted, marginTop: 8, fontWeight: '700' }}>
                       {row.reached ? 'Reached' : `${current} / ${row.count}`}

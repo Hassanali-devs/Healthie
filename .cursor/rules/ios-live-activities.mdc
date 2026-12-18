@@ -1,0 +1,45 @@
+---
+description: When shipping time-bounded FLEX sessions, add or extend an iOS Live Activity using the shared visual template
+alwaysApply: true
+---
+
+# iOS Live Activities — keep features covered
+
+When adding or changing a **time-bounded, updating session** on mobile, evaluate Live Activity fit and ship one if it qualifies.
+
+## Fits (add / extend Live Activity)
+Ongoing sessions with changing state the user may leave the app for:
+- Workouts / rest timers, outdoor runs, Snap analysis, Health sync, coach voice hold
+- New flows like timed recovery protocols, guided warm-ups, multi-step uploads, live coaching calls
+
+## Does not fit (home-screen widgets / notifications instead)
+Static day summaries: hydration totals, streaks, meal diary, journey %, check-in forms, “good morning”
+
+## Mandatory visual template
+All Live Activities share one Lock Screen / Dynamic Island language. **Do not invent a one-off layout.**
+
+1. **Self-contained `'widget'` function only.** The directive serializes just the function body into App Group storage. Local helpers (e.g. `liveChrome`) are NOT in the widget JS runtime — importing them blanks the banner to a black bar. Inline colors, padding, and SF Symbols inside the function. `@expo/ui` components/modifiers are fine (they are injected as globals).
+2. Reference: `WorkoutSessionLiveActivity.tsx` / `OutdoorRunLiveActivity.tsx`
+3. Banner structure (lock screen):
+ - Background stack: accent radial glow → charcoal linear gradient → `background('#080C0E')` → `activityBackgroundTint('#080C0E')`
+ - Top: FLEX monogram (`props.logoUri` via `uiImage`, SF Symbol fallback) + wordmark (`props.wordmarkUri`, "FLEX" text fallback) + **MODE LABEL** + optional trailing context
+ - Hero: large rounded monospaced primary value
+ - Footer: `Capsule` accent tick (or linear `ProgressView` for goal progress) + muted detail
+ - Brand URIs come from `withLiveBrand` in the manager; never import helpers to render them
+4. Island: compactLeading = icon; compactTrailing = clock/status; expandedLeading = FLEX + mode; expandedTrailing = primary metric; expandedBottom = detail stats
+5. Accents: lime `#C7FF32` = active, amber = paused/rest, cyan = done/ready, rose = recording/error
+6. After changing a Live Activity layout, Release-install and start a **new** session so App Group storage gets the new layout string
+
+## How to implement
+- Layout: `apps/mobile/widgets/live/*LiveActivity.tsx` via `createLiveActivity` + `'widget'`
+- Bridge: `apps/mobile/src/liveActivities/` (`start` / `update` / `end`, iOS-only, swallow errors)
+- Wire start/update/end at the real lifecycle (begin, ticks/phase changes, finish/discard/error)
+- Deep link with existing `flex://` scheme; set `staleDate` on long sessions
+- **Do not** add Live Activities to `app.json` `widgets[]` (home-screen only; breaks the widget target)
+- Prefer one activity per session type; modes (e.g. rest inside workout) beat a sixth concurrent activity
+
+## Checklist before merging a new session feature
+1. Is it ongoing + updating while backgrounded? → Live Activity
+2. Layout uses `liveChrome` (not a flat black card)
+3. Manager API + lifecycle hooks + deep link
+4. Release device smoke: Lock Screen + Dynamic Island

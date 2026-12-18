@@ -11,27 +11,28 @@ import {
   StyleSheet,
   Text,
   View,
-  type LayoutChangeEvent,
   type ScrollViewInstance,
 } from 'react-native';
-import Animated, { Easing, FadeInDown, Keyframe, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, FadeOut, Keyframe, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addSet, completeSet, discardSession, finishSession, getSession, type LoggedSet, type SessionRecord } from '@/src/data/db';
+import { addSet, completeSet, discardSession, endRest, finishSession, getSession, type LoggedSet, type SessionRecord } from '@/src/data/db';
+import { formatClock } from '@/src/data/dates';
+import { endWorkoutLiveActivity, syncWorkoutLiveActivity } from '@/src/liveActivities/workoutLive';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import { useUiStore } from '@/src/state/ui';
 import { wallClockMs } from '@/src/time';
-import { Backdrop, ChapterRail, StageCTA, StageError, leaveStage, useStageMetrics } from '@/src/ui/cinematic';
+import { Backdrop, ChapterRail, StageCTA, StageError, StageLink, leaveStage, useStageMetrics } from '@/src/ui/cinematic';
 import { Icon } from '@/src/ui/kit';
-import { PressScale, enterUp } from '@/src/ui/motion';
+import { PressScale } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
-import { stillSource } from '@/src/ui/photos';
+import { exerciseVideo } from '@/src/ui/photos';
 import {
+  CountdownBeat,
   Glyph,
-  GoBeat,
   RestBeat,
+  WorkBeat,
   SetEntry,
-  SetReel,
   blockMuscle,
   blockPhoto,
   currentBlock,
@@ -42,7 +43,8 @@ import {
   unitLabel,
   weightFigure,
 } from '@/src/ui/workout';
-import { setSpark, volumeLine } from '@/src/ui/workout/spark';
+import { volumeLine } from '@/src/ui/workout/spark';
+import { useWorkoutVoice, VoiceToggle } from '@/src/voice';
 
 const settleIn = Easing.bezier(0.16, 1, 0.3, 1);
 
@@ -55,13 +57,17 @@ const titleIn =
         100: { opacity: 1, transform: [{ translateY: 0 }], easing: settleIn },
       }).duration(520);
 
-const GO_CUE_MS = 4000;
+const LEAD_IN_MS = 3000;
+/** A set clock older than this means the athlete walked away; ask for a fresh start instead of showing it. */
+const STALE_MS = 10 * 60_000;
 const MAX_RAIL = 8;
+
+type Phase = 'loading' | 'ready' | 'countdown' | 'work' | 'confirm' | 'rest' | 'done';
 
 export default function ActiveWorkout() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { width, height, dual, compact, gutter, column, titleSize } = useStageMetrics();
+  const { width, dual, gutter, column, titleSize } = useStageMetrics();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, profile } = useApp();
   const draftWeight = useUiStore((state) => state.draftWeight);
@@ -70,19 +76,38 @@ export default function ActiveWorkout() {
   const [session, setSession] = useState<SessionRecord | null | undefined>(undefined);
   const [now, setNow] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [fit, setFit] = useState({ reel: 0, entry: 0, footer: 0 });
+  const [startedSet, setStartedSet] = useState<{ id: string; at: number } | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [focused, setFocused] = useState(true);
+  const leadIn = useRef(false);
+  const prefilled = useRef<string | undefined>(undefined);
   const scroller = useRef<ScrollViewInstance>(null);
-  const columnY = useRef(0);
-  const entryY = useRef(0);
   const announced = useRef<string | undefined>(undefined);
   const dim = useSharedValue(0);
   const unit = profile?.unitSystem ?? 'metric';
 
   const load = useCallback(() => {
     if (!db || !id) return;
-    getSession(db, String(id)).then(setSession);
+    getSession(db, String(id)).then((row) => {
+      setSession(row);
+      if (row && !leadIn.current) {
+        leadIn.current = true;
+        const at = wallClockMs();
+        const first = currentBlock(row)?.sets.find((set) => !set.completedAt);
+        const untouched = row.exercises.every((exercise) => exercise.sets.every((set) => !set.completedAt));
+        // Only a session that was just started gets the 3-2-1; resuming one waits for "Start set".
+        if (first && untouched && at - Date.parse(row.startedAt) < 60_000) setStartedSet({ id: first.id, at: at + LEAD_IN_MS });
+      }
+      if (row) syncWorkoutLiveActivity(row, 0);
+    });
   }, [db, id]);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(
+    useCallback(() => {
+      load();
+      setFocused(true);
+      return () => setFocused(false);
+    }, [load]),
+  );
   useEffect(() => {
     const kick = setTimeout(() => setNow(wallClockMs()), 0);
     const timer = setInterval(() => setNow(wallClockMs()), 1000);
@@ -97,15 +122,58 @@ export default function ActiveWorkout() {
   const index = session ? session.exercises.findIndex((exercise) => exercise.id === block?.id) + 1 : 0;
   const remaining = session?.restDeadline ? restRemaining(session.restDeadline, now) : 0;
   const resting = remaining > 0;
+
+  useEffect(() => {
+    if (!session) return;
+    syncWorkoutLiveActivity(session, resting ? 1_000 : 15_000);
+  }, [session, now, resting]);
   const restTotal = lastCompleted(session)?.block.restSeconds ?? block?.restSeconds ?? 0;
-  const sinceRest = session?.restDeadline ? now - session.restDeadline : Number.POSITIVE_INFINITY;
-  const cue = !resting && !!nextSet && sinceRest >= 0 && sinceRest < GO_CUE_MS;
+  const totalLogged = session?.exercises.reduce((sum, exercise) => sum + exercise.sets.filter((set) => set.completedAt).length, 0) ?? 0;
+  // A set's clock starts when its rest runs out, so the next set is already live the moment "Go." lands.
+  const setStart = !nextSet
+    ? null
+    : startedSet?.id === nextSet.id
+      ? startedSet.at
+      : totalLogged > 0
+        ? (session?.restDeadline ?? null)
+        : null;
+  const setElapsed = setStart && now ? Math.max(0, Math.floor((now - setStart) / 1000)) : 0;
+  const hold = block?.measure === 'seconds' ? block.repHigh : undefined;
+  const phase: Phase =
+    !session || !block || !now
+      ? 'loading'
+      : !nextSet
+        ? 'done'
+        : confirming === nextSet.id
+          ? 'confirm'
+          : resting
+            ? 'rest'
+            : setStart == null || now - setStart > STALE_MS
+              ? 'ready'
+              : now < setStart
+                ? 'countdown'
+                : hold && setElapsed >= hold
+                  ? 'confirm'
+                  : 'work';
+  const count = phase === 'countdown' && setStart ? Math.ceil((setStart - now) / 1000) : 0;
+  const video = block ? exerciseVideo(block.exerciseId, profile?.sex) : null;
   const bodyweight = isBodyweight(block);
   const logged = block?.sets.filter((set) => set.completedAt).length ?? 0;
   const chapters = session?.exercises.map((exercise) => ({ id: exercise.id, label: blockMuscle(exercise) ?? exercise.name })) ?? [];
-  const spark = block ? setSpark(logged, block.sets.length, block.name) : null;
   const volume = block ? volumeLine(block.sets, unit) : null;
-  const still = block ? stillSource(blockPhoto(block), profile?.sex) : undefined;
+  const voice = useWorkoutVoice({
+    session,
+    phase,
+    block,
+    nextSet,
+    restOwner: lastCompleted(session)?.block,
+    restRemaining: remaining,
+    restTotal,
+    setElapsed,
+    unit,
+    bodyweight,
+    draftWeight,
+  });
 
   const previous = block?.sets.filter((set) => set.completedAt).at(-1);
   const repeatWeight = previous && !(bodyweight && !previous.weightKg) ? String(displayWeight(previous.weightKg ?? 0, unit)) : '';
@@ -121,13 +189,19 @@ export default function ActiveWorkout() {
   }, [blockId, blockName]);
 
   useEffect(() => {
-    dim.value = withTiming(resting ? 1 : 0, { duration: 700 });
-  }, [resting, dim]);
-  const dimStyle = useAnimatedStyle(() => ({ opacity: dim.value * 0.45 }));
+    if (!block || !nextSet || prefilled.current === nextSet.id) return;
+    prefilled.current = nextSet.id;
+    setDraft(repeatWeight, repeatReps || String(block.repHigh));
+  }, [block, nextSet, repeatWeight, repeatReps, setDraft]);
+
+  useEffect(() => {
+    dim.value = withTiming(phase === 'rest' ? 1 : 0, { duration: 700 });
+  }, [phase, dim]);
+  const dimStyle = useAnimatedStyle(() => ({ opacity: dim.value * 0.22 }));
 
   useEffect(() => {
     const subscription = Keyboard.addListener('keyboardDidShow', () => {
-      scroller.current?.scrollTo({ y: Math.max(0, columnY.current + entryY.current - 12), animated: true });
+      scroller.current?.scrollToEnd({ animated: true });
     });
     return () => subscription.remove();
   }, []);
@@ -150,9 +224,39 @@ export default function ActiveWorkout() {
       restDeadline: restDeadline(wallClockMs(), block.restSeconds),
     });
     void sense.play('success');
+    voice.logged(reps, weightKg);
     setError(null);
+    setConfirming(null);
     Keyboard.dismiss();
-    scroller.current?.scrollTo({ y: 0, animated: true });
+    load();
+  }
+
+  /** Stops the clock and opens the quick check: numbers are prefilled, so a matching set is one more tap. */
+  function finishSet(held = setElapsed) {
+    if (!block || !nextSet) return;
+    if (block.measure === 'seconds') setDraft(useUiStore.getState().draftWeight, String(Math.max(1, held)));
+    setConfirming(nextSet.id);
+  }
+
+  function startSet() {
+    if (!nextSet) return;
+    const at = wallClockMs();
+    setStartedSet({ id: nextSet.id, at });
+    setNow(at);
+    void sense.play('tap');
+  }
+
+  function keepGoing() {
+    setConfirming(null);
+    if (hold) startSet();
+  }
+
+  async function skipRest() {
+    if (!db || !session) return;
+    const at = wallClockMs();
+    voice.skipped();
+    await endRest(db, session.id, at);
+    setNow(at);
     load();
   }
 
@@ -161,7 +265,17 @@ export default function ActiveWorkout() {
     void sense.play('warn');
     Alert.alert('Finish workout?', 'Your completed sets will be saved.', [
       { text: 'Keep going', style: 'cancel' },
-      { text: 'Finish', onPress: async () => { await finishSession(db, session.id); void sense.play('success'); router.replace(`/workout/summary/${session.id}`); } },
+      { text: 'Discard workout', style: 'destructive', onPress: discard },
+      {
+        text: 'Finish',
+        onPress: async () => {
+          await finishSession(db, session.id);
+          voice.finished();
+          endWorkoutLiveActivity(false);
+          void sense.play('success');
+          router.replace(`/workout/summary/${session.id}`);
+        },
+      },
     ]);
   }
 
@@ -170,7 +284,17 @@ export default function ActiveWorkout() {
     void sense.play('warn');
     Alert.alert('Discard this workout?', 'Logged sets in this session will be hidden.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: async () => { if (!db) return; await discardSession(db, session.id); router.replace('/(tabs)/train'); } },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: async () => {
+          if (!db) return;
+          await discardSession(db, session.id);
+          voice.discarded();
+          endWorkoutLiveActivity(true);
+          router.replace('/(tabs)/train');
+        },
+      },
     ]);
   }
 
@@ -189,26 +313,26 @@ export default function ActiveWorkout() {
     router.push({ pathname: '/workout/set/edit', params: { setId: set.id, sessionId: session?.id ?? '' } });
   }
 
-  function measure(key: keyof typeof fit) {
-    return (event: LayoutChangeEvent) => {
-      const value = Math.round(event.nativeEvent.layout.height);
-      setFit((current) => (Math.abs(current[key] - value) < 2 ? current : { ...current, [key]: value }));
-    };
-  }
-
   const lead = dual ? width * 0.5 : 0;
-  const gap = compact ? 16 : 20;
-  const topBar = insets.top + 6 + 48;
-  const frame = Math.min(height * 0.64, width * 1.2);
-  // On phones the title lands low on the photo so the athlete stays in frame, but never so low that
-  // the reel and the entry fall behind the log button.
-  const room = height - topBar - fit.footer - fit.reel - fit.entry - gap * 2;
-  const heroMin = dual ? 0 : Math.max(compact ? 170 : 210, Math.min(Math.round(frame * (compact ? 0.8 : 0.86)) - topBar, room));
   const titleType = { fontSize: titleSize, lineHeight: Math.round(titleSize * 1.06), letterSpacing: -titleSize * 0.035 };
+  const nameType = { fontSize: Math.round(titleSize * 0.66), lineHeight: Math.round(titleSize * 0.74), letterSpacing: -titleSize * 0.02 };
+  const eyebrowLine = session ? `Exercise ${index} of ${session.exercises.length} · ${session.label}` : '';
+  const track =
+    block ? (
+      <SetTrack
+        sets={block.sets}
+        currentId={nextSet?.id}
+        unit={unit}
+        measure={block.measure}
+        bodyweight={bodyweight}
+        onOpen={editSet}
+        onAdd={add}
+      />
+    ) : null;
 
   return (
     <View style={styles.root}>
-      {block ? <Backdrop photo={blockPhoto(block)} /> : null}
+      {block ? <Backdrop full photo={blockPhoto(block)} video={video} playing={focused && phase !== 'done'} /> : null}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dim, dimStyle]} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
         <View style={{ paddingTop: insets.top + 6, paddingHorizontal: gutter }}>
@@ -221,6 +345,7 @@ export default function ActiveWorkout() {
                 <ChapterRail chapters={chapters} active={index - 1} step={{ index: logged - 1, count: block.sets.length }} />
               ) : null}
             </View>
+            <VoiceToggle />
             <PressScale accessibilityRole="button" accessibilityLabel="Finish or discard" onPress={finish} hitSlop={8} style={styles.end}>
               <Text style={[styles.endText, { color: theme.primary }]}>End</Text>
             </PressScale>
@@ -230,14 +355,15 @@ export default function ActiveWorkout() {
         <ScrollView
           ref={scroller}
           style={styles.fill}
-          contentContainerStyle={[styles.body, { paddingLeft: gutter + lead, paddingRight: gutter, justifyContent: dual ? 'flex-end' : 'flex-start' }]}
+          contentContainerStyle={[styles.body, { paddingLeft: gutter + lead, paddingRight: gutter }]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
+          bounces={phase === 'confirm'}
         >
-          <View onLayout={(event) => (columnY.current = event.nativeEvent.layout.y)} style={{ width: '100%', maxWidth: column }}>
+          <View style={{ width: '100%', maxWidth: column }}>
             {session === null ? (
-              <View style={[styles.hero, { minHeight: heroMin }]}>
+              <View>
                 <Text style={[styles.eyebrow, { color: theme.primary }]}>Workout</Text>
                 <Text accessibilityRole="header" style={[styles.title, titleType]}>
                   That workout was not found.
@@ -246,30 +372,20 @@ export default function ActiveWorkout() {
             ) : null}
 
             {session && block ? (
-              <>
-                <View style={[styles.hero, { minHeight: heroMin }]}>
-                  {resting && session.restDeadline ? (
-                    <RestBeat
-                      key={session.restDeadline}
-                      deadline={session.restDeadline}
-                      remaining={remaining}
-                      total={restTotal}
-                      caption={nextSet ? `Set ${nextSet.setIndex} up next` : 'Final set logged'}
-                      onOpen={() => router.push('/workout/rest')}
-                    />
-                  ) : cue && nextSet ? (
-                    <GoBeat key={`go-${session.restDeadline}`} caption={`Set ${nextSet.setIndex} · ${block.name}`} />
-                  ) : null}
-                  <Animated.View key={block.id} entering={titleIn}>
-                    <Text numberOfLines={1} style={[styles.eyebrow, { color: theme.primary }]}>
-                      Exercise {index} of {session.exercises.length} · {session.label}
-                    </Text>
-                    <Text accessibilityRole="header" numberOfLines={2} style={[styles.title, titleType]}>
-                      {block.name}
-                    </Text>
+              <Animated.View key={`${phase}-${nextSet?.id ?? 'done'}-${block.id}`} entering={beatIn} exiting={FadeOut.duration(140)}>
+                {phase === 'ready' || phase === 'loading' ? (
+                  <>
+                    <Animated.View key={block.id} entering={titleIn}>
+                      <Text numberOfLines={1} style={[styles.eyebrow, { color: theme.primary }]}>
+                        {eyebrowLine}
+                      </Text>
+                      <Text accessibilityRole="header" numberOfLines={2} style={[styles.title, titleType]}>
+                        {block.name}
+                      </Text>
+                    </Animated.View>
                     <View style={styles.metaRow}>
                       <Text numberOfLines={2} style={styles.meta}>
-                        {`${block.targetSets} sets · ${block.repLow}–${block.repHigh} ${block.measure} · ${block.restSeconds}s rest`}
+                        {`${block.targetSets} sets · ${targetRange(block)} ${block.measure} · ${block.restSeconds}s rest`}
                         {volume ? ` · ${volume}` : ''}
                       </Text>
                       <PressScale accessibilityRole="button" accessibilityLabel={`Swap ${block.name}`} onPress={swap} hitSlop={6} scaleTo={0.94} style={styles.chip}>
@@ -277,50 +393,60 @@ export default function ActiveWorkout() {
                         <Text style={[styles.chipText, { color: theme.primary }]}>Swap</Text>
                       </PressScale>
                     </View>
-                    {spark && !resting && !cue ? (
-                      <Animated.Text key={`spark-${logged}`} entering={FadeInDown.duration(360)} style={styles.spark}>
-                        {spark.split('*').map((part, partIndex) =>
-                          partIndex % 2 ? (
-                            <Text key={partIndex} style={{ color: theme.primary, fontWeight: '800' }}>
-                              {part}
-                            </Text>
-                          ) : (
-                            part
-                          ),
-                        )}
-                      </Animated.Text>
-                    ) : null}
-                  </Animated.View>
-                </View>
-
-                <View onLayout={measure('reel')} style={{ marginTop: gap }}>
-                  <SetReel
-                    sets={block.sets}
-                    currentId={nextSet?.id}
-                    unit={unit}
-                    measure={block.measure}
-                    target={targetRange(block)}
-                    bodyweight={bodyweight}
-                    draft={{ weight: draftWeight, reps: draftReps }}
-                    still={still}
-                    onOpen={editSet}
-                    onAdd={add}
-                  />
-                </View>
-
-                {nextSet ? (
-                  <Animated.View entering={enterUp(2)} onLayout={(event) => (entryY.current = event.nativeEvent.layout.y)} style={{ marginTop: gap }}>
-                    <View onLayout={measure('entry')}>
-                      <SetEntry
-                        weight={draftWeight}
-                        reps={draftReps}
-                        onWeight={(value) => setDraft(value, useUiStore.getState().draftReps)}
-                        onReps={(value) => setDraft(useUiStore.getState().draftWeight, value)}
-                        unit={unit}
-                        measure={block.measure}
-                        target={targetRange(block)}
-                      />
+                    {track}
+                  </>
+                ) : phase === 'countdown' && nextSet ? (
+                  <>
+                    <CountdownBeat count={count} caption={`Set ${nextSet.setIndex} of ${block.sets.length}`} />
+                    <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, nameType]}>
+                      {block.name}
+                    </Text>
+                    {track}
+                  </>
+                ) : phase === 'work' && nextSet ? (
+                  <>
+                    <WorkBeat
+                      key={`work-${nextSet.id}-${setStart}`}
+                      label={`Set ${nextSet.setIndex} of ${block.sets.length}`}
+                      elapsed={setElapsed}
+                      hold={hold}
+                      cue={focused}
+                      caption={
+                        hold
+                          ? `Hold ${hold}s${draftWeight && !bodyweight ? ` · ${draftWeight} ${unitLabel(unit)}` : ''}`
+                          : `${targetRange(block)} reps${draftWeight && !bodyweight ? ` · ${draftWeight} ${unitLabel(unit)}` : ''}`
+                      }
+                    />
+                    <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, nameType]}>
+                      {block.name}
+                    </Text>
+                    {track}
+                  </>
+                ) : phase === 'confirm' && nextSet ? (
+                  <View style={styles.sheet}>
+                    <View style={styles.sheetHead}>
+                      <View style={[styles.doneBadge, { backgroundColor: theme.primary }]}>
+                        <Glyph name="check" color={theme.onPrimary} size={14} weight={3} />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.sheetTitle} numberOfLines={1}>
+                          Set {nextSet.setIndex} done{setElapsed ? ` · ${formatClock(hold ? Math.min(setElapsed, hold) : setElapsed)}` : ''}
+                        </Text>
+                        <Text style={styles.sheetSub} numberOfLines={1}>
+                          {block.name} · {bodyweight ? `how many ${block.measure}?` : 'confirm your numbers'}
+                        </Text>
+                      </View>
                     </View>
+                    <SetEntry
+                      weight={draftWeight}
+                      reps={draftReps}
+                      onWeight={(value) => setDraft(value, useUiStore.getState().draftReps)}
+                      onReps={(value) => setDraft(useUiStore.getState().draftWeight, value)}
+                      unit={unit}
+                      measure={block.measure}
+                      target={targetRange(block)}
+                      showWeight={!bodyweight}
+                    />
                     {canRepeat && previous ? (
                       <PressScale
                         accessibilityRole="button"
@@ -337,35 +463,72 @@ export default function ActiveWorkout() {
                         </Text>
                       </PressScale>
                     ) : null}
-                  </Animated.View>
-                ) : (
-                  <View style={{ marginTop: gap }}>
-                    <Text style={[styles.eyebrow, { color: theme.primary }]}>All sets logged</Text>
-                    <Text style={styles.finale}>Review the summary to save this session, or add a set to keep going.</Text>
                   </View>
-                )}
-
-                <View style={styles.coda}>
-                  <Text style={styles.saved}>Session saved</Text>
-                  <PressScale accessibilityRole="button" onPress={discard} hitSlop={8}>
-                    <Text style={[styles.discard, { color: theme.warning }]}>Discard workout</Text>
-                  </PressScale>
-                </View>
-              </>
+                ) : phase === 'rest' && session.restDeadline ? (
+                  <>
+                    <RestBeat
+                      key={session.restDeadline}
+                      deadline={session.restDeadline}
+                      remaining={remaining}
+                      total={restTotal}
+                      caption={nextSet ? (nextSet.setIndex === 1 ? `Up next: ${block.name}` : `Set ${nextSet.setIndex} up next`) : 'Final set logged'}
+                      onOpen={() => router.push('/workout/rest')}
+                    />
+                    <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, nameType]}>
+                      {block.name}
+                    </Text>
+                    {track}
+                  </>
+                ) : phase === 'done' ? (
+                  <>
+                    <Text style={[styles.eyebrow, { color: theme.primary }]}>All sets logged</Text>
+                    <Text accessibilityRole="header" numberOfLines={2} style={[styles.title, nameType]}>
+                      {block.name}
+                    </Text>
+                    <Text style={styles.finale}>Review the summary to save this session, or add a set to keep going.</Text>
+                    {track}
+                  </>
+                ) : null}
+              </Animated.View>
             ) : null}
           </View>
         </ScrollView>
 
-        <View onLayout={measure('footer')} style={{ paddingLeft: gutter + lead, paddingRight: gutter, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 16) }}>
+        <View style={{ paddingLeft: gutter + lead, paddingRight: gutter, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 16) }}>
           <View style={{ width: '100%', maxWidth: column }}>
             <StageError message={error ?? undefined} />
-            {session ? (
-              <StageCTA
-                id={nextSet?.id ?? 'summary'}
-                label={nextSet ? `Log set ${nextSet.setIndex}` : 'Review summary'}
-                onPress={nextSet ? () => { void log(); } : finish}
-              />
+            {session && nextSet && phase !== 'loading' && phase !== 'done' ? (
+              <>
+                <StageCTA
+                  id={`${phase}-${nextSet.id}`}
+                  tone={phase === 'rest' || phase === 'countdown' ? 'skip' : 'commit'}
+                  label={
+                    phase === 'ready'
+                      ? `Start set ${nextSet.setIndex}`
+                      : phase === 'countdown'
+                        ? 'Start now'
+                        : phase === 'work'
+                          ? hold
+                            ? 'End hold early'
+                            : `Done · log set ${nextSet.setIndex}`
+                          : phase === 'confirm'
+                            ? `Save · rest ${block?.restSeconds ?? 0}s`
+                            : `Skip rest · start set ${nextSet.setIndex}`
+                  }
+                  onPress={
+                    phase === 'ready' || phase === 'countdown'
+                      ? startSet
+                      : phase === 'work'
+                        ? () => finishSet()
+                        : phase === 'confirm'
+                          ? log
+                          : skipRest
+                  }
+                />
+                {phase === 'confirm' ? <StageLink label={hold ? 'Redo the hold' : 'Back to the clock'} onPress={keepGoing} /> : null}
+              </>
             ) : null}
+            {session && phase === 'done' ? <StageCTA id="summary" label="Review summary" onPress={finish} /> : null}
             {session === null ? <StageCTA id="missing" label="Back to Train" tone="skip" onPress={() => router.replace('/(tabs)/train')} /> : null}
           </View>
         </View>
@@ -373,6 +536,67 @@ export default function ActiveWorkout() {
     </View>
   );
 }
+
+/** Compact set progress: logged sets fill lime, the live one is outlined, logged pills open the editor. */
+function SetTrack({
+  sets,
+  currentId,
+  unit,
+  measure,
+  bodyweight,
+  onOpen,
+  onAdd,
+}: {
+  sets: LoggedSet[];
+  currentId?: string;
+  unit: 'metric' | 'imperial';
+  measure: 'reps' | 'seconds';
+  bodyweight: boolean;
+  onOpen: (set: LoggedSet) => void;
+  onAdd: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={styles.track}>
+      {sets.map((set) => {
+        const done = !!set.completedAt;
+        const live = set.id === currentId;
+        const effort = measure === 'seconds' ? `${set.reps ?? 0}s` : String(set.reps ?? 0);
+        const figure = weightFigure(set.weightKg, unit, bodyweight);
+        return (
+          <PressScale
+            key={set.id}
+            accessibilityRole="button"
+            accessibilityLabel={done ? `Set ${set.setIndex}, ${figure} ${effort}. Edit` : `Set ${set.setIndex}${live ? ', current' : ''}`}
+            disabled={!done}
+            onPress={() => onOpen(set)}
+            scaleTo={0.94}
+            style={[
+              styles.pill,
+              done ? { backgroundColor: theme.primary, borderColor: theme.primary } : null,
+              live ? { borderColor: theme.primary, backgroundColor: 'rgba(199,255,50,0.14)' } : null,
+            ]}
+          >
+            <Text numberOfLines={1} style={[styles.pillText, done ? { color: theme.onPrimary } : live ? { color: theme.primary } : null]}>
+              {done ? (figure === 'BW' ? `× ${effort}` : `${figure} × ${effort}`) : live ? `Set ${set.setIndex}` : String(set.setIndex)}
+            </Text>
+          </PressScale>
+        );
+      })}
+      <PressScale accessibilityRole="button" accessibilityLabel="Add set" onPress={onAdd} scaleTo={0.9} hitSlop={4} style={styles.addPill}>
+        <Glyph name="plus" color="#FFFFFF" size={14} />
+      </PressScale>
+    </View>
+  );
+}
+
+const beatIn =
+  Platform.OS === 'web'
+    ? FadeInDown.duration(360).easing(settleIn)
+    : new Keyframe({
+        0: { opacity: 0, transform: [{ translateY: 18 }] },
+        100: { opacity: 1, transform: [{ translateY: 0 }], easing: settleIn },
+      }).duration(420);
 
 const glass = {
   backgroundColor: 'rgba(0,0,0,0.38)',
@@ -389,33 +613,49 @@ const styles = StyleSheet.create({
   railSlot: { flex: 1, alignItems: 'center', paddingHorizontal: 6 },
   end: { height: 36, minWidth: 58, paddingHorizontal: 14, borderRadius: 18, alignItems: 'center', justifyContent: 'center', ...glass },
   endText: { fontSize: 14, fontWeight: '800', letterSpacing: 0.2 },
-  body: { flexGrow: 1, paddingBottom: 12 },
-  hero: { justifyContent: 'flex-end', paddingTop: 12 },
+  body: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: 12 },
   eyebrow: { fontSize: 11.5, fontWeight: '800', letterSpacing: 1.6, textTransform: 'uppercase', marginBottom: 8 },
   title: {
     color: '#FFFFFF',
-    fontWeight: '800',
-    textShadowColor: 'rgba(0,0,0,0.35)',
+    fontWeight: '900',
+    fontStyle: 'italic',
+    textShadowColor: 'rgba(0,0,0,0.45)',
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 14,
   },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 },
-  meta: { flex: 1, color: 'rgba(255,255,255,0.74)', fontSize: 15, lineHeight: 20 },
-  spark: {
-    marginTop: 14,
-    color: 'rgba(255,255,255,0.82)',
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '600',
-    maxWidth: 340,
-  },
+  meta: { flex: 1, color: 'rgba(255,255,255,0.78)', fontSize: 15, lineHeight: 20 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 13, borderRadius: 17, ...glass },
   chipText: { fontSize: 13, fontWeight: '800' },
   repeat: { alignSelf: 'flex-start', marginTop: 12, backgroundColor: 'rgba(255,255,255,0.06)' },
   repeatText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
   repeatDetail: { color: 'rgba(255,255,255,0.6)', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  finale: { color: 'rgba(255,255,255,0.74)', fontSize: 15, lineHeight: 21 },
-  coda: { alignItems: 'center', marginTop: 26 },
-  saved: { color: 'rgba(255,255,255,0.45)', fontSize: 12.5, fontWeight: '600' },
-  discard: { fontSize: 13, fontWeight: '700', paddingVertical: 8 },
+  finale: { color: 'rgba(255,255,255,0.74)', fontSize: 15, lineHeight: 21, marginTop: 6 },
+  track: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 16 },
+  pill: {
+    flex: 1,
+    minWidth: 0,
+    height: 38,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: 'rgba(0,0,0,0.42)',
+  },
+  pillText: { color: 'rgba(255,255,255,0.5)', fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  addPill: { width: 38, height: 38, borderRadius: 14, alignItems: 'center', justifyContent: 'center', ...glass },
+  sheet: {
+    borderRadius: 30,
+    padding: 14,
+    gap: 12,
+    backgroundColor: 'rgba(10,12,12,0.86)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, paddingTop: 2 },
+  doneBadge: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  sheetTitle: { color: '#FFFFFF', fontSize: 18, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.4, fontVariant: ['tabular-nums'] },
+  sheetSub: { color: 'rgba(255,255,255,0.6)', fontSize: 13, fontWeight: '600', marginTop: 1 },
 });

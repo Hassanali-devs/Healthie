@@ -14,8 +14,11 @@ apps/mobile/ios/
 apps/mobile/android/
 api/handler.cjs
 api/handler.mjs
+api/index.js
 *.jks
 *.p8
 *.p12
 *.mobileprovision
 *.key
+
+apps/mobile/.voice-cache/

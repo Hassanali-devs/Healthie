@@ -47,7 +47,7 @@ export default function Summary() {
     <Screen footer={<Button label="Done" onPress={() => router.replace('/(tabs)/today')} />}>
       <Title>Workout saved</Title>
       <Card>
-        <Text style={{ color: theme.ink, fontSize: 24, fontWeight: '700' }}>{session?.label}</Text>
+        <Text style={{ color: theme.ink, fontSize: 24, fontWeight: '900', fontStyle: 'italic' }}>{session?.label}</Text>
         <Text style={{ color: theme.muted, marginTop: 8 }}>
           {sets.length} completed sets · {volume} kg volume
         </Text>

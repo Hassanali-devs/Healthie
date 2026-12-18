@@ -4,9 +4,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Card, Eyebrow, Screen, Section, StackHeader, Title } from '@/src/ui/kit';
-import { DemoStill } from '@/src/ui/media';
+import { DemoStill, DemoVideo } from '@/src/ui/media';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { exerciseStill, muscleStill } from '@/src/ui/photos';
+import { exerciseStill, exerciseVideo, muscleStill } from '@/src/ui/photos';
 import { useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
 import { Glyph, isGlyphName, type GlyphName } from '@/src/ui/workout';
@@ -152,18 +152,24 @@ export default function ExerciseDetail() {
   const swaps = exercise.alternatives.map(exerciseById).filter((alt): alt is Exercise => alt !== undefined);
   const pending = exercise.cameraMode === 'pending';
   const musclePhoto = muscleStill(exercise.primaryMuscle, sex);
+  const still = exerciseStill(exercise.id, exercise.primaryMuscle, exercise.pattern, sex);
+  const video = exerciseVideo(exercise.id, sex);
+  const heroHeight = isPhone ? 280 : 320;
 
   return (
     <Screen>
       <StackHeader title="Exercise" />
 
       <StaggerItem index={0}>
-        <DemoStill
-          source={exerciseStill(exercise.id, exercise.primaryMuscle, exercise.pattern, sex)}
-          label="FLEX still · no video licensed"
-          height={isPhone ? 280 : 320}
-          onPressAffordance={false}
-        />
+        {video != null ? (
+          <DemoVideo source={video} poster={still} height={heroHeight} />
+        ) : (
+          <DemoStill
+            source={still}
+            height={heroHeight}
+            onPressAffordance={false}
+          />
+        )}
       </StaggerItem>
 
       <StaggerItem index={1}>
@@ -277,14 +283,14 @@ const styles = StyleSheet.create({
   statRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   stat: { flex: 1, minWidth: 0, borderRadius: 22, padding: 12 },
   badge: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  statValue: { fontSize: 22, lineHeight: 28, fontWeight: '800', letterSpacing: -0.6, fontVariant: ['tabular-nums'], marginBottom: 2 },
+  statValue: { fontSize: 22, lineHeight: 28, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6, fontVariant: ['tabular-nums'], marginBottom: 2 },
   statValueCompact: { fontSize: 17, letterSpacing: -0.5 },
 
   muscleCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
   muscleCopy: { flex: 1, minWidth: 0, paddingLeft: 6, paddingVertical: 6 },
   // Same 3:4 as the exercise stills; the radius is the card's (28) less its padding, so the corners stay concentric.
   muscleFrame: { aspectRatio: 3 / 4, borderRadius: 16, overflow: 'hidden', backgroundColor: '#000000' },
-  muscleName: { fontSize: 26, lineHeight: 31, fontWeight: '800', letterSpacing: -0.8, marginTop: 6, marginBottom: 14 },
+  muscleName: { fontSize: 26, lineHeight: 31, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.8, marginTop: 6, marginBottom: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: 'row',

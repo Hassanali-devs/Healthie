@@ -1,6 +1,20 @@
+import { useEvent } from 'expo';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  AppState,
+  BackHandler,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -95,12 +109,35 @@ type StageProps = {
    * Intake / logging beats keep the living photo.
    */
   quiet?: boolean;
+  /**
+   * Where the copy + children sit in the scroll body.
+   * `bottom` (default) keeps the cinematic title-over-hero feel.
+   * `top` lifts interactive content (e.g. week day strip) into the first viewport.
+   */
+  contentAnchor?: 'bottom' | 'top';
+  /** Small control at the trailing edge of the top bar (e.g. the coach voice toggle). */
+  topAccessory?: ReactNode;
   footer: ReactNode;
   children?: ReactNode;
 };
 
 /** Full-bleed cinematic stage: a living photo that follows the story, a chapter rail, mirrored copy and one control. */
-export function Stage({ photo, chapters, active, step, copy, echo, onBack, atStart = true, chapterCard = false, quiet = false, footer, children }: StageProps) {
+export function Stage({
+  photo,
+  chapters,
+  active,
+  step,
+  copy,
+  echo,
+  onBack,
+  atStart = true,
+  chapterCard = false,
+  quiet = false,
+  contentAnchor = 'bottom',
+  topAccessory,
+  footer,
+  children,
+}: StageProps) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { width, dual, gutter, column } = useStageMetrics();
@@ -157,11 +194,16 @@ export function Stage({ photo, chapters, active, step, copy, echo, onBack, atSta
               {chapters.length > 1 ? String(active + 1).padStart(2, '0') : null}
               {chapters.length > 1 ? <Text style={styles.counterDim}>/{String(chapters.length).padStart(2, '0')}</Text> : null}
             </Text>
+            {topAccessory}
           </View>
         </Animated.View>
         <ScrollView
           style={styles.fill}
-          contentContainerStyle={[styles.body, { paddingLeft: gutter + lead, paddingRight: gutter }]}
+          contentContainerStyle={[
+            styles.body,
+            contentAnchor === 'top' ? styles.bodyTop : null,
+            { paddingLeft: gutter + lead, paddingRight: gutter },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -237,12 +279,20 @@ export function Backdrop({
   photo,
   poster = false,
   quiet = false,
+  video,
+  playing = true,
+  full = false,
 }: {
   photo: PhotoKey | string;
+  /** Edge-to-edge frame with a clear middle — for the in-set stage where the athlete must stay visible. */
+  full?: boolean;
   /** The opening title card: a top-pinned still running most of the way down the screen. On phones it starts below the top bar, so the rail never crosses a face. */
   poster?: boolean;
   /** Locked still + heavier veil — for dense utility stages where the list must win. */
   quiet?: boolean;
+  /** Looping muted demo clip animated from the same still; plays over it once the first frame lands. */
+  video?: number | null;
+  playing?: boolean;
 }) {
   const source = stillSource(photo);
   const insets = useSafeAreaInsets();
@@ -250,7 +300,7 @@ export function Backdrop({
   const reduceMotion = useReducedMotion();
   const frameTop = poster && !dual ? insets.top + 54 : 0;
   const frameWidth = dual ? Math.round(width * 0.52) : width;
-  const frameHeight = dual
+  const frameHeight = dual || full
     ? height
     : Math.round(
         poster
@@ -259,6 +309,13 @@ export function Backdrop({
             ? Math.min(height * 0.42, width * 0.9)
             : Math.min(height * 0.64, width * 1.2),
       );
+  // Demo clips are 3:4 portrait. Covering a tall phone screen crops the athlete's limbs, so the
+  // full stage fits the clip to the width and lets the blurred ambient copy fill above and below.
+  const fullWidth = Math.round(width * 1.06);
+  const frame: ViewStyle =
+    full && !dual
+      ? { position: 'absolute', top: insets.top + 8, left: Math.round((width - fullWidth) / 2), width: fullWidth, height: Math.round((fullWidth * 4) / 3) }
+      : { position: 'absolute', top: frameTop, left: 0, width: frameWidth, height: frameHeight };
   const dip = useSharedValue(0);
   const shown = useRef(photo);
 
@@ -276,13 +333,16 @@ export function Backdrop({
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, styles.clip]}>
       <Animated.View key={photo} entering={backdropIn} exiting={backdropOut} style={StyleSheet.absoluteFill}>
         <Image source={source} blurRadius={quiet ? 40 : 28} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.ambient]} />
+        {full && !dual ? <View style={[StyleSheet.absoluteFill, styles.ambientVeil]} /> : null}
         <LivingPhoto
           source={source}
           intensity={quiet ? 0 : 0.8}
-          motion={quiet ? 'none' : 'in'}
+          motion={quiet || full ? 'none' : 'in'}
           focus={poster ? 'top' : 'center'}
-          style={{ position: 'absolute', top: frameTop, left: 0, width: frameWidth, height: frameHeight }}
+          style={frame}
         />
+        {video && !reduceMotion ? <BackdropVideo key={video} source={video} playing={playing} style={frame} /> : null}
+        {full && !dual ? <FrameFade style={frame} /> : null}
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, styles.dip, dipStyle]} />
       <Scrim
@@ -294,8 +354,78 @@ export function Backdrop({
         topBand={insets.top + 64}
         dual={dual}
         dense={quiet}
+        full={full}
       />
     </View>
+  );
+}
+
+function BackdropVideo({ source, playing, style }: { source: number; playing: boolean; style: StyleProp<ViewStyle> }) {
+  const player = useVideoPlayer(source, (instance) => {
+    instance.loop = true;
+    instance.muted = true;
+    instance.audioMixingMode = 'mixWithOthers';
+  });
+  const { status } = useEvent(player, 'statusChange', { status: player.status });
+  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+  const shown = useSharedValue(0);
+  const wanted = useRef(playing);
+
+  useEffect(() => {
+    wanted.current = playing;
+    if (playing) player.play();
+    else player.pause();
+  }, [playing, player]);
+
+  // Sense sounds reconfigure the iOS audio session, which can silently pause AVPlayer.
+  // While the stage wants motion, any pause we didn't ask for gets resumed.
+  useEffect(() => {
+    if (!playing || isPlaying || status !== 'readyToPlay') return;
+    const retry = setTimeout(() => {
+      if (wanted.current && !player.playing) player.play();
+    }, 200);
+    return () => clearTimeout(retry);
+  }, [playing, isPlaying, status, player]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && wanted.current) player.play();
+    });
+    return () => subscription.remove();
+  }, [player]);
+
+  useEffect(() => {
+    if (status === 'readyToPlay') shown.value = withTiming(1, { duration: 600, easing: settleIn });
+  }, [status, shown]);
+
+  const fade = useAnimatedStyle(() => ({ opacity: shown.value }));
+
+  return (
+    <Animated.View style={[style, fade]}>
+      <VideoView style={StyleSheet.absoluteFill} player={player} contentFit="cover" nativeControls={false} />
+    </Animated.View>
+  );
+}
+
+/** Feathers the fitted clip's top and bottom edges into the veiled ambient copy behind it. */
+function FrameFade({ style }: { style: ViewStyle }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const h = Number(style.height) || 1;
+  const w = Number(style.width) || 1;
+  const top = 64 / h;
+  const bottom = 1 - 120 / h;
+  return (
+    <Svg width={w} height={h} style={style}>
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset={0} stopColor="#000000" stopOpacity={0.7} />
+          <Stop offset={top} stopColor="#000000" stopOpacity={0} />
+          <Stop offset={bottom} stopColor="#000000" stopOpacity={0} />
+          <Stop offset={1} stopColor="#000000" stopOpacity={0.75} />
+        </LinearGradient>
+      </Defs>
+      <Rect x={0} y={0} width={w} height={h} fill={`url(#${id})`} />
+    </Svg>
   );
 }
 
@@ -316,7 +446,9 @@ function Scrim({
   topBand,
   dual,
   dense = false,
+  full = false,
 }: {
+  full?: boolean;
   width: number;
   height: number;
   frameTop: number;
@@ -348,7 +480,16 @@ function Scrim({
           [topBand / height, 0.12],
         ];
   const vertical = ramp(
-    dual
+    full && !dual
+      ? [
+          [0, 0.62],
+          [topBand / height, 0.12],
+          [0.5, 0],
+          [0.66, 0.42],
+          [0.8, 0.84],
+          [1, 0.96],
+        ]
+      : dual
       ? dense
         ? [
             [0, 0.72],
@@ -511,6 +652,7 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   // Bundled stills carry their pixel size as a default width/height, which outranks absoluteFill's insets.
   ambient: { width: '100%', height: '100%', opacity: 0.85, transform: [{ scale: 1.15 }] },
+  ambientVeil: { backgroundColor: 'rgba(0,0,0,0.5)' },
   dip: { backgroundColor: '#000000' },
   // Soft wash only behind the top plate — form copy below stays readable.
   cardVeil: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: '#000000' },
@@ -537,6 +679,7 @@ const styles = StyleSheet.create({
   counter: { width: 52, textAlign: 'right', color: '#FFFFFF', fontSize: 12, fontWeight: '800', letterSpacing: 0.4, fontVariant: ['tabular-nums'] },
   counterDim: { color: 'rgba(255,255,255,0.45)' },
   body: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: 18, paddingBottom: 6 },
+  bodyTop: { justifyContent: 'flex-start', paddingTop: 8, paddingBottom: 12 },
   cta: {
     minHeight: 58,
     borderRadius: 29,

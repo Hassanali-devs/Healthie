@@ -99,7 +99,7 @@ function MetricTile({ value, label, accent, icon }: { value: string; label: stri
       <View style={{ minHeight: 110, borderRadius: 24, backgroundColor: accent ? theme.primary : theme.card, padding: 16, justifyContent: 'space-between', width: '100%' }}>
         {icon}
         <View>
-          <Text style={{ color: accent ? theme.onPrimary : theme.ink, fontSize: 24, fontWeight: '800' }} numberOfLines={1}>{value}</Text>
+          <Text style={{ color: accent ? theme.onPrimary : theme.ink, fontSize: 24, fontWeight: '900', fontStyle: 'italic' }} numberOfLines={1}>{value}</Text>
           <Text style={{ color: accent ? 'rgba(10,10,10,0.65)' : theme.muted, marginTop: 4 }} numberOfLines={1}>{label}</Text>
         </View>
       </View>

@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { FlexHeaderLogo, FlexProLockup } from '@/src/brand';
 import { useApp } from '@/src/state/app';
-import { FinePrint, Stage, StageCTA, leaveStage } from '@/src/ui/cinematic';
+import { Stage, StageCTA, leaveStage } from '@/src/ui/cinematic';
 import { PressScale } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
 
@@ -51,7 +51,6 @@ export default function Settings() {
   const theme = useTheme();
   const { account, profile, setSession } = useApp();
   const name = (profile?.displayName ?? '').trim().split(/\s+/)[0] || null;
-  const units = profile?.unitSystem === 'imperial' ? 'imperial' : 'metric';
   const version = Constants.expoConfig?.version;
 
   async function logout() {
@@ -100,7 +99,6 @@ export default function Settings() {
           ))}
         </View>
       ))}
-      <FinePrint>{`${units} units.`}</FinePrint>
       <View style={styles.signature}>
         <FlexHeaderLogo height={34} />
         {version ? <Text style={styles.version}>Version {version}</Text> : null}

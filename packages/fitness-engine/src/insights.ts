@@ -34,15 +34,15 @@ export function buildWeeklyInsight(input: WeeklyInsightInput): WeeklyInsight {
   if (input.checkIns === 0) gaps.push('No recovery check-in was saved.');
 
   let proposal: WeeklyInsight['proposal'] = null;
-  if (input.plannedSessions > 0 && input.completedSessions < input.plannedSessions) {
+  if (input.mealDaysLogged === 0 && input.daysInRange > 0) {
     proposal = {
-      title: 'Shorten next week’s plan',
-      rationale: `You completed ${input.completedSessions} of ${input.plannedSessions} planned sessions. A shorter plan is a suggestion until you confirm it.`,
+      title: 'Close the fuel gap — log meals',
+      rationale: 'There are no confirmed meals this week. That is the first gap to fix — not a reason to soften training.',
     };
-  } else if (input.mealDaysLogged === 0 && input.daysInRange > 0) {
+  } else if (input.plannedSessions > 0 && input.completedSessions < input.plannedSessions) {
     proposal = {
-      title: 'Log meals you already ate',
-      rationale: 'There are no confirmed meals this week, so no nutrition trend is shown.',
+      title: 'Finish the sessions you already planned',
+      rationale: `You completed ${input.completedSessions} of ${input.plannedSessions} planned sessions. Hold the plan — ask the coach only if you want an explicit ease tradeoff.`,
     };
   }
 
@@ -80,12 +80,17 @@ export function readinessFromCheckIn(checkIn: CheckIn | null): { label: string; 
     };
   }
   const rough = checkIn.energy - Math.max(0, checkIn.soreness - 3) - Math.max(0, checkIn.stress - 3);
-  const label = rough >= 4 ? 'Ready to train as planned' : rough >= 2 ? 'Train, and keep a set in reserve' : 'A shorter session is reasonable';
+  const label =
+    rough >= 4
+      ? 'Ready to train as planned'
+      : rough >= 2
+        ? 'Train as planned — keep a set in reserve'
+        : 'Energy is low — still train as planned unless you ask to ease';
   return {
     label,
     confidence: 'low',
     source: 'check-in',
-    note: 'Based only on your check-in. This is not a medical measurement and it does not change the plan until you confirm.',
+    note: 'Based only on your check-in. This is not a medical measurement. The plan holds until you explicitly confirm a change.',
   };
 }
 
@@ -159,26 +164,37 @@ export function coachReply(input: {
   }
   const coverage: CoachReply['dataCoverage'] = input.latestCheckIn && input.mealsLoggedToday > 0 ? 'medium' : 'low';
   const proposedActions: CoachReply['proposedActions'] = [];
-  if (input.latestCheckIn && input.latestCheckIn.energy <= 2) {
-    proposedActions.push({
-      id: 'shorten-today',
-      type: 'adjust-session',
-      title: 'Shorten today’s session',
-      rationale: 'Your latest check-in energy is low. This does not change the plan until you accept it.',
-      requiresConfirmation: true,
-    });
-  }
+  const gaps: string[] = [];
   if (input.mealsLoggedToday === 0) {
+    gaps.push('No meals confirmed today.');
     proposedActions.push({
       id: 'snap-meal',
       type: 'log-meal',
-      title: 'Snap or log today’s meal',
-      rationale: 'No meals are confirmed today. Logging unlocks fuel guidance — estimates still need your confirm.',
+      title: 'Log today’s meal',
+      rationale: 'No meals are confirmed today. That gap comes before softening anything else.',
       requiresConfirmation: true,
     });
   }
+  if (input.plannedSessionsThisWeek > input.completedSessionsThisWeek) {
+    gaps.push(
+      `Training ${input.completedSessionsThisWeek}/${input.plannedSessionsThisWeek} this week — still behind.`,
+    );
+    if (!proposedActions.length) {
+      proposedActions.push({
+        id: 'open-train',
+        type: 'open-train',
+        title: 'Open today’s training',
+        rationale: 'Hold the accepted plan. Low energy alone is not a shorten proposal.',
+        requiresConfirmation: true,
+      });
+    }
+  }
+  const energyNote =
+    input.latestCheckIn && input.latestCheckIn.energy <= 2
+      ? ` Energy ${input.latestCheckIn.energy}/5 is noted — the plan still holds unless you ask to ease.`
+      : '';
   const checkInText = input.latestCheckIn
-    ? `Your latest check-in is energy ${input.latestCheckIn.energy}/5, soreness ${input.latestCheckIn.soreness}/5, stress ${input.latestCheckIn.stress}/5.`
+    ? `Latest check-in: energy ${input.latestCheckIn.energy}/5, soreness ${input.latestCheckIn.soreness}/5, stress ${input.latestCheckIn.stress}/5.`
     : 'There is no recovery check-in yet.';
   const healthBits = [
     ...(input.conditionHints ?? []).filter(Boolean).slice(0, 2),
@@ -187,17 +203,18 @@ export function coachReply(input: {
       : null,
   ].filter((item): item is string => !!item);
   const healthText = healthBits.length ? ` ${healthBits.join(' ')}` : '';
+  const gapText = gaps.length ? ` Gaps first: ${gaps.join(' ')}` : '';
   return {
-    message: `This week you completed ${input.completedSessionsThisWeek} of ${input.plannedSessionsThisWeek} planned sessions. Meals logged today: ${input.mealsLoggedToday}. ${checkInText}${healthText} Wearable data is not included unless a source is connected on this device. This is lifestyle coaching — not a medical device.`,
+    message: `This week you completed ${input.completedSessionsThisWeek} of ${input.plannedSessionsThisWeek} planned sessions. Meals logged today: ${input.mealsLoggedToday}.${gapText} ${checkInText}${energyNote}${healthText} Wearable data is not included unless a source is connected on this device. Lifestyle coaching — not a medical device.`,
     observations,
     dataCoverage: coverage,
     confidence: 'low',
     safety: { level: 'normal' },
     proposedActions,
-    followUpQuestions: input.latestCheckIn
-      ? input.mealsLoggedToday === 0
-        ? ['Want to snap a meal so fuel tracking can start?']
-        : []
-      : ['Want to log energy, soreness and stress before training?'],
+    followUpQuestions: input.mealsLoggedToday === 0
+      ? ['Log the meal you already ate?']
+      : input.latestCheckIn
+        ? []
+        : ['Log energy, soreness and stress before training?'],
   };
 }

@@ -5,6 +5,7 @@ import {
   refineSnap,
   sanitizeItemNutrition,
   shouldAutoLogSnap,
+  stabilizePortionGrams,
   sumSnapNutrients,
 } from './snap';
 
@@ -44,6 +45,29 @@ describe('snap nutrition helpers', () => {
       confidence: 'medium',
     });
     expect(fixed.per100g.kcal).toBe(900);
+  });
+
+  it('pulls close-up inflated rice portions toward a typical serving', () => {
+    const stabilized = stabilizePortionGrams({
+      name: 'Cooked white rice',
+      grams: 520,
+      per100g: { kcal: 130, proteinG: 2.7, carbsG: 28, fatG: 0.3 },
+      confidence: 'high',
+    });
+    expect(stabilized.grams).toBeLessThan(400);
+    expect(stabilized.grams).toBeGreaterThan(120);
+    expect(stabilized.forcedLowConfidence).toBe(true);
+  });
+
+  it('caps tiny oil guesses without inventing a huge pour', () => {
+    const fixed = sanitizeItemNutrition({
+      name: 'Olive oil',
+      grams: 90,
+      per100g: { kcal: 884, proteinG: 0, carbsG: 0, fatG: 100 },
+      confidence: 'high',
+    });
+    expect(fixed.grams).toBeLessThanOrEqual(40);
+    expect(fixed.confidence).not.toBe('high');
   });
 });
 

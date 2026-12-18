@@ -1,9 +1,10 @@
-import { buildWeeklyPlan, exerciseById, type WeeklyPlan } from '@flex/fitness-engine';
+import { buildWeeklyDietPlan, buildWeeklyPlan, exerciseById, type WeeklyPlan } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { acceptPlan, saveProfile, saveTargets } from '@/src/data/db';
+import { acceptDietPlan, acceptPlan, addMessage, saveProfile, saveTargets } from '@/src/data/db';
+import { currentWeek } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
 import {
   Beat,
@@ -29,8 +30,8 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 const SAVE_OPTIONS: ChoiceOption<'save' | 'skip'>[] = [
-  { value: 'save', label: 'Save to my goals', detail: 'Becomes your nutrition target. Change it anytime.' },
-  { value: 'skip', label: 'Just show me', detail: 'Nothing is saved. Set goals later in Nutrition.' },
+  { value: 'save', label: 'Save to my goals' },
+  { value: 'skip', label: 'Just show me' },
 ];
 
 export default function PlanPreview() {
@@ -65,18 +66,52 @@ export default function PlanPreview() {
     if (!db || !account || !profile || typeof built !== 'object' || !built) return;
     await acceptPlan(db, account.id, built, built.rationale);
     await saveProfile(db, { ...profile, onboardingComplete: true });
+    let targetKcal: number | null = null;
+    let proteinG: number | null = null;
     if (saveCalories && energy && energy.status === 'estimate') {
+      targetKcal = profile.hideCalorieTargets ? null : energy.suggestedKcal;
+      proteinG = energy.proteinG;
       await saveTargets(db, account.id, {
-        kcal: profile.hideCalorieTargets ? null : energy.suggestedKcal,
-        proteinG: energy.proteinG,
+        kcal: targetKcal,
+        proteinG,
         carbsG: null,
         fatG: null,
         hideCalories: profile.hideCalorieTargets,
         source: 'mifflin-estimate-confirmed',
       });
     }
+    const week = currentWeek();
+    const diet = buildWeeklyDietPlan({
+      allergens: profile.allergens,
+      dietPattern: profile.dietPattern,
+      goal: profile.goal ?? 'fitness',
+      conditionIds: profile.conditionIds,
+      targetKcal,
+      proteinG,
+      hideCalories: profile.hideCalorieTargets,
+      trainingPlan: built,
+      weekKey: `${week.from}_${week.to}`,
+      mealsPerDay: 4,
+    });
+    await acceptDietPlan(
+      db,
+      account.id,
+      diet,
+      'Coach locked your first diet plan with training. Open Coach or Diet plan for today’s meals.',
+    );
+    const name = profile.displayName?.trim();
+    const gaps: string[] = [];
+    if (!profile.allergens.length) gaps.push('confirm allergens');
+    if (!profile.conditionIds.length) gaps.push('add any lifestyle conditions that matter');
+    const gapLine = gaps.length ? ` Next: ${gaps.join(' and ')}.` : '';
+    await addMessage(
+      db,
+      account.id,
+      'coach',
+      `${name ? `Welcome, ${name}.` : 'Welcome.'} Your training and diet plans are locked.${gapLine} Open today’s Diet plan, log meals against it, and train when the schedule says so — I won’t ease the plan unless you ask.`,
+    );
     await refresh();
-    router.replace('/(onboarding)/journey');
+    router.replace('/(tabs)/coach');
   }
 
   function advance() {
@@ -98,17 +133,7 @@ export default function PlanPreview() {
       footer={<StageCTA id={beat} {...intake.cta(beat, story, pager.atEnd)} onPress={advance} disabled={!plan} />}
     >
       <Beat id={beat} direction={pager.direction}>
-        {beat === 'week' && plan ? (
-          <>
-            <WeekStrip plan={plan} sex={profile?.sex} />
-            <FinePrint>{plan.rationale}</FinePrint>
-            {hasEstimate ? null : (
-              <FinePrint title="Energy estimate">
-                Not enough optional details for an estimate, or the estimate does not apply. You can still train and log food.
-              </FinePrint>
-            )}
-          </>
-        ) : null}
+        {beat === 'week' && plan ? <WeekStrip plan={plan} sex={profile?.sex} /> : null}
         {beat === 'week' && !plan ? (
           <FinePrint title="Could not build a plan">{(typeof built === 'string' && built) || 'Go back and choose equipment or fewer constraints.'}</FinePrint>
         ) : null}
@@ -116,7 +141,6 @@ export default function PlanPreview() {
           <>
             <EnergyReadout kcal={estimate.suggestedKcal} proteinG={estimate.proteinG} hidden={!!profile?.hideCalorieTargets} />
             <MarqueeChoice label="Save the estimate" options={SAVE_OPTIONS} value={saveCalories ? 'save' : 'skip'} onChange={(value) => setSaveCalories(value === 'save')} />
-            <FinePrint>{estimate.note}</FinePrint>
           </>
         ) : null}
       </Beat>
@@ -143,7 +167,7 @@ function WeekStrip({ plan, sex }: { plan: WeeklyPlan; sex?: 'female' | 'male' | 
       snapToAlignment="start"
       disableIntervalMomentum
       showsHorizontalScrollIndicator={false}
-      style={{ marginHorizontal: dual ? 0 : -gutter, marginBottom: 4 }}
+      style={{ marginHorizontal: dual ? 0 : -gutter, marginTop: -10, marginBottom: 4 }}
       contentContainerStyle={{ paddingHorizontal: pad }}
     >
       {plan.days.map((day, index) => {
@@ -163,20 +187,16 @@ function WeekStrip({ plan, sex }: { plan: WeeklyPlan; sex?: 'female' | 'male' | 
               <LivingPhoto source={still} motion="none" style={styles.framePhoto} />
               <View style={[styles.frameShade, rest ? styles.frameShadeRest : null]} />
               <View style={styles.frameInner}>
-                <Text style={[styles.frameDay, { color: rest ? 'rgba(255,255,255,0.55)' : theme.primary }]}>{WEEKDAYS[day.weekday]}</Text>
+                <Text style={[styles.frameDay, { color: rest ? 'rgba(255,255,255,0.55)' : theme.primary }]}>
+                  {WEEKDAYS[day.weekday]}
+                </Text>
                 <View>
                   <Text numberOfLines={2} style={[styles.frameLabel, rest ? styles.frameLabelRest : null]}>
                     {rest ? 'Rest' : day.label}
                   </Text>
-                  {rest ? (
-                    <Text numberOfLines={1} style={styles.frameMeta}>
-                      Recovery day
-                    </Text>
-                  ) : (
-                    <Text numberOfLines={2} style={styles.frameMeta}>
-                      {day.minutes} min · {moves}
-                    </Text>
-                  )}
+                  <Text numberOfLines={1} style={styles.frameMeta}>
+                    {rest ? 'Recovery' : `${day.minutes} min`}
+                  </Text>
                 </View>
               </View>
             </View>

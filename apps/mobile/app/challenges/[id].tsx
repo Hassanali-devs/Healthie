@@ -133,11 +133,11 @@ export default function ChallengeDetail() {
         <Text style={{ color: theme.primary, marginTop: 14, fontSize: 12, fontWeight: '800', letterSpacing: 1.2 }}>
           {completed ? 'BADGE EARNED' : 'YOU’LL EARN'}
         </Text>
-        <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '800', marginTop: 6 }}>{def.rewardTitle}</Text>
+        <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '900', fontStyle: 'italic', marginTop: 6 }}>{def.rewardTitle}</Text>
       </View>
 
       <Card>
-        <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '800' }}>{def.title}</Text>
+        <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '900', fontStyle: 'italic' }}>{def.title}</Text>
         <Text style={{ color: theme.muted, marginTop: 10, lineHeight: 22 }}>{def.rule}</Text>
         <Text style={{ color: theme.primary, marginTop: 14, fontWeight: '700' }}>
           {row?.progressLabel ?? `0 / ${def.target} ${def.unit}`}

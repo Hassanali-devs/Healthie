@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyDietSlotPatch,
+  buildCoachBrief,
+  buildWeeklyDietPlan,
   buildWeeklyInsight,
   buildWeeklyPlan,
   coachConversation,
   coachReply,
   conditionCoachLines,
   dailyGuidance,
+  dietDayAdherence,
   energyBalance,
+  suggestDietSwaps,
   normalizeConditions,
   weeklyHealthReview,
   comparableRecord,
@@ -243,7 +248,7 @@ describe('insights and coach', () => {
     expect(insight.recovery.sleepHours).toBeNull();
     expect(insight.gaps.join(' ')).toContain('Sleep is unavailable');
     expect(insight.training.coverage).toBe(0.25);
-    expect(insight.proposal?.title).toContain('Shorten');
+    expect(insight.proposal?.title).toMatch(/fuel gap|log meals/i);
   });
 
   it('returns no score without a check-in', () => {
@@ -357,5 +362,161 @@ describe('insights and coach', () => {
     });
     expect(normal.message).toContain('1 of 4');
     expect(normal.proposedActions[0]?.requiresConfirmation).toBe(true);
+    expect(normal.proposedActions.some((action) => action.id === 'shorten-today')).toBe(false);
+  });
+
+  it('does not shorten on low energy unless the user asks to ease', () => {
+    const hold = coachConversation({
+      message: 'Should I train today?',
+      completedSessionsThisWeek: 1,
+      plannedSessionsThisWeek: 4,
+      mealsLoggedToday: 1,
+      latestCheckIn: { energy: 2, soreness: 2, stress: 2 },
+      todayPlan: { label: 'Full body A', kind: 'training', minutes: 45 },
+    });
+    expect(hold.proposedActions[0]?.type).toBe('open-train');
+    expect(hold.message).toMatch(/still stands|hold/i);
+
+    const ease = coachConversation({
+      message: 'Please shorten today / make it easier',
+      completedSessionsThisWeek: 1,
+      plannedSessionsThisWeek: 4,
+      mealsLoggedToday: 1,
+      latestCheckIn: { energy: 2, soreness: 2, stress: 2 },
+      todayPlan: { label: 'Full body A', kind: 'training', minutes: 45 },
+    });
+    expect(ease.proposedActions[0]?.type).toBe('adjust-session');
+    expect(ease.message).toMatch(/trade/i);
+  });
+});
+
+describe('diet plan and coach brief', () => {
+  it('builds a weekly diet plan with allergen filters and train/rest coupling', () => {
+    const training = buildWeeklyPlan({
+      goal: 'composition',
+      daysPerWeek: 3,
+      equipment: ['barbell', 'dumbbells', 'machines', 'bodyweight'],
+      experience: 'beginner',
+      sessionMinutes: 45,
+      limitationTags: [],
+    });
+    const plan = buildWeeklyDietPlan({
+      allergens: ['fish'],
+      goal: 'composition',
+      targetKcal: 2000,
+      proteinG: 120,
+      trainingPlan: training,
+      fuelFocus: 'Plate awareness for desi meals',
+      weekKey: '2026-03-16_2026-03-22',
+    });
+    expect(plan.days).toHaveLength(7);
+    expect(plan.days.every((day) => day.slots.every((slot) => {
+      const recipe = RECIPES.find((entry) => entry.id === slot.recipeId);
+      return recipe && !recipe.items.some((item) => item.foodId === 'salmon');
+    }))).toBe(true);
+    const trainDay = plan.days.find((day) => day.kind === 'training');
+    const restDay = plan.days.find((day) => day.kind === 'rest');
+    expect(trainDay && restDay).toBeTruthy();
+    if (trainDay && restDay && trainDay.nutrients.kcal > 0 && restDay.nutrients.kcal > 0) {
+      expect(trainDay.nutrients.kcal).toBeGreaterThanOrEqual(restDay.nutrients.kcal * 0.95);
+    }
+    const swaps = suggestDietSwaps(plan, trainDay!.weekday, trainDay!.slots[0]!.mealType);
+    expect(Array.isArray(swaps)).toBe(true);
+    if (swaps[0]) {
+      const patched = applyDietSlotPatch(plan, {
+        weekday: trainDay!.weekday,
+        mealType: trainDay!.slots[0]!.mealType,
+        recipeId: swaps[0].recipeId,
+      });
+      expect(patched.days.find((day) => day.weekday === trainDay!.weekday)?.slots[0]?.recipeId).toBe(swaps[0].recipeId);
+    }
+    const adherence = dietDayAdherence({
+      day: trainDay!,
+      loggedFoodIds: trainDay!.slots.flatMap((slot) => {
+        const recipe = RECIPES.find((entry) => entry.id === slot.recipeId);
+        return recipe?.items.map((item) => item.foodId) ?? [];
+      }),
+    });
+    expect(adherence.ratio).toBe(1);
+
+    const firstSlot = trainDay!.slots[0]!;
+    const firstRecipe = RECIPES.find((entry) => entry.id === firstSlot.recipeId)!;
+    const singleShared = dietDayAdherence({
+      day: { ...trainDay!, slots: [firstSlot] },
+      loggedFoodIds: [firstRecipe.items[0]!.foodId],
+    });
+    if (firstRecipe.items.length >= 2) {
+      expect(singleShared.matchedSlots).toBe(0);
+    }
+    const stamped = dietDayAdherence({
+      day: { ...trainDay!, slots: [firstSlot] },
+      loggedFoodIds: [],
+      matchedRecipeIds: [firstSlot.recipeId],
+    });
+    expect(stamped.matchedSlots).toBe(1);
+  });
+
+  it('ranks missing diet plan above encouragement in the coach brief', () => {
+    const brief = buildCoachBrief({
+      hasDietPlan: false,
+      hasTrainingPlan: true,
+      todayTraining: true,
+      todaySessionStarted: false,
+      mealsLoggedToday: 0,
+      plannedMealSlotsToday: 0,
+      matchedMealSlotsToday: 0,
+      completedSessionsThisWeek: 1,
+      plannedSessionsThisWeek: 4,
+      hour: 10,
+    });
+    expect(brief.nextAction?.type).toBe('open-diet');
+    expect(brief.wrong.some((item) => item.id === 'no-diet-plan')).toBe(true);
+    expect(brief.wrong.find((item) => item.id === 'no-diet-plan')?.action?.href).toContain('meal-plan');
+    expect(brief.cards[0]?.href).toContain('meal-plan');
+  });
+
+  it('attaches direct actions to meals, session, and meds brief rows', () => {
+    const brief = buildCoachBrief({
+      hasDietPlan: true,
+      hasTrainingPlan: true,
+      todayTraining: true,
+      todaySessionStarted: false,
+      mealsLoggedToday: 0,
+      plannedMealSlotsToday: 3,
+      matchedMealSlotsToday: 0,
+      completedSessionsThisWeek: 0,
+      plannedSessionsThisWeek: 4,
+      medicationNames: ['Metformin'],
+      medRhythmToday: false,
+      hour: 10,
+    });
+    expect(brief.wrong.find((item) => item.id === 'meals-gap')?.action?.href).toContain('meal-plan');
+    expect(brief.wrong.find((item) => item.id === 'session-pending')?.action?.href).toContain('train');
+    expect(brief.important.find((item) => item.id === 'meds-important')?.action?.href).toContain('meds');
+  });
+
+  it('proposes a concrete adjust-diet swap on device when a suggestion exists', () => {
+    const reply = coachConversation({
+      message: 'Swap my lunch / need more protein',
+      completedSessionsThisWeek: 2,
+      plannedSessionsThisWeek: 4,
+      mealsLoggedToday: 1,
+      latestCheckIn: null,
+      hasDietPlan: true,
+      dietPlanSummary: 'Diet plan active',
+      macrosToday: { proteinG: 40, carbsG: 100, fatG: 30, proteinTarget: 140 },
+      suggestedDietSwap: {
+        weekday: 0,
+        mealType: 'Lunch',
+        fromRecipeId: 'dal-roti',
+        fromRecipeName: 'Dal and roti',
+        recipeId: 'chicken-bowl',
+        recipeName: 'Chicken and rice',
+        servings: 1,
+      },
+    });
+    expect(reply.proposedActions[0]?.type).toBe('adjust-diet');
+    expect(reply.proposedActions[0]?.payload?.recipeId).toBe('chicken-bowl');
+    expect(reply.message).toMatch(/Chicken and rice/);
   });
 });

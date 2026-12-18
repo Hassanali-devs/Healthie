@@ -46,7 +46,16 @@ export const coachObservationSchema = z.object({
 
 export const proposedActionSchema = z.object({
   id: z.string(),
-  type: z.enum(['log-meal', 'open-train', 'adjust-session', 'open-health', 'open-recovery', 'weekly']),
+  type: z.enum([
+    'log-meal',
+    'open-train',
+    'adjust-session',
+    'open-health',
+    'open-recovery',
+    'weekly',
+    'adjust-diet',
+    'open-diet',
+  ]),
   title: z.string(),
   rationale: z.string(),
   payload: z.record(z.string(), z.unknown()).default({}),
@@ -166,6 +175,25 @@ export const coachRequestSchema = z.object({
     })
     .optional(),
   recentSnaps: z.array(recentSnapSchema).max(8).optional(),
+  hasDietPlan: z.boolean().optional(),
+  dietPlanSummary: z.string().max(240).nullable().optional(),
+  plannedMealSlotsToday: z.number().int().nonnegative().optional(),
+  matchedMealSlotsToday: z.number().int().nonnegative().optional(),
+  commitments: z.array(z.string().max(200)).max(8).optional(),
+  followUpsDue: z.array(z.string().max(200)).max(8).optional(),
+  hideCalories: z.boolean().optional(),
+  suggestedDietSwap: z
+    .object({
+      weekday: z.number().int().min(0).max(6),
+      mealType: z.enum(['Breakfast', 'Lunch', 'Dinner', 'Snack']),
+      fromRecipeId: z.string().max(64),
+      fromRecipeName: z.string().max(120),
+      recipeId: z.string().max(64),
+      recipeName: z.string().max(120),
+      servings: z.number().positive().max(5),
+    })
+    .nullable()
+    .optional(),
   importedHealth: z.unknown().optional(),
 });
 

@@ -1,5 +1,6 @@
 export * from './units';
 export * from './nutrition';
+export * from './dietPlan';
 export * from './catalog';
 export * from './training';
 export * from './insights';
@@ -8,5 +9,6 @@ export * from './journeys';
 export * from './health';
 export * from './balance';
 export * from './coach';
+export * from './coachBrief';
 export * from './mealVision';
 export * from './snap';

@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 18,
   },
-  permTitle: { color: '#fff', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  permTitle: { color: '#fff', fontSize: 28, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6 },
   permBody: {
     color: 'rgba(255,255,255,0.7)',
     textAlign: 'center',
@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
     padding: 22,
     paddingBottom: 36,
   },
-  consentTitle: { fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
+  consentTitle: { fontSize: 24, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.5 },
   consentBtn: {
     marginTop: 20,
     minHeight: 54,

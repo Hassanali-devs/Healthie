@@ -8,6 +8,7 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "dev:api": "node --env-file=.env --import tsx apps/api/src/server.ts",
     "dev:mobile": "pnpm --filter @flex/mobile start",
+    "voice:pack": "node --env-file=.env --import tsx apps/mobile/scripts/build-voice-pack.ts",
     "lint": "pnpm --filter @flex/mobile lint",
     "supabase": "supabase",
     "supabase:login": "supabase login",

@@ -61,10 +61,10 @@ export const KIT_LABEL: Record<Kit, string> = {
 };
 
 const GOAL_LINE: Record<Goal, string> = {
-  strength: 'Build real power. One focus now — switch anytime and your plan follows.',
-  fitness: 'Stamina and energy. One focus now — switch anytime and your plan follows.',
-  composition: 'Lean and balanced, measured against you. No ideal body type.',
-  consistency: 'Mobility and momentum. Rest days count as part of the plan.',
+  strength: 'Build power. Switch anytime.',
+  fitness: 'Stamina and energy. Switch anytime.',
+  composition: 'Lean and balanced — measured against you.',
+  consistency: 'Mobility and momentum. Rest days count.',
 };
 
 const GOAL_CTA: Record<Goal, string> = {
@@ -75,18 +75,18 @@ const GOAL_CTA: Record<Goal, string> = {
 };
 
 const KIT_LINE: Record<Kit, string> = {
-  gym: 'Barbells, machines and free weights — all in play.',
-  dumbbells: 'Home or hotel-friendly. Every session works with a pair.',
-  bodyweight: 'No gear needed. The floor is your gym.',
-  bands: 'Light resistance that travels anywhere.',
+  gym: 'Barbells, machines, free weights.',
+  dumbbells: 'A pair of dumbbells is enough.',
+  bodyweight: 'No gear needed.',
+  bands: 'Bands that travel anywhere.',
 };
 
 const DAYS_LINE: Record<number, string> = {
-  2: 'Two days — a steady start. Rest days stay in the week.',
-  3: 'Three days — a classic rhythm with recovery built in.',
-  4: 'Four days — solid volume, rest days kept.',
-  5: 'Five days — a big week. Two rest days stay locked in.',
-  6: 'Six days — ambitious. One rest day stays locked in.',
+  2: 'Rest days stay in the week.',
+  3: 'Rest days stay in the week.',
+  4: 'Rest days stay in the week.',
+  5: 'Two rest days stay locked in.',
+  6: 'One rest day stays locked in.',
 };
 
 const EXPERIENCE_LINE: Record<Experience, string> = {
@@ -107,13 +107,6 @@ const GUARDRAIL_PART: Record<string, string> = {
   back: 'lower back',
   shoulder: 'shoulders',
   wrist: 'wrists',
-};
-
-const GOAL_NOUN: Record<Goal, string> = {
-  strength: 'strength',
-  fitness: 'fitness',
-  composition: 'shape',
-  consistency: 'feeling better',
 };
 
 /** How a condition reads mid-sentence. */
@@ -140,18 +133,6 @@ const CONDITION_LEAN: Record<Exclude<ConditionId, 'none'>, string> = {
   hypothyroid: 'respecting low-energy days, without guilt',
   asthma: 'longer warm-ups and breathing-aware sessions',
   anxiety: 'calm routines and recovery check-ins',
-};
-
-const CONDITION_FOCUS: Record<Exclude<ConditionId, 'none'>, string> = {
-  type2_diabetes: 'carb-aware meals',
-  prediabetes: 'balanced plates',
-  obesity: 'a sustainable pace',
-  hypertension: 'sensible intensity',
-  high_cholesterol: 'heart-forward plates',
-  pcos: 'steady consistency',
-  hypothyroid: 'energy-aware days',
-  asthma: 'longer warm-ups',
-  anxiety: 'calm recovery',
 };
 
 /** What each plate still shows, so a food someone avoids never appears behind them. */
@@ -325,7 +306,7 @@ export const opening = {
   scenes: ['welcome_f', 'outdoor_run', 'hiit_hd', 'mobility_yoga'] as const,
   /** Each `\n` is its own line in the title reveal. */
   title: 'Train with\n*intention*.',
-  subtitle: 'Seven short chapters. One coach for training, fuel, health and recovery — written around your real life.',
+  subtitle: 'Training, fuel, health, and recovery — built around you.',
   cta: commit('Begin your story'),
 };
 
@@ -496,23 +477,14 @@ function chapterOf(beat: IntakeBeat): number {
   return INTAKE_FLOW.find(([item]) => item === beat)?.[1] ?? 0;
 }
 
-/** "blood pressure", "type 2 diabetes and stress", "3 health notes". */
-function conditionPhrase(ids: Exclude<ConditionId, 'none'>[]): string {
-  if (ids.length > 2) return `${ids.length} health notes`;
-  return listOf(ids.map((id) => CONDITION_SHORT[id]));
-}
-
 function conditionsReply(story: Story): string | undefined {
   const ids = realConditions(story);
-  if ((story.conditionIds ?? []).includes('none')) return 'A clean slate — no health notes. You can add one anytime.';
+  if ((story.conditionIds ?? []).includes('none')) return 'No health notes — add anytime.';
   const [first, second] = ids;
   if (!first) return undefined;
-  if (!second) return `${capitalize(CONDITION_SHORT[first])} noted — your coach leans toward ${CONDITION_LEAN[first]}.`;
-  if (ids.length === 2) return `${capitalize(CONDITION_SHORT[first])} and ${CONDITION_SHORT[second]} noted — your coach leans toward ${CONDITION_FOCUS[first]} and ${CONDITION_FOCUS[second]}.`;
-  const latest = ids[ids.length - 1]!;
-  const lead = `${capitalize(CONDITION_SHORT[latest])} added — ${CONDITION_FOCUS[latest]}`;
-  if (ids.length === 3) return `${lead}, balanced with ${listOf(ids.slice(0, 2).map((id) => CONDITION_SHORT[id]))}.`;
-  return `${lead}, balanced across all ${ids.length} notes.`;
+  if (!second) return `${capitalize(CONDITION_SHORT[first])} — leans ${CONDITION_LEAN[first]}.`;
+  if (ids.length === 2) return `${capitalize(CONDITION_SHORT[first])} + ${CONDITION_SHORT[second]} noted.`;
+  return `${ids.length} health notes noted.`;
 }
 
 /** The person's own words for what they'd like to protect, e.g. "knees and lower back". */
@@ -549,8 +521,13 @@ const ECHO: { owners: IntakeBeat[]; fact: (story: Story) => string | null }[] = 
       return `${now} → ${aim}`;
     },
   },
-  { owners: ['equipment'], fact: (story) => (story.kit ? KIT_LABEL[story.kit] : null) },
-  { owners: ['days', 'minutes'], fact: (story) => (story.daysPerWeek && story.sessionMinutes ? `${story.daysPerWeek}×${story.sessionMinutes} min` : null) },
+  // Hide kit / cadence on the week beat — the day strip already shows that story.
+  { owners: ['equipment', 'week'], fact: (story) => (story.kit ? KIT_LABEL[story.kit] : null) },
+  {
+    owners: ['days', 'minutes', 'week'],
+    fact: (story) =>
+      story.daysPerWeek && story.sessionMinutes ? `${story.daysPerWeek}×${story.sessionMinutes} min` : null,
+  },
   {
     owners: ['guardrails'],
     fact: (story) => {
@@ -582,7 +559,6 @@ export const intake = {
     const chapter = chapterOf(beat);
     const eyebrow = `Chapter ${String(chapter + 1).padStart(2, '0')} · ${INTAKE_CHAPTERS[chapter]?.label ?? ''}`;
     const unit = story.unitSystem ?? 'metric';
-    const conditions = realConditions(story);
     switch (beat) {
       case 'sex':
         return {
@@ -603,23 +579,19 @@ export const intake = {
           reply: conditionsReply(story),
         };
       }
-      case 'medications': {
-        const names = story.medicationNames ?? [];
+      case 'medications':
         return {
           key: 'medications',
           eyebrow,
           title: call ? `Any *medications*, ${call}?` : 'Any *medications* we should know?',
-          subtitle: conditions.length ? `You noted ${conditionPhrase(conditions)}. Optional.` : 'Optional.',
-          reply: names.length ? `${listOf(names)} noted.` : undefined,
+          subtitle: 'Optional.',
         };
-      }
       case 'goal':
         return {
           key: 'goal',
           eyebrow,
           title: call ? `${call}, what’s the *focus*?` : 'What are you *training* for?',
-          subtitle: story.goal ? GOAL_LINE[story.goal] : 'One focus now. Switch anytime — your plan follows you.',
-          reply: story.goal && conditions.length ? `${GOAL_LABEL[story.goal]} it is — with ${conditionPhrase(conditions)} in mind.` : undefined,
+          subtitle: story.goal ? GOAL_LINE[story.goal] : 'One focus now. Switch anytime.',
         };
       case 'name':
         return name
@@ -636,7 +608,7 @@ export const intake = {
               subtitle: story.alias ? `${story.alias}, from your email — or type anything you like.` : 'A first name is plenty. Or skip it.',
             };
       case 'units':
-        return { key: 'units', eyebrow, title: call ? `How do you *measure*, ${call}?` : 'How do you *measure*?', subtitle: 'Metric or imperial.' };
+        return { key: 'units', eyebrow, title: call ? `How do you *measure*, ${call}?` : 'How do you *measure*?' };
       case 'age':
         return {
           key: 'age',
@@ -681,11 +653,11 @@ export const intake = {
                 : 'A *weight* target?';
         const subtitle =
           goal === 'composition'
-            ? delta ?? (unit === 'metric' ? 'Your goal weight in kilograms.' : 'Your goal weight in pounds.')
+            ? delta ?? (unit === 'metric' ? 'Goal weight in kilograms.' : 'Goal weight in pounds.')
             : goal === 'strength'
-              ? delta ?? 'Maintain, or set a higher target. Skip to keep today\'s weight.'
-              : delta ?? 'Maintain, lean out, or build. Skip to keep today\'s weight.';
-        return { key: 'targetWeight', eyebrow, title, subtitle, reply: delta };
+              ? delta ?? 'Maintain, or set a higher target.'
+              : delta ?? 'Maintain, lean out, or build.';
+        return { key: 'targetWeight', eyebrow, title, subtitle };
       }
       case 'equipment':
         return {
@@ -693,7 +665,6 @@ export const intake = {
           eyebrow,
           title: call ? `What’s your *setup*, ${call}?` : 'What do you train *with*?',
           subtitle: KIT_LINE[story.kit ?? 'dumbbells'],
-          reply: story.kit && story.goal ? `${KIT_LABEL[story.kit]} for ${GOAL_NOUN[story.goal]} — every session is built from what’s here.` : undefined,
         };
       case 'days':
         return {
@@ -701,7 +672,6 @@ export const intake = {
           eyebrow,
           title: 'How many *days* a week?',
           subtitle: DAYS_LINE[story.daysPerWeek ?? 4] ?? 'Rest days stay in the week.',
-          reply: story.daysPerWeek && story.goal ? `${story.daysPerWeek} days of ${GOAL_NOUN[story.goal]}${story.kit ? ` with ${KIT_LABEL[story.kit].toLowerCase()}` : ''}.` : undefined,
         };
       case 'minutes': {
         const days = story.daysPerWeek;
@@ -710,7 +680,7 @@ export const intake = {
           key: 'minutes',
           eyebrow,
           title: 'How long is a *session*?',
-          subtitle: days && minutes ? `${days} × ${minutes} min — about ${hoursLabel(days * minutes)} a week.` : 'Pick what fits a normal day, not your best one.',
+          subtitle: days && minutes ? `About ${hoursLabel(days * minutes)} a week.` : 'What fits a normal day.',
         };
       }
       case 'experience':
@@ -737,39 +707,31 @@ export const intake = {
           key: 'allergens',
           eyebrow,
           title: call ? `What’s off the *menu*, ${call}?` : 'What’s off the *menu*?',
-          subtitle: 'We’ll filter these from suggested recipes.',
-          reply: avoid.length ? `Filtering ${listOf(avoid)}.` : undefined,
+          subtitle: avoid.length ? `${avoid.length} filtered from recipes.` : 'We’ll filter these from recipes.',
         };
       }
-      case 'pattern': {
-        const pattern = story.dietPattern?.trim();
+      case 'pattern':
         return {
           key: 'pattern',
           eyebrow,
           title: 'Any eating *pattern*?',
-          subtitle: pattern ? `“${pattern}”.` : 'Halal, vegetarian, no preference — optional.',
+          subtitle: 'Halal, vegetarian, no preference — optional.',
         };
-      }
       case 'connections':
         return {
           key: 'connections',
           eyebrow,
-          title: call ? `Connect a *device*, ${call}?` : 'Connect a *device*?',
-          subtitle: 'Optional — you can skip this.',
+          title: call ? `Connect your *health app*, ${call}.` : 'Connect your *health app*.',
+          subtitle: 'Sync steps, sleep, and heart.',
         };
       case 'week': {
-        const bits = [
-          story.daysPerWeek ? `${story.daysPerWeek} sessions` : null,
-          story.sessionMinutes ? `${story.sessionMinutes} min` : null,
-          story.kit ? KIT_LABEL[story.kit].toLowerCase() : null,
-        ].filter((item): item is string => item !== null);
+        // Cards carry the schedule — keep the headline personal, not a second stats dump.
         const parts = guardrailParts(story.limitationTags ?? []);
         return {
           key: 'week',
           eyebrow,
           title: call ? `${call}, here’s your *week*.` : 'Here’s your *week*.',
-          subtitle: bits.length ? `${bits.join(' · ')}.` : undefined,
-          reply: story.goal ? `Built for ${GOAL_NOUN[story.goal]}${parts ? `, easy on your ${parts}` : ''}${story.kit ? `, with ${KIT_LABEL[story.kit].toLowerCase()}` : ''}.` : undefined,
+          subtitle: parts ? `Easy on your ${parts}.` : 'Swipe the days →',
         };
       }
       case 'energy':
@@ -777,7 +739,7 @@ export const intake = {
           key: 'energy',
           eyebrow,
           title: call ? `Want a *fuel* estimate, ${call}?` : 'Want a *fuel* estimate?',
-          subtitle: 'Optional — save it only if you want it.',
+          subtitle: 'Optional.',
         };
     }
   },
@@ -878,7 +840,7 @@ export const intake = {
       case 'pattern':
         return story.dietPattern?.trim() ? commit('That’s how I eat') : skip('Skip for now');
       case 'connections':
-        return commit('Continue without connections');
+        return commit('Connect app health');
       case 'week':
         return commit(last ? 'Start my week' : 'Looks right');
       case 'energy':
@@ -925,11 +887,11 @@ export const checkIn = {
     const eyebrow = 'Today’s check-in';
     switch (beat) {
       case 'energy':
-        return { key: 'energy', eyebrow, title: name ? `How’s your *energy*, ${name}?` : 'How’s your *energy*?', subtitle: `${checkInWord('energy', draft.energy)}. 1 is low, 5 is high.` };
+        return { key: 'energy', eyebrow, title: name ? `How’s your *energy*, ${name}?` : 'How’s your *energy*?', subtitle: checkInWord('energy', draft.energy) };
       case 'soreness':
-        return { key: 'soreness', eyebrow, title: 'How *sore* are you?', subtitle: `${checkInWord('soreness', draft.soreness)}. 1 is fresh, 5 is very sore.` };
+        return { key: 'soreness', eyebrow, title: 'How *sore* are you?', subtitle: checkInWord('soreness', draft.soreness) };
       case 'stress':
-        return { key: 'stress', eyebrow, title: 'And your *stress*?', subtitle: `${checkInWord('stress', draft.stress)}. 1 is calm, 5 is overloaded.` };
+        return { key: 'stress', eyebrow, title: 'And your *stress*?', subtitle: checkInWord('stress', draft.stress) };
       case 'note': {
         const readiness = readinessFromCheckIn({ energy: draft.energy, soreness: draft.soreness, stress: draft.stress });
         return { key: 'note', eyebrow, title: 'Anything *worth noting*?', subtitle: `Reads as: ${readiness.label.toLowerCase()}.` };
@@ -1061,7 +1023,7 @@ export const reminders = {
       key: 'quietEnd',
       eyebrow,
       title: 'And when does it *start* again?',
-      subtitle: `Quiet from ${formatClock(draft.quietStart)} to ${formatClock(draft.quietEnd)} — about ${hoursLabel(span)}.`,
+      subtitle: `About ${hoursLabel(span)} quiet.`,
     };
   },
 

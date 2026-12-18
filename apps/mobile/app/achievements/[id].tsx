@@ -39,7 +39,7 @@ export default function AchievementDetail() {
         <Text style={{ color: theme.primary, marginTop: 12, fontSize: 12, fontWeight: '800', letterSpacing: 1.1 }}>
           {row.category.toUpperCase()}
         </Text>
-        <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '800', marginTop: 6 }}>{row.title}</Text>
+        <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '900', fontStyle: 'italic', marginTop: 6 }}>{row.title}</Text>
         <Text style={{ color: theme.muted, marginTop: 8, textAlign: 'center', paddingHorizontal: 12 }}>{row.unlockRule}</Text>
       </View>
 

@@ -10,13 +10,15 @@ export type Nutrients = {
 export type Food = {
   id: string;
   name: string;
-  source: 'fixture-approximate';
+  source: 'fixture-approximate' | 'usda-fdc' | 'custom' | 'snap-estimate' | string;
   per100g: Nutrients;
   allergens: string[];
   note: string;
 };
 
 export type RecipeItem = { foodId: string; grams: number };
+
+export type MealType = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
 
 export type Recipe = {
   id: string;
@@ -25,6 +27,10 @@ export type Recipe = {
   servings: number;
   items: RecipeItem[];
   steps: string[];
+  /** Preferred slots for diet-plan placement. */
+  mealTypes?: MealType[];
+  /** Soft tags for journey fuelFocus (e.g. carb-aware, desi, high-protein). */
+  tags?: string[];
 };
 
 export function nutrientsForGrams(per100g: Nutrients, grams: number): Nutrients {
@@ -76,6 +82,10 @@ export const FOODS: Food[] = [
   { id: 'dal', name: 'Cooked masoor dal', source: 'fixture-approximate', per100g: { kcal: 116, proteinG: 9, carbsG: 20, fatG: 0.4 }, allergens: [], note: 'Approximate fixture. Tadka oil is not included.' },
   { id: 'olive-oil', name: 'Olive oil', source: 'fixture-approximate', per100g: { kcal: 884, proteinG: 0, carbsG: 0, fatG: 100 }, allergens: [], note: 'Approximate fixture. 5 ml is about 4.5 g.' },
   { id: 'chickpeas', name: 'Cooked chickpeas', source: 'fixture-approximate', per100g: { kcal: 164, proteinG: 8.9, carbsG: 27.4, fatG: 2.6 }, allergens: [], note: 'Approximate fixture. Not a live USDA record.' },
+  { id: 'paneer', name: 'Paneer', source: 'fixture-approximate', per100g: { kcal: 265, proteinG: 18.3, carbsG: 1.2, fatG: 20.8 }, allergens: ['dairy'], note: 'Approximate fixture. Homemade paneer varies with milk fat.' },
+  { id: 'cucumber', name: 'Cucumber', source: 'fixture-approximate', per100g: { kcal: 15, proteinG: 0.7, carbsG: 3.6, fatG: 0.1 }, allergens: [], note: 'Approximate fixture. Not a live USDA record.' },
+  { id: 'tomato', name: 'Tomato', source: 'fixture-approximate', per100g: { kcal: 18, proteinG: 0.9, carbsG: 3.9, fatG: 0.2 }, allergens: [], note: 'Approximate fixture. Not a live USDA record.' },
+  { id: 'lentil-soup', name: 'Cooked lentil soup (no cream)', source: 'fixture-approximate', per100g: { kcal: 90, proteinG: 6.5, carbsG: 14, fatG: 1.2 }, allergens: [], note: 'Approximate fixture. Oil and cream not included.' },
 ];
 
 export function foodById(id: string): Food | undefined {
@@ -94,6 +104,8 @@ export const RECIPES: Recipe[] = [
     name: 'Oats, berries and yogurt',
     summary: 'A simple bowl. Yogurt amount is the main protein lever.',
     servings: 1,
+    mealTypes: ['Breakfast'],
+    tags: ['high-protein', 'vegetarian'],
     items: [
       { foodId: 'oats', grams: 60 },
       { foodId: 'yogurt', grams: 150 },
@@ -102,10 +114,39 @@ export const RECIPES: Recipe[] = [
     steps: ['Cook oats with water.', 'Stir in yogurt off the heat.', 'Add berries.'],
   },
   {
+    id: 'egg-roti-breakfast',
+    name: 'Egg and roti plate',
+    summary: 'Two eggs with one roti — common desi breakfast structure.',
+    servings: 1,
+    mealTypes: ['Breakfast'],
+    tags: ['desi', 'high-protein'],
+    items: [
+      { foodId: 'egg', grams: 100 },
+      { foodId: 'roti', grams: 70 },
+      { foodId: 'tomato', grams: 80 },
+    ],
+    steps: ['Cook eggs as preferred.', 'Warm roti.', 'Serve with tomato on the side.'],
+  },
+  {
+    id: 'yogurt-fruit',
+    name: 'Yogurt and banana',
+    summary: 'Fast protein snack or light breakfast.',
+    servings: 1,
+    mealTypes: ['Breakfast', 'Snack'],
+    tags: ['high-protein', 'vegetarian', 'carb-aware'],
+    items: [
+      { foodId: 'yogurt', grams: 200 },
+      { foodId: 'banana', grams: 100 },
+    ],
+    steps: ['Portion yogurt.', 'Slice banana on top.'],
+  },
+  {
     id: 'chicken-bowl',
     name: 'Chicken and rice',
     summary: 'Cooked weights, not raw weights.',
     servings: 1,
+    mealTypes: ['Lunch', 'Dinner'],
+    tags: ['high-protein', 'training-day'],
     items: [
       { foodId: 'chicken-breast', grams: 150 },
       { foodId: 'rice', grams: 180 },
@@ -118,6 +159,8 @@ export const RECIPES: Recipe[] = [
     name: 'Salmon and greens',
     summary: 'Fish is an allergen. Weigh the cooked portion.',
     servings: 1,
+    mealTypes: ['Lunch', 'Dinner'],
+    tags: ['high-protein', 'training-day'],
     items: [
       { foodId: 'salmon', grams: 140 },
       { foodId: 'spinach', grams: 80 },
@@ -130,11 +173,109 @@ export const RECIPES: Recipe[] = [
     name: 'Dal and roti',
     summary: 'Dal without tadka. Add oil as its own item if you use it.',
     servings: 1,
+    mealTypes: ['Lunch', 'Dinner'],
+    tags: ['desi', 'vegetarian', 'plate-balance'],
     items: [
       { foodId: 'dal', grams: 250 },
       { foodId: 'roti', grams: 80 },
     ],
     steps: ['Heat cooked dal.', 'Serve with roti.', 'Log ghee or oil separately.'],
+  },
+  {
+    id: 'chickpea-salad',
+    name: 'Chickpea salad bowl',
+    summary: 'Plant protein with cucumber and tomato. Oil logged separately if used.',
+    servings: 1,
+    mealTypes: ['Lunch', 'Dinner'],
+    tags: ['vegetarian', 'carb-aware', 'plate-balance'],
+    items: [
+      { foodId: 'chickpeas', grams: 200 },
+      { foodId: 'cucumber', grams: 120 },
+      { foodId: 'tomato', grams: 100 },
+      { foodId: 'spinach', grams: 40 },
+    ],
+    steps: ['Rinse chickpeas.', 'Chop cucumber and tomato.', 'Toss with spinach.'],
+  },
+  {
+    id: 'paneer-veg',
+    name: 'Paneer and veg plate',
+    summary: 'Paneer with spinach. Dairy allergen.',
+    servings: 1,
+    mealTypes: ['Lunch', 'Dinner'],
+    tags: ['desi', 'high-protein', 'vegetarian'],
+    items: [
+      { foodId: 'paneer', grams: 120 },
+      { foodId: 'spinach', grams: 100 },
+      { foodId: 'roti', grams: 60 },
+    ],
+    steps: ['Pan-cook paneer lightly.', 'Wilt spinach.', 'Serve with roti.'],
+  },
+  {
+    id: 'lentil-bowl',
+    name: 'Lentil soup bowl',
+    summary: 'Simple lentil soup with cucumber on the side.',
+    servings: 1,
+    mealTypes: ['Lunch', 'Dinner'],
+    tags: ['vegetarian', 'carb-aware', 'desi'],
+    items: [
+      { foodId: 'lentil-soup', grams: 350 },
+      { foodId: 'cucumber', grams: 100 },
+      { foodId: 'roti', grams: 40 },
+    ],
+    steps: ['Heat lentil soup.', 'Serve with cucumber and a small roti.'],
+  },
+  {
+    id: 'egg-rice-plate',
+    name: 'Egg and rice plate',
+    summary: 'Training-day friendly carbs with eggs for protein.',
+    servings: 1,
+    mealTypes: ['Lunch', 'Dinner'],
+    tags: ['high-protein', 'training-day'],
+    items: [
+      { foodId: 'egg', grams: 100 },
+      { foodId: 'rice', grams: 200 },
+      { foodId: 'spinach', grams: 60 },
+    ],
+    steps: ['Cook eggs.', 'Serve over rice with spinach.'],
+  },
+  {
+    id: 'chicken-roti',
+    name: 'Chicken and roti',
+    summary: 'Desi plate: chicken with one roti and salad veg.',
+    servings: 1,
+    mealTypes: ['Lunch', 'Dinner'],
+    tags: ['desi', 'high-protein', 'plate-balance'],
+    items: [
+      { foodId: 'chicken-breast', grams: 160 },
+      { foodId: 'roti', grams: 80 },
+      { foodId: 'cucumber', grams: 100 },
+      { foodId: 'tomato', grams: 80 },
+    ],
+    steps: ['Cook chicken through.', 'Warm roti.', 'Serve with cucumber and tomato.'],
+  },
+  {
+    id: 'banana-oats-snack',
+    name: 'Banana oats snack',
+    summary: 'Light snack between meals.',
+    servings: 1,
+    mealTypes: ['Snack'],
+    tags: ['vegetarian'],
+    items: [
+      { foodId: 'oats', grams: 30 },
+      { foodId: 'banana', grams: 90 },
+      { foodId: 'yogurt', grams: 80 },
+    ],
+    steps: ['Mix oats with yogurt.', 'Add sliced banana.'],
+  },
+  {
+    id: 'boiled-egg-snack',
+    name: 'Boiled egg snack',
+    summary: 'Protein bridge when the day is light.',
+    servings: 1,
+    mealTypes: ['Snack'],
+    tags: ['high-protein', 'carb-aware'],
+    items: [{ foodId: 'egg', grams: 100 }],
+    steps: ['Boil or cook eggs.', 'Season lightly.'],
   },
 ];
 
