@@ -72,10 +72,17 @@ export function WorkoutCard({
   const still = image ?? photos.press;
   return (
     <PressScale accessibilityRole="button" accessibilityLabel={`Open ${title}`} onPress={onPress} style={styles.workout}>
-      {/* Photo sits on the right so the left copy never sits on a missing/blank frame. */}
-      <Image source={still} style={styles.workoutPhoto} resizeMode="cover" accessibilityIgnoresInvertColors />
-      <Shade id="wkSide" horizontal stops={[[0, 0.94], [0.42, 0.72], [0.72, 0.22], [1, 0]]} />
-      <Shade id="wkFloor" stops={[[0, 0], [0.55, 0.08], [1, 0.78]]} />
+      {/* Photo panel on the right, framed at its natural portrait ratio and centred so the
+          subject (and the weight) stays in view instead of a cropped mid-strip. */}
+      <View style={styles.workoutPhotoPane} pointerEvents="none">
+        <Image source={still} style={styles.workoutPhoto} resizeMode="cover" accessibilityIgnoresInvertColors />
+        {/* Lime rim light lifts dark subjects off a black studio backdrop. */}
+        <Wash id="wkGlow" color={act.lime} cx={0.55} cy={0.4} opacity={0.2} />
+        <Shade id="wkPaneFloor" stops={[[0, 0], [0.7, 0], [1, 0.55]]} />
+      </View>
+      {/* Only the seam between copy and photo is shaded; the subject stays clear. */}
+      <Shade id="wkSide" horizontal stops={[[0, 1], [0.42, 1], [0.54, 0.5], [0.62, 0]]} />
+      <Wash id="wkAccent" color={act.lime} cx={0} cy={1} opacity={0.1} />
       <View style={styles.workoutContent}>
         {chip ? (
           <View style={[styles.chip, { borderColor: `${chip.color}66` }]}>
@@ -85,16 +92,17 @@ export function WorkoutCard({
         ) : (
           <View />
         )}
-        <View style={styles.workoutBottom}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.workoutTitle} numberOfLines={2}>
-              {title}
-            </Text>
-            {meta ? <Text style={styles.workoutMeta}>{meta}</Text> : null}
-          </View>
-          <View style={styles.ctaPill}>
-            <Text style={styles.ctaText}>{cta}</Text>
-          </View>
+        <View>
+          <Text style={styles.workoutTitle} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
+            {title}
+          </Text>
+          {meta ? <Text style={styles.workoutMeta}>{meta}</Text> : null}
+        </View>
+        <View style={styles.ctaPill}>
+          <SymbolView name="play.fill" size={12} tintColor="#0A0D0E" />
+          <Text style={styles.ctaText} numberOfLines={1}>
+            {cta}
+          </Text>
         </View>
       </View>
     </PressScale>
@@ -429,9 +437,10 @@ const card = {
 };
 
 const styles = StyleSheet.create({
-  workout: { ...card, height: 196, marginBottom: 18, backgroundColor: '#050708' },
-  workoutPhoto: { position: 'absolute', top: 0, bottom: 0, right: -24, width: '78%', height: '100%' },
-  workoutContent: { flex: 1, padding: 16, justifyContent: 'space-between' },
+  workout: { ...card, height: 216, marginBottom: 18, backgroundColor: '#050708', borderColor: 'rgba(199,255,50,0.16)' },
+  workoutPhotoPane: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '60%', justifyContent: 'center', overflow: 'hidden' },
+  workoutPhoto: { width: '100%', aspectRatio: 3 / 4 },
+  workoutContent: { flex: 1, width: '54%', padding: 18, justifyContent: 'space-between' },
   chip: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
@@ -445,12 +454,14 @@ const styles = StyleSheet.create({
   },
   chipDot: { width: 6, height: 6, borderRadius: 3 },
   chipText: { fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
-  workoutBottom: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
-  workoutTitle: { color: act.ink, fontSize: 26, lineHeight: 30, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.8 },
+  workoutTitle: { color: act.ink, fontSize: 26, lineHeight: 29, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.8 },
   workoutMeta: { color: act.soft, fontSize: 13, fontWeight: '700', marginTop: 4 },
   ctaPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    gap: 8,
     height: 42,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
