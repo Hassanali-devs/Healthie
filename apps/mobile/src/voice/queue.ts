@@ -6,8 +6,12 @@ type Item = { pack: VoicePackId; clips: string[]; priority: VoicePriority; at: n
 
 /** Hype that waited longer than this no longer matches what is happening. */
 const STALE_HYPE_MS = 4_000;
-/** Breathing room between non-critical lines. */
-const GAP_MS = 1_500;
+/** Any line that waited this long is about a moment that has passed. */
+const STALE_MS = 6_000;
+/** Lines cued within this window belong to the same moment (e.g. "set logged" + "rest starts"). */
+const MOMENT_MS = 800;
+/** Short breathing room between non-critical lines. */
+const GAP_MS = 300;
 const MAX_QUEUE = 4;
 
 let queue: Item[] = [];
@@ -23,7 +27,7 @@ function clearTimer() {
 function pump(): void {
   if (playing || timer) return;
   const now = Date.now();
-  queue = queue.filter((item) => item.priority !== 'hype' || now - item.at <= STALE_HYPE_MS);
+  queue = queue.filter((item) => now - item.at <= (item.priority === 'hype' ? STALE_HYPE_MS : STALE_MS));
   const next = queue[0];
   if (!next) return;
   const wait = next.priority === 'critical' ? 0 : GAP_MS - (now - lastEndAt);
@@ -45,15 +49,28 @@ function pump(): void {
     });
 }
 
-/** Critical lines cut in immediately; others wait their turn and stale hype is dropped. */
+function cutPlaying() {
+  if (!playing) return;
+  playing = null;
+  stopPlayback();
+}
+
+/**
+ * Keeps the voice in step with the screen: a newer moment drops lines from earlier moments that have
+ * not started yet, critical lines cut in immediately, and hype never holds up a real cue.
+ */
 export function enqueueClips(pack: VoicePackId, clips: string[], priority: VoicePriority): void {
-  const item = { pack, clips, priority, at: Date.now() };
-  if (priority === 'critical') {
-    queue = [item, ...queue.filter((queued) => queued.priority === 'normal')];
-    clearTimer();
-    if (playing) {
-      playing = null;
-      stopPlayback();
+  const now = Date.now();
+  const item = { pack, clips, priority, at: now };
+  if (priority !== 'hype') {
+    const sameMoment = queue.filter((queued) => now - queued.at <= MOMENT_MS && queued.priority !== 'hype');
+    if (priority === 'critical') {
+      queue = [item, ...sameMoment];
+      clearTimer();
+      cutPlaying();
+    } else {
+      queue = [...sameMoment, item];
+      if (playing?.priority === 'hype') cutPlaying();
     }
     pump();
     return;
