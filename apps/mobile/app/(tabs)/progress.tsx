@@ -18,12 +18,13 @@ import { useConnectHealth } from '@/src/health/useConnectHealth';
 import { useApp } from '@/src/state/app';
 import { SectionHeader } from '@/src/ui/activity/primitives';
 import { ConnectHealthBanner } from '@/src/ui/ConnectHealthBanner';
-import { AchievementsRow } from '@/src/ui/home/HomeCards';
 import { TabScreen } from '@/src/ui/kit';
+import { AchievementsRow } from '@/src/ui/home/HomeCards';
 import { StaggerItem } from '@/src/ui/motion';
+import { photos } from '@/src/ui/photos';
 import {
   QuickLogRow,
-  ReviewList,
+  ReviewGrid,
   TrainingWeekCard,
   TrendGrid,
   WeightTrendCard,
@@ -335,30 +336,33 @@ export default function Progress() {
               tone: 'weight',
               label: 'Weigh-in',
               hint: lastWeigh ? `Last ${displayWeight(lastWeigh.weightKg, unit)} ${unitLabel}` : 'Start the trend',
+              photo: photos.progress_weigh,
               onPress: () => router.push('/progress/weight/new'),
             },
-            { tone: 'tape', label: 'Measure', hint: 'Waist · chest · hips', onPress: () => router.push('/progress/measurements') },
-            { tone: 'photo', label: 'Photo', hint: 'Progress still', onPress: () => router.push('/progress/photos') },
+            { tone: 'tape', label: 'Measure', hint: 'Waist · chest · hips', photo: photos.progress_measure, onPress: () => router.push('/progress/measurements') },
+            { tone: 'photo', label: 'Photo', hint: 'Progress still', photo: photos.progress_photo, onPress: () => router.push('/progress/photos') },
           ]}
         />
       </StaggerItem>
 
       <StaggerItem index={7}>
         <SectionHeader title="Review" />
-        <ReviewList
+        <ReviewGrid
           items={[
-            { tone: 'insight', title: 'Weekly insights', body: 'Health + training week in review', onPress: () => router.push('/progress/weekly') },
-            { tone: 'pulse', title: 'Health analytics', body: 'Steps, sleep, heart, energy by day', onPress: () => router.push('/progress/activity') },
-            { tone: 'trophy', title: 'Personal records', body: 'Best lifts from completed sessions', value: records ? `${records}` : undefined, onPress: () => router.push('/workout/records') },
-            { tone: 'run', title: 'Runs', body: 'Outdoor GPS runs and splits', onPress: () => router.push('/run') },
+            { tone: 'insight', kicker: 'Review', title: 'Weekly insights', body: 'Health + training week in review', photo: photos.progress_weekly, onPress: () => router.push('/progress/weekly') },
+            { tone: 'pulse', kicker: 'Health', title: 'Analytics', body: 'Steps, sleep, heart, energy', photo: photos.progress_analytics, onPress: () => router.push('/progress/activity') },
+            { tone: 'trophy', kicker: 'Strength', title: 'Records', body: 'Your best lifts', value: records ? `${records} PRs` : undefined, photo: photos.progress_records, onPress: () => router.push('/workout/records') },
+            { tone: 'run', kicker: 'Cardio', title: 'Runs', body: 'GPS runs & splits', photo: photos.progress_runs, onPress: () => router.push('/run') },
             {
               tone: 'streak',
+              kicker: 'Badges',
               title: 'Achievements',
-              body: 'Badges, streaks and XP',
+              body: 'Badges, streaks, XP',
+              photo: photos.progress_achievements,
               value: streak ? `Lv ${streak.level}` : undefined,
               onPress: () => router.push('/achievements'),
             },
-            { tone: 'challenge', title: 'Challenges', body: 'Opt-in goals to push the week', onPress: () => router.push('/challenges') },
+            { tone: 'challenge', kicker: 'Compete', title: 'Challenges', body: 'Opt-in goals to push your week', photo: photos.progress_challenges, onPress: () => router.push('/challenges') },
           ]}
         />
       </StaggerItem>
