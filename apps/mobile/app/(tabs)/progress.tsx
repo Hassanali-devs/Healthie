@@ -21,6 +21,7 @@ import { ConnectHealthBanner } from '@/src/ui/ConnectHealthBanner';
 import { TabScreen } from '@/src/ui/kit';
 import { AchievementsRow } from '@/src/ui/home/HomeCards';
 import { StaggerItem } from '@/src/ui/motion';
+import { achievementAssets } from '@/src/brand';
 import { photos } from '@/src/ui/photos';
 import {
   QuickLogRow,
@@ -339,7 +340,7 @@ export default function Progress() {
               photo: photos.progress_weigh,
               onPress: () => router.push('/progress/weight/new'),
             },
-            { tone: 'tape', label: 'Measure', hint: 'Waist · chest · hips', photo: photos.progress_measure, onPress: () => router.push('/progress/measurements') },
+            { tone: 'tape', label: 'Measure', hint: 'Tape check', photo: photos.progress_measure, onPress: () => router.push('/progress/measurements') },
             { tone: 'photo', label: 'Photo', hint: 'Progress still', photo: photos.progress_photo, onPress: () => router.push('/progress/photos') },
           ]}
         />
@@ -349,20 +350,35 @@ export default function Progress() {
         <SectionHeader title="Review" />
         <ReviewGrid
           items={[
-            { tone: 'insight', kicker: 'Review', title: 'Weekly insights', body: 'Health + training week in review', photo: photos.progress_weekly, onPress: () => router.push('/progress/weekly') },
-            { tone: 'pulse', kicker: 'Health', title: 'Analytics', body: 'Steps, sleep, heart, energy', photo: photos.progress_analytics, onPress: () => router.push('/progress/activity') },
-            { tone: 'trophy', kicker: 'Strength', title: 'Records', body: 'Your best lifts', value: records ? `${records} PRs` : undefined, photo: photos.progress_records, onPress: () => router.push('/workout/records') },
-            { tone: 'run', kicker: 'Cardio', title: 'Runs', body: 'GPS runs & splits', photo: photos.progress_runs, onPress: () => router.push('/run') },
+            { tone: 'insight', title: 'Weekly insights', body: 'Health + training week in review', photo: photos.progress_weekly, onPress: () => router.push('/progress/weekly') },
+            { tone: 'pulse', title: 'Analytics', body: 'Steps, sleep, heart, energy', photo: photos.progress_analytics, onPress: () => router.push('/progress/activity') },
+            { tone: 'trophy', title: 'Records', body: 'Your best lifts', value: records ? `${records} PRs` : undefined, photo: photos.progress_records, onPress: () => router.push('/workout/records') },
+            { tone: 'run', title: 'Runs', body: 'GPS runs & splits', photo: photos.progress_runs, onPress: () => router.push('/run') },
             {
               tone: 'streak',
-              kicker: 'Badges',
               title: 'Achievements',
               body: 'Badges, streaks, XP',
               photo: photos.progress_achievements,
               value: streak ? `Lv ${streak.level}` : undefined,
+              marks: [
+                { source: achievementAssets['personal-best'].unlocked, label: 'Badges' },
+                { source: achievementAssets['on-fire'].unlocked, label: 'Streak' },
+                { source: achievementAssets.elite.unlocked, label: 'XP' },
+              ],
               onPress: () => router.push('/achievements'),
             },
-            { tone: 'challenge', kicker: 'Compete', title: 'Challenges', body: 'Opt-in goals to push your week', photo: photos.progress_challenges, onPress: () => router.push('/challenges') },
+            {
+              tone: 'challenge',
+              title: 'Challenges',
+              body: 'Opt-in goals to push your week',
+              photo: photos.progress_challenges,
+              marks: [
+                { source: achievementAssets['locked-in'].unlocked, label: 'Week' },
+                { source: achievementAssets['iron-mode'].unlocked, label: 'Strength' },
+                { source: achievementAssets['calendar-master'].unlocked, label: 'Rhythm' },
+              ],
+              onPress: () => router.push('/challenges'),
+            },
           ]}
         />
       </StaggerItem>

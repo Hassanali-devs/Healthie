@@ -10,14 +10,15 @@ import {
 } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Image, ScrollView, Text, TextInput, View } from 'react-native';
+import { ScrollView, Text, TextInput, View } from 'react-native';
 import { todayISO, weekdayIndex } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
 import { HeroCard, RowProgramCard } from '@/src/ui/HeroCard';
-import { Chip, Icon, TabScreen } from '@/src/ui/kit';
+import { Chip, TabScreen } from '@/src/ui/kit';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
 import { journeyStill, programStill, sessionStill } from '@/src/ui/photos';
 import { ResponsiveGrid, ResponsiveSplit, useResponsive } from '@/src/ui/responsive';
+import { TodayPlanHero } from '@/src/ui/TodayPlanHero';
 import { useTheme } from '@/src/ui/theme';
 
 export default function Train() {
@@ -82,21 +83,14 @@ export default function Train() {
 
       {current?.kind === 'training' ? (
         <StaggerItem index={1}>
-          <PressScale
-            accessibilityRole="button"
+          <TodayPlanHero
+            mode="training"
+            title={current.label}
+            detail={`${current.exerciseIds.length} exercise${current.exerciseIds.length === 1 ? '' : 's'}`}
+            minutes={current.minutes}
+            image={sessionStill(current.label, current.exerciseIds, sex)}
             onPress={() => router.push(`/workout/template/plan-${current.weekday}`)}
-            style={{ marginBottom: 14, width: '100%' }}
-          >
-            <View style={{ backgroundColor: theme.card, borderRadius: 24, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12, width: '100%' }}>
-              <Image source={sessionStill(current.label, current.exerciseIds, sex)} style={{ width: 56, height: 56, borderRadius: 16 }} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '700', letterSpacing: 0.8 }}>TODAY’S PLAN</Text>
-                <Text style={{ color: theme.ink, fontWeight: '800', fontSize: 16 }} numberOfLines={1}>{current.label}</Text>
-                <Text style={{ color: theme.muted }} numberOfLines={1}>{current.minutes} min</Text>
-              </View>
-              <Icon name="train" color={theme.primary} />
-            </View>
-          </PressScale>
+          />
         </StaggerItem>
       ) : null}
 

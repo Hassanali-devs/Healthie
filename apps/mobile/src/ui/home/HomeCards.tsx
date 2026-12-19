@@ -72,17 +72,15 @@ export function WorkoutCard({
   const still = image ?? photos.press;
   return (
     <PressScale accessibilityRole="button" accessibilityLabel={`Open ${title}`} onPress={onPress} style={styles.workout}>
-      {/* Photo panel on the right, framed at its natural portrait ratio and centred so the
-          subject (and the weight) stays in view instead of a cropped mid-strip. */}
+      {/* Full portrait still, fitted to the card height so the head and feet stay in frame.
+          Bundled stills carry pixel width/height, so the image is pinned to the pane. */}
       <View style={styles.workoutPhotoPane} pointerEvents="none">
-        <Image source={still} style={styles.workoutPhoto} resizeMode="cover" accessibilityIgnoresInvertColors />
-        {/* Lime rim light lifts dark subjects off a black studio backdrop. */}
-        <Wash id="wkGlow" color={act.lime} cx={0.55} cy={0.4} opacity={0.2} />
-        <Shade id="wkPaneFloor" stops={[[0, 0], [0.7, 0], [1, 0.55]]} />
+        <Image source={still} style={styles.workoutPhoto} resizeMode="contain" accessibilityIgnoresInvertColors />
+        {/* Soften the still’s left edge so the portrait does not read as a boxed panel. */}
+        <Shade id="wkPaneSeam" horizontal stops={[[0, 1], [0.22, 0.7], [0.42, 0]]} />
       </View>
-      {/* Only the seam between copy and photo is shaded; the subject stays clear. */}
-      <Shade id="wkSide" horizontal stops={[[0, 1], [0.42, 1], [0.54, 0.5], [0.62, 0]]} />
-      <Wash id="wkAccent" color={act.lime} cx={0} cy={1} opacity={0.1} />
+      {/* Fade only the seam beside the copy. The athlete stays uncovered. */}
+      <Shade id="wkSide" horizontal stops={[[0, 1], [0.36, 0.94], [0.46, 0.28], [0.54, 0]]} />
       <View style={styles.workoutContent}>
         {chip ? (
           <View style={[styles.chip, { borderColor: `${chip.color}66` }]}>
@@ -438,9 +436,11 @@ const card = {
 
 const styles = StyleSheet.create({
   workout: { ...card, height: 216, marginBottom: 18, backgroundColor: '#050708', borderColor: 'rgba(199,255,50,0.16)' },
-  workoutPhotoPane: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '60%', justifyContent: 'center', overflow: 'hidden' },
-  workoutPhoto: { width: '100%', aspectRatio: 3 / 4 },
-  workoutContent: { flex: 1, width: '54%', padding: 18, justifyContent: 'space-between' },
+  // 3:4 stills at the card height. Wider panes were cover-cropping the head and feet.
+  workoutPhotoPane: { position: 'absolute', top: 0, right: 0, bottom: 0, width: 162, overflow: 'hidden', backgroundColor: 'transparent' },
+  // Bundled stills carry their pixel size as a default width/height, which outranks a percentage size.
+  workoutPhoto: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: undefined, height: undefined },
+  workoutContent: { flex: 1, width: '52%', padding: 18, justifyContent: 'space-between' },
   chip: {
     alignSelf: 'flex-start',
     flexDirection: 'row',

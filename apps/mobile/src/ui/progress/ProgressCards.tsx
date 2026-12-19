@@ -1,22 +1,18 @@
-import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Image, Platform, StyleSheet, Text, View, type ImageSourcePropType, type LayoutChangeEvent } from 'react-native';
+import { Image, StyleSheet, Text, View, type ImageSourcePropType, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polygon, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { act, MetricGlyph, MiniBars, MiniLine, metricTone, ToneIcon, type MetricTone } from '@/src/ui/activity/primitives';
 import { PressScale } from '@/src/ui/motion';
-import { homeMarks } from '@/src/ui/photos';
+import { photos } from '@/src/ui/photos';
 
 /*
- * Progress uses the cinematic "solid" language from the auth / weigh-in Stage:
- * flat black surfaces, solid lime blocks, tracked lime kickers with a short lime
- * rule, and solid pill CTAs. No glows here — the only neon on the screen lives in
- * the stat tiles at the top (Home's AchievementsRow).
+ * Progress uses the same language as Home and the weigh-in Stage:
+ * the homepage hero still, photographic tiles, dark cards, tracked lime
+ * eyebrows, and a lime pill CTA. Type stays white on photography.
  */
 
 const ON_LIME = '#0A0A0A';
-const ON_LIME_SOFT = 'rgba(10,10,10,0.62)';
-const ON_LIME_FAINT = 'rgba(10,10,10,0.32)';
-const SURFACE = '#0B0B0B';
+const SURFACE = '#0E1314';
 
 function fmt(value: number, digits = 1): string {
   return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -69,20 +65,7 @@ export function Kicker({ children, color = act.lime }: { children: string; color
   );
 }
 
-function Glyph({ tone, size, color, bg }: { tone: MetricTone; size: number; color: string; bg: string }) {
-  const icon = Math.round(size * 0.5);
-  return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.34, alignItems: 'center', justifyContent: 'center', backgroundColor: bg }}>
-      {Platform.OS === 'ios' ? (
-        <SymbolView name={metricTone[tone].symbol} size={icon} tintColor={color} weight="semibold" type="monochrome" />
-      ) : (
-        <Image source={homeMarks[metricTone[tone].mark]} style={{ width: icon, height: icon, tintColor: color }} resizeMode="contain" />
-      )}
-    </View>
-  );
-}
-
-/* ─── Body weight (solid lime) ────────────────────────────────────── */
+/* ─── Body weight ────────────────────────────────────── */
 
 export type WeightPoint = { date: string; value: number };
 
@@ -171,11 +154,11 @@ export function WeightTrendCard({
   onLog: () => void;
 }) {
   const [width, setWidth] = useState(0);
-  const H = 96;
   const PAD = 8;
   const latest = points.at(-1);
   const first = points[0];
   const hasTrend = points.length >= 2;
+  const H = latest || hasTrend ? 96 : 72;
   const change = latest && first ? latest.value - first.value : 0;
   const toGoal = latest && target != null ? latest.value - target : null;
 
@@ -200,25 +183,32 @@ export function WeightTrendCard({
   const goalY = target != null ? yOf(target) : null;
 
   return (
-    <View style={styles.limeCard}>
+    <View style={styles.weightCard}>
+      <Image source={photos.progress_body} style={styles.weightPhoto} resizeMode="cover" accessibilityIgnoresInvertColors />
+      <View pointerEvents="none" style={styles.weightScrim} />
+      <View style={styles.weightBody}>
       <View style={styles.rowBetween}>
-        <Kicker color={ON_LIME}>Body weight</Kicker>
-        <View style={styles.blackChip}>
-          <Text style={styles.blackChipText}>{rangeLabel}</Text>
+        <Image source={require('../../../assets/home-hero/flex-original-logo.png')} style={styles.weightLogo} resizeMode="contain" accessibilityLabel="FLEX" />
+        <View style={styles.rangeChip}>
+          <Text style={styles.rangeChipText}>{rangeLabel}</Text>
         </View>
       </View>
 
       <View style={[styles.rowBetween, { alignItems: 'flex-end', marginTop: 12 }]}>
         <View>
-          <Text style={styles.limeHuge}>
-            {latest ? fmt(latest.value) : '—'}
-            <Text style={styles.limeHugeUnit}> {unit}</Text>
-          </Text>
-          <Text style={styles.limeCaps}>{latest ? `Logged ${relativeDay(latest.date, today)}` : 'No weigh-ins yet'}</Text>
+          {latest ? (
+            <>
+              <Text style={styles.weightHuge}>
+                {fmt(latest.value)}
+                <Text style={styles.weightHugeUnit}> {unit}</Text>
+              </Text>
+              <Text style={styles.weightCaps}>{`Logged ${relativeDay(latest.date, today)}`}</Text>
+            </>
+          ) : null}
         </View>
         {hasTrend ? (
-          <View style={styles.deltaBlack}>
-            <Text style={styles.deltaBlackText}>
+          <View style={styles.deltaChip}>
+            <Text style={styles.deltaChipText}>
               {Math.abs(change) < 0.05 ? 'Steady' : `${change < 0 ? '▼' : '▲'} ${fmt(Math.abs(change))} ${unit}`}
             </Text>
           </View>
@@ -232,21 +222,21 @@ export function WeightTrendCard({
           <Svg width={width} height={H}>
             <Defs>
               <LinearGradient id="wtArea" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={ON_LIME} stopOpacity={0.16} />
-                <Stop offset="1" stopColor={ON_LIME} stopOpacity={0} />
+                <Stop offset="0" stopColor={act.lime} stopOpacity={0.28} />
+                <Stop offset="1" stopColor={act.lime} stopOpacity={0} />
               </LinearGradient>
             </Defs>
             {goalY != null && goalY > 2 && goalY < H - 2 ? (
-              <Line x1={0} x2={width} y1={goalY} y2={goalY} stroke={ON_LIME} strokeOpacity={0.45} strokeWidth={1.2} strokeDasharray="4 5" />
+              <Line x1={0} x2={width} y1={goalY} y2={goalY} stroke={act.lime} strokeOpacity={0.45} strokeWidth={1.2} strokeDasharray="4 5" />
             ) : null}
             <Path d={area} fill="url(#wtArea)" />
-            <Path d={line} stroke={ON_LIME} strokeWidth={2.6} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-            <Circle cx={pts.at(-1)![0]} cy={pts.at(-1)![1]} r={6} fill={ON_LIME} />
-            <Circle cx={pts.at(-1)![0]} cy={pts.at(-1)![1]} r={2.6} fill={act.lime} />
+            <Path d={line} stroke={act.lime} strokeWidth={2.6} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <Circle cx={pts.at(-1)![0]} cy={pts.at(-1)![1]} r={6} fill={act.lime} />
+            <Circle cx={pts.at(-1)![0]} cy={pts.at(-1)![1]} r={2.6} fill={ON_LIME} />
           </Svg>
         ) : (
-          <View style={styles.limeEmpty}>
-            <Text style={styles.limeEmptyText}>
+          <View style={styles.weightEmpty}>
+            <Text style={styles.weightEmptyText}>
               {latest ? 'One more weigh-in draws your trend line.' : 'Log a weigh-in to start your trend.'}
             </Text>
           </View>
@@ -254,40 +244,41 @@ export function WeightTrendCard({
       </View>
       {hasTrend ? (
         <View style={[styles.rowBetween, { marginTop: 4 }]}>
-          <Text style={styles.limeAxis}>{shortDate(first!.date)}</Text>
-          <Text style={styles.limeAxis}>{shortDate(latest!.date)}</Text>
+          <Text style={styles.weightAxis}>{shortDate(first!.date)}</Text>
+          <Text style={styles.weightAxis}>{shortDate(latest!.date)}</Text>
         </View>
       ) : null}
 
-      <View style={styles.limeStats}>
-        <LimeStat label="Start" value={first ? fmt(first.value) : '—'} />
-        <View style={styles.limeDivider} />
-        <LimeStat
+      <View style={styles.weightStats}>
+        <WeightStat label="Start" value={first ? fmt(first.value) : ''} />
+        <View style={styles.weightDivider} />
+        <WeightStat
           label={target != null ? 'Goal' : 'Lowest'}
-          value={target != null ? fmt(target) : points.length ? fmt(Math.min(...points.map((p) => p.value))) : '—'}
+          value={target != null ? fmt(target) : points.length ? fmt(Math.min(...points.map((p) => p.value))) : ''}
         />
-        <View style={styles.limeDivider} />
-        <LimeStat
+        <View style={styles.weightDivider} />
+        <WeightStat
           label={toGoal != null ? 'To goal' : 'Weigh-ins'}
           value={toGoal != null ? (Math.abs(toGoal) < 0.1 ? 'Hit' : fmt(Math.abs(toGoal))) : `${points.length}`}
         />
       </View>
 
-      <PressScale accessibilityRole="button" accessibilityLabel="Log a weigh-in" onPress={onLog} style={styles.blackCta}>
-        <Text style={styles.blackCtaText}>Log weigh-in</Text>
-        <Text style={styles.blackCtaArrow}>→</Text>
+      <PressScale accessibilityRole="button" accessibilityLabel="Log a weigh-in" onPress={onLog} style={styles.limeCtaWide}>
+        <Text style={styles.limeCtaWideText}>Log weigh-in</Text>
+        <Text style={styles.limeCtaWideText}>→</Text>
       </PressScale>
+      </View>
     </View>
   );
 }
 
-function LimeStat({ label, value }: { label: string; value: string }) {
+function WeightStat({ label, value }: { label: string; value: string }) {
   return (
     <View style={{ flex: 1, alignItems: 'center' }}>
-      <Text style={styles.limeStatValue} numberOfLines={1}>
+      <Text style={styles.weightStatValue} numberOfLines={1}>
         {value}
       </Text>
-      <Text style={styles.limeCaps}>{label}</Text>
+      <Text style={styles.weightCaps}>{label}</Text>
     </View>
   );
 }
@@ -498,7 +489,7 @@ export function TrendGrid({ tiles, onPress }: { tiles: TrendTileData[]; onPress:
   );
 }
 
-/* ─── Photo tiles (log & review) — Stage look: still + solid black veil ── */
+/* ─── Photo tiles (log & review) — photographic still + Stage veil ── */
 
 function Veil({ id, wide }: { id: string; wide?: boolean }) {
   const stops: [number, number][] = wide
@@ -530,25 +521,24 @@ function Veil({ id, wide }: { id: string; wide?: boolean }) {
 
 function PhotoTile({
   photo,
-  tone,
-  kicker,
   title,
   body,
   value,
   height,
   wide,
   cta,
+  marks,
   onPress,
 }: {
   photo: ImageSourcePropType;
-  tone: MetricTone;
-  kicker: string;
+  tone?: MetricTone;
   title: string;
   body?: string;
   value?: string;
   height: number;
   wide?: boolean;
   cta?: string;
+  marks?: { source: ImageSourcePropType; label: string }[];
   onPress: () => void;
 }) {
   const id = `veil${title.replace(/[^a-zA-Z]/g, '')}`;
@@ -561,14 +551,30 @@ function PhotoTile({
     >
       <Image
         source={photo}
-        style={[styles.photoImg, wide ? { left: '30%' } : null]}
+        style={[styles.photoImg, wide ? { left: marks ? '22%' : '28%' } : null]}
         resizeMode="cover"
         accessibilityIgnoresInvertColors
       />
       <Veil id={id} wide={wide} />
-      <View style={[styles.photoContent, wide && { width: '64%' }]}>
+      {marks?.length ? (
+        <View pointerEvents="none" style={styles.markCluster}>
+          {marks.map((mark) => (
+            <View key={mark.label} style={styles.mark}>
+              <Image
+                source={mark.source}
+                style={styles.markArt}
+                resizeMode="contain"
+                accessibilityLabel={mark.label}
+                accessibilityIgnoresInvertColors
+              />
+              <Text style={styles.markLabel}>{mark.label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <View style={[styles.photoContent, wide && { width: marks ? '54%' : '62%' }]}>
         <View style={styles.rowBetween}>
-          <Glyph tone={tone} size={wide ? 34 : 30} color={ON_LIME} bg={act.lime} />
+          <View />
           {value ? (
             <View style={styles.valueChip}>
               <Text style={styles.valueChipText} numberOfLines={1}>
@@ -578,7 +584,6 @@ function PhotoTile({
           ) : null}
         </View>
         <View>
-          <Kicker>{kicker}</Kicker>
           <Text style={[styles.photoTitle, wide && styles.photoTitleWide]} numberOfLines={wide ? 2 : 1}>
             {title}
           </Text>
@@ -605,31 +610,29 @@ export function QuickLogRow({ items }: { items: QuickLogItem[] }) {
   return (
     <View style={{ flexDirection: 'row', gap: 10, marginBottom: 18 }}>
       {items.map((item) => (
-        <PhotoTile key={item.label} photo={item.photo} tone={item.tone} kicker="Log" title={item.label} body={item.hint} height={212} cta="Add" onPress={item.onPress} />
+        <PhotoTile key={item.label} photo={item.photo} title={item.label} body={item.hint} height={212} cta="Add" onPress={item.onPress} />
       ))}
     </View>
   );
 }
 
-export type ReviewItem = { tone: MetricTone; kicker: string; title: string; body: string; value?: string; photo: ImageSourcePropType; onPress: () => void };
+export type ReviewItem = {
+  tone: MetricTone;
+  title: string;
+  body: string;
+  value?: string;
+  photo: ImageSourcePropType;
+  marks?: { source: ImageSourcePropType; label: string }[];
+  onPress: () => void;
+};
 
-/** First and last items are wide cinematic banners; the middle ones a 2-column grid. */
+/** Every review destination uses the same wide banner as Weekly insights. */
 export function ReviewGrid({ items }: { items: ReviewItem[] }) {
-  const [lead, ...rest] = items;
-  const tail = rest.length % 2 === 1 ? rest.pop() : undefined;
-  const pairs: ReviewItem[][] = [];
-  for (let i = 0; i < rest.length; i += 2) pairs.push(rest.slice(i, i + 2));
   return (
     <View style={{ gap: 10, marginBottom: 8 }}>
-      {lead ? <PhotoTile {...lead} wide height={184} cta="Open" /> : null}
-      {pairs.map((pair, index) => (
-        <View key={index} style={{ flexDirection: 'row', gap: 10 }}>
-          {pair.map((item) => (
-            <PhotoTile key={item.title} {...item} height={196} />
-          ))}
-        </View>
+      {items.map((item) => (
+        <PhotoTile key={item.title} {...item} wide height={item.marks ? 216 : 168} cta="Open" />
       ))}
-      {tail ? <PhotoTile {...tail} wide height={156} cta="Open" /> : null}
     </View>
   );
 }
@@ -639,7 +642,7 @@ const surface = {
   overflow: 'hidden' as const,
   backgroundColor: SURFACE,
   borderWidth: StyleSheet.hairlineWidth,
-  borderColor: 'rgba(255,255,255,0.1)',
+  borderColor: act.hairline,
 };
 
 const styles = StyleSheet.create({
@@ -650,32 +653,36 @@ const styles = StyleSheet.create({
   subCaps: { color: act.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginTop: 3 },
   card: { ...surface, padding: 18, marginBottom: 18 },
 
-  /* Body weight — solid lime */
-  limeCard: { borderRadius: 24, overflow: 'hidden', backgroundColor: act.lime, padding: 18, marginBottom: 18 },
-  blackChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: ON_LIME },
-  blackChipText: { color: act.lime, fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
-  limeHuge: { color: ON_LIME, fontSize: 46, lineHeight: 50, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1.6, fontVariant: ['tabular-nums'] },
-  limeHugeUnit: { color: ON_LIME_SOFT, fontSize: 16, fontWeight: '800', fontStyle: 'normal', letterSpacing: 0 },
-  limeCaps: { color: ON_LIME_SOFT, fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginTop: 3 },
-  deltaBlack: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: ON_LIME, marginBottom: 6 },
-  deltaBlackText: { color: act.lime, fontSize: 13, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  ruler: { height: 64, marginTop: 16, borderRadius: 16, backgroundColor: ON_LIME, overflow: 'hidden' },
+  /* Body weight — photographic card. The still is pinned to the bottom so the scale stays in frame. */
+  weightCard: { ...surface, marginBottom: 18, backgroundColor: '#050708' },
+  weightPhoto: { position: 'absolute', left: 0, right: 0, top: -118, height: '168%', width: undefined },
+  weightScrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(5,7,8,0.58)' },
+  weightLogo: { width: 92, height: 26 },
+  weightBody: { padding: 18 },
+  rangeChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(5,7,8,0.72)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(199,255,50,0.35)' },
+  rangeChipText: { color: act.lime, fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
+  weightHuge: { color: act.ink, fontSize: 46, lineHeight: 50, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1.6, fontVariant: ['tabular-nums'] },
+  weightHugeUnit: { color: act.soft, fontSize: 16, fontWeight: '800', fontStyle: 'normal', letterSpacing: 0 },
+  weightCaps: { color: act.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginTop: 3 },
+  deltaChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: act.lime, marginBottom: 6 },
+  deltaChipText: { color: ON_LIME, fontSize: 13, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  ruler: { height: 64, marginTop: 16, borderRadius: 16, backgroundColor: 'rgba(5,7,8,0.72)', overflow: 'hidden' },
   goalEdge: { position: 'absolute', top: 6, color: act.lime, fontSize: 10, fontWeight: '900', letterSpacing: 0.6 },
-  limeEmpty: { flex: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(10,10,10,0.08)' },
-  limeEmptyText: { color: ON_LIME_SOFT, fontSize: 13, fontWeight: '700', paddingHorizontal: 24, textAlign: 'center' },
-  limeAxis: { color: ON_LIME_FAINT, fontSize: 10.5, fontWeight: '800' },
-  limeStats: {
+  weightEmpty: { flex: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.04)' },
+  weightEmptyText: { color: act.soft, fontSize: 13, fontWeight: '700', paddingHorizontal: 24, textAlign: 'center' },
+  weightAxis: { color: act.faint, fontSize: 10.5, fontWeight: '800' },
+  weightStats: {
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 14,
     paddingVertical: 12,
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderColor: 'rgba(10,10,10,0.14)',
+    borderColor: act.hairline,
   },
-  limeDivider: { width: 1, alignSelf: 'stretch', backgroundColor: 'rgba(10,10,10,0.14)' },
-  limeStatValue: { color: ON_LIME, fontSize: 18, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  blackCta: {
+  weightDivider: { width: 1, alignSelf: 'stretch', backgroundColor: act.hairline },
+  weightStatValue: { color: act.ink, fontSize: 18, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  limeCtaWide: {
     marginTop: 14,
     height: 52,
     borderRadius: 26,
@@ -683,10 +690,9 @@ const styles = StyleSheet.create({
     gap: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: ON_LIME,
+    backgroundColor: act.lime,
   },
-  blackCtaText: { color: act.lime, fontSize: 16, fontWeight: '800', letterSpacing: -0.2 },
-  blackCtaArrow: { color: act.lime, fontSize: 17, fontWeight: '800' },
+  limeCtaWideText: { color: ON_LIME, fontSize: 16, fontWeight: '800', letterSpacing: -0.2 },
 
   /* Training week */
   bigValue: { color: act.ink, fontSize: 32, lineHeight: 36, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1, fontVariant: ['tabular-nums'] },
@@ -732,8 +738,8 @@ const styles = StyleSheet.create({
   // Bundled stills carry their pixel size as a default width/height, which outranks absoluteFill's insets.
   photoImg: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, width: undefined, height: undefined },
   photoContent: { flex: 1, padding: 14, justifyContent: 'space-between' },
-  photoTitle: { color: '#FFFFFF', fontSize: 18, lineHeight: 22, fontWeight: '800', letterSpacing: -0.5, marginTop: 8 },
-  photoTitleWide: { fontSize: 24, lineHeight: 28, letterSpacing: -0.7 },
+  photoTitle: { color: '#FFFFFF', fontSize: 20, lineHeight: 24, fontWeight: '800', letterSpacing: -0.5 },
+  photoTitleWide: { fontSize: 26, lineHeight: 30, letterSpacing: -0.7 },
   photoBody: { color: 'rgba(255,255,255,0.7)', fontSize: 12.5, lineHeight: 17, fontWeight: '600', marginTop: 3 },
   valueChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: act.lime, maxWidth: 96 },
   valueChipText: { color: ON_LIME, fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] },
@@ -749,4 +755,15 @@ const styles = StyleSheet.create({
     backgroundColor: act.lime,
   },
   limeCtaText: { color: ON_LIME, fontSize: 13, fontWeight: '800' },
+  markCluster: {
+    position: 'absolute',
+    right: 10,
+    bottom: 8,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  mark: { alignItems: 'center', width: 58 },
+  markArt: { width: 54, height: 54 },
+  markLabel: { color: '#FFFFFF', fontSize: 9, fontWeight: '800', letterSpacing: 0.3, marginTop: 1 },
 });
