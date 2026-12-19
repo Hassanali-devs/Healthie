@@ -76,6 +76,18 @@ export const photos = {
   hydration_bottle: require('../../assets/brand/flex-hydration-bottle.png'),
   recovery_hd: require('../../assets/photos/recovery_hd.jpg'),
 
+  // Progress tab — generated brand stills, same dark lime-rim set as the rest of FLEX.
+  progress_weekly: require('../../assets/photos/recovery_hd.jpg'),
+  progress_analytics: require('../../assets/brand/progress/flex-progress-analytics.jpg'),
+  progress_records: require('../../assets/brand/progress/flex-progress-records.jpg'),
+  progress_runs: require('../../assets/brand/progress/flex-progress-runs.jpg'),
+  progress_achievements: require('../../assets/brand/progress/flex-progress-achievements.jpg'),
+  progress_challenges: require('../../assets/brand/progress/flex-progress-challenges.jpg'),
+  progress_weigh: require('../../assets/brand/progress/flex-progress-weigh.jpg'),
+  progress_measure: require('../../assets/brand/progress/flex-progress-measure.jpg'),
+  progress_photo: require('../../assets/brand/progress/flex-progress-photo.jpg'),
+  progress_body: require('../../assets/photos/cond_weight.jpg'),
+
   // Health-map condition cues (lifestyle coaching angles — not clinical imagery)
   cond_diabetes: require('../../assets/photos/cond_diabetes.jpg'),
   cond_prediabetes: require('../../assets/photos/cond_prediabetes.jpg'),
