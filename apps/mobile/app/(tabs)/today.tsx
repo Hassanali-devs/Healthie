@@ -51,6 +51,7 @@ import { useConnectHealth } from '@/src/health/useConnectHealth';
 import { RunEntryCard } from '@/src/run/components/RunEntryCard';
 import { getActiveRun } from '@/src/run/db';
 import { useApp } from '@/src/state/app';
+import { formatGlucoseLabel, unitsOf } from '@/src/units/prefs';
 import { firstName } from '@/src/ui/cinematic/narrative';
 import { SectionHeader } from '@/src/ui/activity/primitives';
 import { TodayActivityCard } from '@/src/ui/activity/TodayActivityCard';
@@ -58,7 +59,7 @@ import { CoachBriefCard } from '@/src/ui/coach/CoachBriefCard';
 import { GuidanceRail } from '@/src/ui/GuidanceRail';
 import { Icon, TabScreen } from '@/src/ui/kit';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { photos, sessionStill } from '@/src/ui/photos';
+import { photos, restStill, sessionStill } from '@/src/ui/photos';
 import { useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
 import { AchievementsRow, HydrationCard, NutritionCard, RecoveryCard, WeeklyActivityCard, WorkoutCard } from '@/src/ui/home/HomeCards';
@@ -196,13 +197,14 @@ export default function Today() {
     });
     latestCheckIn(db, account.id).then(setCheckIn);
     void (async () => {
+      const glucoseUnit = unitsOf(profile).glucoseUnit;
       const imported = await getDailyAggregate(db, account.id, today, 'blood_glucose');
       if (imported && imported.value > 0) {
-        setGlucoseLabel(`${Math.round(imported.value)} mg/dL`);
+        setGlucoseLabel(formatGlucoseLabel(imported.value, glucoseUnit));
         return;
       }
       const row = await latestGlucose(db, account.id);
-      setGlucoseLabel(row ? `${Math.round(row.mgDl)} mg/dL` : null);
+      setGlucoseLabel(row ? formatGlucoseLabel(row.mgDl, glucoseUnit) : null);
     })();
     latestBp(db, account.id).then((row) => setBpLabel(row ? `${row.systolic}/${row.diastolic}` : null));
     latestSleep(db, account.id).then((row) => setSleepManual(row ? formatSleepHours(row.hours) : null));
@@ -329,13 +331,17 @@ export default function Today() {
     day?.kind === 'training'
       ? Math.round(day.minutes * 8)
       : journeyWeekSession?.estimatedKcal;
-  const workoutImage = sessionStill(
-    workoutTitle,
-    showActiveSession
-      ? active!.exercises.map((block) => block.exerciseId)
-      : day?.exerciseIds ?? journeyWeekSession?.exerciseIds,
-    profile?.sex,
-  );
+  // Nothing to train, so there is no session to picture: show the athlete resting.
+  const isRestDay = !showActiveSession && !completedForSelected && day?.kind !== 'training' && !journeyWeekSession;
+  const workoutImage = isRestDay
+    ? restStill(profile?.sex)
+    : sessionStill(
+        workoutTitle,
+        showActiveSession
+          ? active!.exercises.map((block) => block.exerciseId)
+          : day?.exerciseIds ?? journeyWeekSession?.exerciseIds,
+        profile?.sex,
+      );
   const workoutSectionTitle = isSelectedToday ? 'Today’s Workout' : 'Workout';
   const workoutMeta = [
     workoutMinutes ? `${workoutMinutes} min` : null,
@@ -514,6 +520,7 @@ export default function Today() {
         <SectionHeader title={workoutSectionTitle} action="View plan" onAction={() => router.push('/(tabs)/train')} />
         <WorkoutCard
           image={workoutImage}
+          widePhoto={isRestDay}
           title={workoutTitle}
           meta={workoutMeta}
           cta={workoutCta}

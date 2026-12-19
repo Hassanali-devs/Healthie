@@ -27,6 +27,8 @@ export type OutdoorRunLiveProps = LiveBrandUris & {
   timerPausedMs: number;
   distanceValue: string;
   distanceLabel: string;
+  distanceUnit?: string;
+  paceUnit?: string;
   /** Pace values without units, e.g. `5:42`. */
   paceValue: string;
   avgPaceValue: string;

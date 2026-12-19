@@ -1,11 +1,15 @@
+import { displayGlucose, glucoseToMgDl, glucoseUnitLabel } from '@flex/fitness-engine';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { addGlucoseLog, listGlucoseLogs, type GlucoseRow } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
-import { BigInput, FinePrint, Stage, StageCTA, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
+import { FinePrint, NumberDial, RecentLog, Stage, StageCTA, StageError, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
+import { UnitSwitch } from '@/src/units/UnitSwitch';
+import { formatGlucoseLabel } from '@/src/units/prefs';
+import { useUnits } from '@/src/units/useUnits';
 
 const CONTEXTS = [
   { value: 'fasting', label: 'Fasting' },
@@ -17,11 +21,18 @@ const CONTEXTS = [
 
 export default function GlucoseScreen() {
   const { db, account, profile, refresh } = useApp();
-  const [mgDl, setMgDl] = useState('');
+  const units = useUnits();
+  const unit = units.glucoseUnit;
+  const mmol = unit === 'mmol';
+  // Always mg/dL, so flipping the unit back and forth never shifts the value.
+  const [mgDl, setMgDl] = useState<number | null>(null);
+  const reading = mgDl === null ? null : displayGlucose(mgDl, unit);
+  const [saved, setSaved] = useState(false);
   const [context, setContext] = useState('fingerstick');
   const [rows, setRows] = useState<GlucoseRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const diabetesAware = (profile?.conditionIds ?? []).some((id) => id === 'type2_diabetes' || id === 'prediabetes');
+  const label = glucoseUnitLabel(unit);
 
   const load = useCallback(() => {
     if (!db || !account) return;
@@ -31,27 +42,36 @@ export default function GlucoseScreen() {
 
   async function save() {
     if (!db || !account) return;
-    const value = Number(mgDl);
-    if (!Number.isFinite(value) || value < 40 || value > 600) {
-      setError('Enter a fingerstick value between 40 and 600 mg/dL.');
+    if (mgDl === null || mgDl < 40 || mgDl > 600) {
+      setError(`Enter a fingerstick value between ${displayGlucose(40, unit)} and ${displayGlucose(600, unit)} ${label}.`);
       return;
     }
     setError(null);
     await addGlucoseLog(db, account.id, {
-      mgDl: Math.round(value),
+      mgDl,
       context,
       localDate: todayISO(),
       note: 'Manual entry. Not a CGM import.',
     });
     void sense.play('success');
     await refresh();
-    setMgDl('');
+    setMgDl(null);
+    setSaved(true);
     load();
   }
 
+  const unitSwitch = (
+    <UnitSwitch
+      label="Glucose unit"
+      value={unit}
+      options={[{ value: 'mgdl', label: 'mg/dL' }, { value: 'mmol', label: 'mmol/L' }]}
+      onChange={(next) => void units.patchUnits({ glucoseUnit: next })}
+    />
+  );
+
   return (
     <Stage
-      photo="watch"
+      photo="cond_prediabetes"
       chapters={[
         { id: 'glucose', label: 'Glucose' },
         { id: 'health', label: 'Health' },
@@ -65,45 +85,50 @@ export default function GlucoseScreen() {
       }}
       onBack={leaveStage}
       footer={
-        <StageCTA
-          id="glucose"
-          label={mgDl.trim() ? 'Save reading' : 'Enter a value'}
-          tone={mgDl.trim() ? 'commit' : 'skip'}
-          onPress={save}
-          disabled={!mgDl.trim()}
-        />
+        <>
+          <StageError message={error ?? undefined} />
+          <StageCTA
+            id="glucose"
+            label={reading !== null ? `Log ${reading} ${label}` : saved ? 'Reading saved' : 'Set your reading'}
+            tone={reading === null ? 'skip' : 'commit'}
+            onPress={save}
+            disabled={reading === null}
+          />
+        </>
+      }
+      below={
+        <>
+          <RecentLog
+            tone="glucose"
+            entries={rows.map((row) => ({ id: row.id, title: formatGlucoseLabel(row.mgDl, unit), detail: CONTEXTS.find((item) => item.value === row.context)?.label, localDate: row.localDate }))}
+          />
+          <StageLink label="Health connections" onPress={() => router.push('/settings/health')} />
+        </>
       }
     >
-      <BigInput label="mg/dL" value={mgDl} onChangeText={setMgDl} placeholder="120" keyboardType="number-pad" maxLength={3} />
+      <NumberDial
+        card={{ title: 'Glucose', unitSwitch }}
+        key={unit}
+        label={mmol ? 'Glucose in millimoles per liter' : 'Glucose in milligrams per deciliter'}
+        value={reading}
+        onChange={(next) => {
+          setError(null);
+          setMgDl(glucoseToMgDl(next, unit));
+        }}
+        min={mmol ? 2.2 : 40}
+        max={mmol ? 33.3 : 600}
+        step={mmol ? 0.1 : 1}
+        placeholder={rows[0] ? displayGlucose(rows[0].mgDl, unit) : mmol ? 6.7 : 120}
+        unit={label}
+        spacing={mmol ? 10 : 8}
+        majorEvery={mmol ? 1 : 5}
+        labelEvery={mmol ? 2 : 10}
+      />
+      <View style={{ height: 18 }} />
       <TagChoice label="Context" options={CONTEXTS} value={[context]} onChange={(value) => setContext(value)} />
-      {error ? <Text style={{ color: '#FFB84D', marginBottom: 8 }}>{error}</Text> : null}
       <FinePrint title="Not a medical device">
         FLEX will not interpret this as a diagnosis or change medication. Share trends with your clinician.
       </FinePrint>
-
-      {rows.length ? (
-        <View style={{ marginTop: 8, gap: 8 }}>
-          <Text style={{ color: 'rgba(255,255,255,0.55)', fontWeight: '700', marginBottom: 4 }}>Recent</Text>
-          {rows.slice(0, 5).map((row) => (
-            <View key={row.id} style={styles.row}>
-              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{Math.round(row.mgDl)} mg/dL</Text>
-              <Text style={{ color: 'rgba(255,255,255,0.55)' }}>{row.context.replace('_', ' ')}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      <StageLink label="Health connections" onPress={() => router.push('/settings/health')} />
     </Stage>
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-  },
-});

@@ -5,6 +5,7 @@ import {
   getCurrentDietPlan,
   getCurrentPlan,
   getProfile,
+  hydrateUnits,
   saveProfile,
   type Profile,
   type StoredDietPlan,
@@ -37,13 +38,15 @@ function asProfile(userId: string, row: RemoteProfile | null): Profile | null {
   if (!row) return null;
   const payload = row.profile_json;
   if (payload && typeof payload === 'object' && 'userId' in payload) {
-    return { ...(payload as Profile), userId };
+    const profile = { ...emptyProfile(userId), ...(payload as Profile), userId };
+    return { ...profile, ...hydrateUnits(profile) };
   }
+  const unitSystem = row.unit_system === 'imperial' ? 'imperial' : 'metric';
   return {
     ...emptyProfile(userId),
     displayName: row.display_name ?? '',
     goal: (row.goal as Profile['goal']) ?? null,
-    unitSystem: row.unit_system === 'imperial' ? 'imperial' : 'metric',
+    ...hydrateUnits({ unitSystem }),
     onboardingComplete: Boolean(row.onboarding_complete),
   };
 }
@@ -102,7 +105,7 @@ export async function pushProfile(profile: Profile): Promise<void> {
       user_id: profile.userId,
       display_name: profile.displayName,
       goal: profile.goal,
-      unit_system: profile.unitSystem,
+      unit_system: hydrateUnits(profile).unitSystem,
       onboarding_complete: profile.onboardingComplete,
       updated_at: new Date().toISOString(),
       profile_json: profile,

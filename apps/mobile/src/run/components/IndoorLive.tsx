@@ -3,12 +3,14 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PressScale } from '@/src/ui/motion';
 import { runPhotos } from '../assets';
-import { formatClockHms, formatKm, formatPace } from '../metrics';
+import { formatClockHms, formatDistance, formatPaceFor, formatSpeed, paceUnit, speedUnit } from '../metrics';
 import type { IndoorSource } from '../types';
+import { displaySpeed, mphToKmh, type DistanceUnit, type LengthUnit } from '@flex/fitness-engine';
 import { CinematicPhoto, cine, Eyebrow, Fade, Glass, Glow, StatusPill } from './Cinematic';
 import { RunMark } from './RunMark';
 
-const SPEED_CHIPS = [6, 8, 10, 12];
+const SPEED_CHIPS_KMH = [6, 8, 10, 12];
+const SPEED_CHIPS_MPH = [4, 5, 6, 7];
 
 export type IndoorLiveProps = {
   source: IndoorSource;
@@ -30,6 +32,8 @@ export type IndoorLiveProps = {
   onMinimize: () => void;
   footer: ReactNode;
   headerAccessory?: ReactNode;
+  distanceUnit?: DistanceUnit;
+  lengthUnit?: LengthUnit;
 };
 
 /** Treadmill / indoor live screen — no map, no GPS; every number comes from speed or the step sensor. */
@@ -40,6 +44,9 @@ export function IndoorLive(p: IndoorLiveProps) {
   const accent = p.paused ? cine.amber : cine.cyan;
   const treadmill = p.source === 'treadmill';
   const dim = p.locked || p.paused;
+  const distanceUnit = p.distanceUnit ?? 'km';
+  const lengthUnit = p.lengthUnit ?? 'cm';
+  const chips = distanceUnit === 'mi' ? SPEED_CHIPS_MPH : SPEED_CHIPS_KMH;
 
   return (
     <View style={styles.root}>
@@ -77,15 +84,15 @@ export function IndoorLive(p: IndoorLiveProps) {
       <View style={{ height: band - 150 }} />
 
       <View style={styles.content}>
-        <Text style={styles.distance} accessibilityLabel={`${formatKm(p.distanceM)} kilometres`}>
-          {formatKm(p.distanceM)}
-          <Text style={[styles.distanceUnit, { color: accent }]}> KM</Text>
+        <Text style={styles.distance} accessibilityLabel={`${formatDistance(p.distanceM, distanceUnit)} ${distanceUnit}`}>
+          {formatDistance(p.distanceM, distanceUnit)}
+          <Text style={[styles.distanceUnit, { color: accent }]}> {distanceUnit.toUpperCase()}</Text>
         </Text>
 
         <Glass style={styles.metricRow}>
           <Metric label="Time" value={formatClockHms(p.durationMs)} />
           <View style={styles.rule} />
-          <Metric label="Pace /km" value={formatPace(p.currentPaceSecPerKm)} />
+          <Metric label={`Pace ${paceUnit(distanceUnit)}`} value={formatPaceFor(p.currentPaceSecPerKm, distanceUnit)} />
           <View style={styles.rule} />
           <Metric label="kcal" value={`${Math.round(p.calories)}`} />
         </Glass>
@@ -94,25 +101,26 @@ export function IndoorLive(p: IndoorLiveProps) {
           <Glass style={[styles.controls, { opacity: dim ? 0.55 : 1 }]}>
             <ControlRow
               label="Speed"
-              value={p.speedKmh.toFixed(1)}
-              unit="km/h"
+              value={formatSpeed(p.speedKmh, distanceUnit)}
+              unit={speedUnit(distanceUnit)}
               disabled={dim}
-              onMinus={() => p.onSpeed(p.speedKmh - 0.1)}
-              onPlus={() => p.onSpeed(p.speedKmh + 0.1)}
+              onMinus={() => p.onSpeed(p.speedKmh - (distanceUnit === 'mi' ? mphToKmh(0.1) : 0.1))}
+              onPlus={() => p.onSpeed(p.speedKmh + (distanceUnit === 'mi' ? mphToKmh(0.1) : 0.1))}
             />
             <View style={styles.chips}>
-              {SPEED_CHIPS.map((kmh) => {
-                const on = Math.abs(p.speedKmh - kmh) < 0.05;
+              {chips.map((shown) => {
+                const kmh = distanceUnit === 'mi' ? mphToKmh(shown) : shown;
+                const on = Math.abs(displaySpeed(p.speedKmh, distanceUnit) - shown) < 0.15;
                 return (
                   <PressScale
-                    key={kmh}
+                    key={shown}
                     accessibilityRole="button"
-                    accessibilityLabel={`Set speed ${kmh} kilometres per hour`}
+                    accessibilityLabel={`Set speed ${shown} ${speedUnit(distanceUnit)}`}
                     disabled={dim}
                     onPress={() => p.onSpeed(kmh)}
                     style={[styles.chip, on ? { backgroundColor: cine.cyan, borderColor: cine.cyan } : null]}
                   >
-                    <Text style={[styles.chipText, on ? { color: '#050708' } : null]}>{kmh}</Text>
+                    <Text style={[styles.chipText, on ? { color: '#050708' } : null]}>{shown}</Text>
                   </PressScale>
                 );
               })}
@@ -132,7 +140,7 @@ export function IndoorLive(p: IndoorLiveProps) {
             <View style={styles.sensorRow}>
               <SensorStat value={p.steps.toLocaleString('en-US')} label="Steps" />
               <SensorStat value={p.cadenceSpm != null ? String(p.cadenceSpm) : '—'} label="Cadence spm" />
-              <SensorStat value={p.strideM.toFixed(2)} label="Stride m" />
+              <SensorStat value={lengthUnit === 'in' ? (p.strideM * 39.3701).toFixed(1) : p.strideM.toFixed(2)} label={lengthUnit === 'in' ? 'Stride in' : 'Stride m'} />
             </View>
             <Text style={styles.note}>
               {p.motionGranted ? 'Distance = steps × stride. Correct it at the end to calibrate.' : 'Motion access is off — steps unavailable.'}
@@ -141,7 +149,7 @@ export function IndoorLive(p: IndoorLiveProps) {
         )}
 
         <View style={styles.miniRow}>
-          <Mini label="Avg pace" value={formatPace(p.avgPaceSecPerKm)} unit="/km" />
+          <Mini label="Avg pace" value={formatPaceFor(p.avgPaceSecPerKm, distanceUnit)} unit={paceUnit(distanceUnit)} />
           <Mini label="Steps" value={p.motionGranted && p.steps > 0 ? p.steps.toLocaleString('en-US') : '—'} />
           <Mini label="Cadence" value={p.cadenceSpm != null ? String(p.cadenceSpm) : '—'} unit="spm" />
         </View>

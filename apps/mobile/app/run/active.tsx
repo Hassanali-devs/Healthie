@@ -9,7 +9,8 @@ import { cine, Eyebrow, Fade, Glass, Glow, StatusPill } from '@/src/run/componen
 import { RunMark } from '@/src/run/components/RunMark';
 import { IndoorLive } from '@/src/run/components/IndoorLive';
 import { getActiveRun, getRunDetail, getRunPrefs } from '@/src/run/db';
-import { formatClockHms, formatKm, formatPace } from '@/src/run/metrics';
+import { formatClockHms, formatDistance, formatElevationGain, formatPaceFor, paceUnit } from '@/src/run/metrics';
+import { unitsOf } from '@/src/units/prefs';
 import { useRunStore } from '@/src/run/store';
 import { useApp } from '@/src/state/app';
 import { PressScale } from '@/src/ui/motion';
@@ -40,14 +41,16 @@ export default function ActiveRun() {
         const detail = await getRunDetail(db, active.id);
         if (!detail) return;
         const prefs = detail.kind === 'indoor' ? await getRunPrefs(db, account.id) : null;
+        const prefsUnits = unitsOf(profile);
         await rehydrate(
           db,
           detail,
           profile?.weightKg ?? null,
           prefs ? { speedKmh: prefs.treadmillKmh, inclinePct: prefs.inclinePct, strideM: prefs.strideM, heightCm: profile?.heightCm ?? null } : undefined,
+          { distanceUnit: prefsUnits.distanceUnit, lengthUnit: prefsUnits.lengthUnit },
         );
       })();
-    }, [db, account, live.runId, rehydrate, profile?.weightKg, profile?.heightCm]),
+    }, [db, account, live.runId, rehydrate, profile]),
   );
 
   const paused = live.status === 'paused';
@@ -152,6 +155,8 @@ export default function ActiveRun() {
         onMinimize={() => router.replace('/run')}
         footer={controls}
         headerAccessory={<VoiceToggle size={36} />}
+        distanceUnit={unitsOf(profile).distanceUnit}
+        lengthUnit={unitsOf(profile).lengthUnit}
       />
     );
   }
@@ -225,11 +230,11 @@ export default function ActiveRun() {
           <>
             <View style={styles.cardGrid}>
               <StatCard icon="heart" value="—" unit="bpm" label="Heart Rate" hint="Watch not linked" />
-              <StatCard icon="pace" value={formatPace(live.currentPaceSecPerKm)} unit="/km" label="Current Pace" />
+              <StatCard icon="pace" value={formatPaceFor(live.currentPaceSecPerKm, unitsOf(profile).distanceUnit)} unit={paceUnit(unitsOf(profile).distanceUnit)} label="Current Pace" />
               <StatCard
                 icon="target"
-                value={formatKm(live.distanceM)}
-                unit="km"
+                value={formatDistance(live.distanceM, unitsOf(profile).distanceUnit)}
+                unit={unitsOf(profile).distanceUnit}
                 label="Distance"
                 hint={fromHealth ? 'Apple Health' : live.healthDistanceM != null ? 'GPS · Health checked' : undefined}
               />
@@ -241,12 +246,12 @@ export default function ActiveRun() {
                   <RunMark name="flag" tone="lime" size={16} />
                   <Text style={styles.cardTitle}>Elevation</Text>
                 </View>
-                <Text style={styles.elevValue}>{live.elevGainM > 0 ? `+${Math.round(live.elevGainM)} m` : '—'}</Text>
+                <Text style={styles.elevValue}>{formatElevationGain(live.elevGainM, unitsOf(profile).lengthUnit)}</Text>
               </View>
               <ElevationSpark points={live.points} height={80} />
             </Glass>
             <View style={styles.extraRow}>
-              <MiniStat label="Avg pace" value={`${formatPace(live.avgPaceSecPerKm)}`} unit="/km" />
+              <MiniStat label="Avg pace" value={`${formatPaceFor(live.avgPaceSecPerKm, unitsOf(profile).distanceUnit)}`} unit={paceUnit(unitsOf(profile).distanceUnit)} />
               <MiniStat label="Steps" value={live.steps.toLocaleString('en-US')} />
               <MiniStat label="Cadence" value={live.cadenceSpm != null ? `${live.cadenceSpm}` : '—'} unit="spm" />
             </View>
@@ -256,8 +261,8 @@ export default function ActiveRun() {
             {live.splitsCompleted > 0 ? (
               Array.from({ length: live.splitsCompleted }, (_, i) => i + 1).map((km) => (
                 <View key={km} style={styles.splitRow}>
-                  <Text style={styles.splitKm}>KM {km}</Text>
-                  <Text style={styles.splitPace}>{formatPace(live.avgPaceSecPerKm)} /km</Text>
+                  <Text style={styles.splitKm}>{unitsOf(profile).distanceUnit.toUpperCase()} {km}</Text>
+                  <Text style={styles.splitPace}>{formatPaceFor(live.avgPaceSecPerKm, unitsOf(profile).distanceUnit)} {paceUnit(unitsOf(profile).distanceUnit)}</Text>
                   <Text style={styles.splitTag}>avg</Text>
                 </View>
               ))
@@ -265,10 +270,10 @@ export default function ActiveRun() {
               <>
                 <Eyebrow>First split</Eyebrow>
                 <Text style={styles.splitEmpty}>
-                  {formatKm(live.distanceM)} / 1.00 km — your first split lands at the next kilometer.
+                  {formatDistance(live.distanceM, unitsOf(profile).distanceUnit)} / 1.00 {unitsOf(profile).distanceUnit} — your first split lands at the next {unitsOf(profile).distanceUnit === 'mi' ? 'mile' : 'kilometer'}.
                 </Text>
                 <View style={styles.splitTrack}>
-                  <View style={[styles.splitFill, { width: `${Math.min(100, (live.distanceM / 1000) * 100)}%` }]} />
+                  <View style={[styles.splitFill, { width: `${Math.min(100, (live.distanceM / (live.splitM || 1000)) * 100)}%` }]} />
                 </View>
               </>
             )}
@@ -276,13 +281,13 @@ export default function ActiveRun() {
         ) : (
           <>
             <Text style={styles.distance}>
-              {formatKm(live.distanceM)}
-              <Text style={[styles.distanceUnit, { color: accent }]}> KM</Text>
+              {formatDistance(live.distanceM, unitsOf(profile).distanceUnit)}
+              <Text style={[styles.distanceUnit, { color: accent }]}> {unitsOf(profile).distanceUnit.toUpperCase()}</Text>
             </Text>
             <Glass style={styles.metricRow}>
               <Metric label="Time" value={formatClockHms(live.durationMs)} />
               <View style={styles.metricRule} />
-              <Metric label="Pace /km" value={formatPace(live.currentPaceSecPerKm)} />
+              <Metric label={`Pace ${paceUnit(unitsOf(profile).distanceUnit)}`} value={formatPaceFor(live.currentPaceSecPerKm, unitsOf(profile).distanceUnit)} />
               <View style={styles.metricRule} />
               <Metric label="kcal" value={`${Math.round(live.calories)}`} />
             </Glass>

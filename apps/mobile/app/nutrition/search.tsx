@@ -4,6 +4,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { FoodRow } from '@/src/data/db';
 import { searchFoodsMerged } from '@/src/data/foodSearchClient';
 import { useApp } from '@/src/state/app';
+import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { Stage, StageCTA, StageLink, leaveStage } from '@/src/ui/cinematic';
 import { LivingPhoto } from '@/src/ui/media';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
@@ -12,7 +13,8 @@ import { useTheme } from '@/src/ui/theme';
 
 export default function FoodSearch() {
   const theme = useTheme();
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
+  const massUnit = unitsOf(profile).massUnit;
   const [query, setQuery] = useState('');
   const [foods, setFoods] = useState<FoodRow[]>([]);
   const [notice, setNotice] = useState('');
@@ -78,7 +80,7 @@ export default function FoodSearch() {
                   {food.name}
                 </Text>
                 <Text style={styles.meta}>
-                  {food.per100g.kcal} kcal / 100 g · {food.source}
+                  {food.per100g.kcal} kcal / {formatFoodMass(100, massUnit)} · {food.source}
                 </Text>
               </View>
               <View style={[styles.chevron, { backgroundColor: theme.primarySoft }]}>

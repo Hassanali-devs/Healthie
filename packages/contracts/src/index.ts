@@ -230,6 +230,8 @@ const nutrientsSchema = z.object({
   proteinG: z.number(),
   carbsG: z.number(),
   fatG: z.number(),
+  sugarG: z.number().nonnegative().optional(),
+  saltG: z.number().nonnegative().optional(),
 });
 
 export const snapItemSchema = z.object({

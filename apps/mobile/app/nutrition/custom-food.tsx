@@ -2,12 +2,14 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { addCustomFood } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
+import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { Beat, BigInput, FinePrint, NumberDial, Stage, StageCTA, StageError, leaveStage, useBeats } from '@/src/ui/cinematic';
 
 const BEATS = ['name', 'kcal', 'protein', 'carbs', 'fat'] as const;
 
 export default function CustomFood() {
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
+  const per = formatFoodMass(100, unitsOf(profile).massUnit);
   const pager = useBeats(BEATS);
   const [name, setName] = useState('');
   const [kcal, setKcal] = useState<number | null>(null);
@@ -21,7 +23,7 @@ export default function CustomFood() {
     if (!db || !account) return;
     const values = [kcal, protein, carbs, fat];
     if (!name.trim() || values.some((value) => value == null || !Number.isFinite(value) || value < 0)) {
-      return setError('Name is required. Nutrients per 100 g must be zero or greater.');
+      return setError(`Name is required. Nutrients per ${per} must be zero or greater.`);
     }
     const id = await addCustomFood(db, account.id, {
       name,
@@ -34,23 +36,23 @@ export default function CustomFood() {
   function advance() {
     setError(null);
     if (beat === 'name' && !name.trim()) return setError('Give the food a name.');
-    if (beat === 'kcal' && (kcal == null || kcal < 0)) return setError('Enter calories per 100 g (0 or more).');
-    if (beat === 'protein' && (protein == null || protein < 0)) return setError('Enter protein per 100 g.');
-    if (beat === 'carbs' && (carbs == null || carbs < 0)) return setError('Enter carbs per 100 g.');
+    if (beat === 'kcal' && (kcal == null || kcal < 0)) return setError(`Enter calories per ${per} (0 or more).`);
+    if (beat === 'protein' && (protein == null || protein < 0)) return setError(`Enter protein per ${per}.`);
+    if (beat === 'carbs' && (carbs == null || carbs < 0)) return setError(`Enter carbs per ${per}.`);
     if (pager.atEnd) return save();
     pager.next();
   }
 
   const copy =
     beat === 'name'
-      ? { key: 'name', eyebrow: 'Custom food', title: 'Name this *food*', subtitle: 'Per 100 g.' }
+      ? { key: 'name', eyebrow: 'Custom food', title: 'Name this *food*', subtitle: `Per ${per}.` }
       : beat === 'kcal'
-        ? { key: 'kcal', eyebrow: name || 'Custom food', title: 'Calories per *100 g*' }
+        ? { key: 'kcal', eyebrow: name || 'Custom food', title: `Calories per *${per}*` }
         : beat === 'protein'
-          ? { key: 'protein', eyebrow: name || 'Custom food', title: 'Protein per *100 g*' }
+          ? { key: 'protein', eyebrow: name || 'Custom food', title: `Protein per *${per}*` }
           : beat === 'carbs'
-            ? { key: 'carbs', eyebrow: name || 'Custom food', title: 'Carbs per *100 g*' }
-            : { key: 'fat', eyebrow: name || 'Custom food', title: 'Fat per *100 g*', subtitle: 'Next you’ll set the serving size.' };
+            ? { key: 'carbs', eyebrow: name || 'Custom food', title: `Carbs per *${per}*` }
+            : { key: 'fat', eyebrow: name || 'Custom food', title: `Fat per *${per}*`, subtitle: 'Next you’ll set the serving size.' };
 
   return (
     <Stage
@@ -100,19 +102,19 @@ export default function CustomFood() {
           />
         ) : null}
         {beat === 'kcal' ? (
-          <NumberDial label="Calories" value={kcal} onChange={setKcal} min={0} max={900} placeholder={150} unit="kcal" spacing={10} onClear={() => setKcal(null)} clearLabel="Clear" />
+          <NumberDial card={{ title: 'Calories' }} clearInline label="Calories" value={kcal} onChange={setKcal} min={0} max={900} placeholder={150} unit="kcal" spacing={10} onClear={() => setKcal(null)} clearLabel="Clear" />
         ) : null}
         {beat === 'protein' ? (
-          <NumberDial label="Protein" value={protein} onChange={setProtein} min={0} max={100} placeholder={10} unit="g" spacing={8} onClear={() => setProtein(null)} clearLabel="Clear" />
+          <NumberDial card={{ title: 'Protein' }} clearInline label="Protein" value={protein} onChange={setProtein} min={0} max={100} placeholder={10} unit="g" spacing={8} onClear={() => setProtein(null)} clearLabel="Clear" />
         ) : null}
         {beat === 'carbs' ? (
-          <NumberDial label="Carbs" value={carbs} onChange={setCarbs} min={0} max={100} placeholder={20} unit="g" spacing={8} onClear={() => setCarbs(null)} clearLabel="Clear" />
+          <NumberDial card={{ title: 'Carbs' }} clearInline label="Carbs" value={carbs} onChange={setCarbs} min={0} max={100} placeholder={20} unit="g" spacing={8} onClear={() => setCarbs(null)} clearLabel="Clear" />
         ) : null}
         {beat === 'fat' ? (
-          <NumberDial label="Fat" value={fat} onChange={setFat} min={0} max={100} placeholder={5} unit="g" spacing={8} onClear={() => setFat(null)} clearLabel="Clear" />
+          <NumberDial card={{ title: 'Fat' }} clearInline label="Fat" value={fat} onChange={setFat} min={0} max={100} placeholder={5} unit="g" spacing={8} onClear={() => setFat(null)} clearLabel="Clear" />
         ) : null}
       </Beat>
-      <FinePrint>All values are per 100 g. Serving size comes next.</FinePrint>
+      <FinePrint>{`All values are per ${per}${unitsOf(profile).massUnit === 'oz' ? ' (100 g)' : ''}. Serving size comes next.`}</FinePrint>
     </Stage>
   );
 }

@@ -5,6 +5,7 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { deleteMeal, listMeals, type MealItem } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
+import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { Stage, StageCTA, leaveStage } from '@/src/ui/cinematic';
 import { LivingPhoto } from '@/src/ui/media';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
@@ -13,7 +14,8 @@ import { useTheme } from '@/src/ui/theme';
 
 export default function Diary() {
   const theme = useTheme();
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
+  const massUnit = unitsOf(profile).massUnit;
   const [meals, setMeals] = useState<MealItem[]>([]);
   const load = useCallback(() => {
     if (!db || !account) return;
@@ -57,7 +59,7 @@ export default function Diary() {
                 {meal.foodName}
               </Text>
               <Text style={styles.meta}>
-                {meal.mealType} · {meal.grams} g · {meal.kcal} kcal
+                {meal.mealType} · {formatFoodMass(meal.grams, massUnit)} · {meal.kcal} kcal
               </Text>
             </View>
             <PressScale

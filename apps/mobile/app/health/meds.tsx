@@ -1,11 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text } from 'react-native';
 import { addMedCheckIn, listMedCheckIns, type MedCheckInRow } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
-import { FinePrint, Stage, StageCTA, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
+import { FinePrint, RecentLog, Stage, StageCTA, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
 
 const STATUSES: { value: MedCheckInRow['status']; label: string }[] = [
   { value: 'taken', label: 'Taken as planned' },
@@ -54,6 +54,16 @@ export default function MedsRhythmScreen() {
       }}
       onBack={leaveStage}
       footer={<StageCTA id="meds" label="Save check-in" tone="commit" onPress={save} />}
+      below={
+        <>
+          <RecentLog
+            tone="recovery"
+            entries={rows.map((row) => ({ id: row.id, title: STATUSES.find((item) => item.value === row.status)?.label ?? row.status, localDate: row.localDate }))}
+          />
+          <StageLink label="Edit medication list" onPress={() => router.push('/(onboarding)/medications')} />
+          <StageLink label="Reminder settings" onPress={() => router.push('/settings/notifications')} />
+        </>
+      }
     >
       {meds.length ? (
         <Text style={{ color: 'rgba(255,255,255,0.7)', marginBottom: 12, lineHeight: 20 }}>
@@ -76,31 +86,6 @@ export default function MedsRhythmScreen() {
       <FinePrint title="Hard boundary">
         Missed a dose? Ask your clinician or pharmacist — never change a prescription from this app.
       </FinePrint>
-
-      {rows.length ? (
-        <View style={{ marginTop: 8, gap: 8 }}>
-          <Text style={{ color: 'rgba(255,255,255,0.55)', fontWeight: '700', marginBottom: 4 }}>Recent</Text>
-          {rows.slice(0, 5).map((row) => (
-            <View key={row.id} style={styles.row}>
-              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{row.localDate}</Text>
-              <Text style={{ color: 'rgba(255,255,255,0.55)' }}>{row.status.replace(/_/g, ' ')}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      <StageLink label="Edit medication list" onPress={() => router.push('/(onboarding)/medications')} />
-      <StageLink label="Reminder settings" onPress={() => router.push('/settings/notifications')} />
     </Stage>
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-  },
-});

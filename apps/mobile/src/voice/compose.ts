@@ -40,9 +40,10 @@ export function paceClips(secPerKm: number | null | undefined, word: 'w.pace' | 
   return [...numberClips(minutes), ...tail, word];
 }
 
-export function distanceClips(meters: number): string[] {
-  const km = meters / 1000;
-  const rounded = Math.round(km * 10) / 10;
+export function distanceClips(meters: number, unit: 'km' | 'mi' = 'km'): string[] {
+  const value = unit === 'mi' ? meters / 1609.344 : meters / 1000;
+  const rounded = Math.round(value * 10) / 10;
+  if (unit === 'mi') return [...decimalClips(rounded), rounded === 1 ? 'w.mile' : 'w.miles'];
   return [...decimalClips(rounded), rounded === 1 ? 'w.kilometer' : 'w.kilometers'];
 }
 
@@ -127,21 +128,24 @@ function facts(event: VoiceEvent, ctx: VoiceContext): string[] {
       return v.sets ? [...numberClips(v.sets), 'w.setsInBooks'] : [];
     case 'runStart':
       if (!v.goalKind || !v.goalValue) return [];
-      return ['w.goal', ...(v.goalKind === 'distance' ? distanceClips(v.goalValue * 1000) : durationClips(v.goalValue * 60_000))];
+      return ['w.goal', ...(v.goalKind === 'distance' ? distanceClips(v.goalValue * 1000, v.distanceUnit ?? 'km') : durationClips(v.goalValue * 60_000))];
     case 'runResume':
-      return v.distanceM && v.distanceM > 100 ? [...distanceClips(v.distanceM), 'w.soFar'] : [];
+      return v.distanceM && v.distanceM > 100 ? [...distanceClips(v.distanceM, v.distanceUnit ?? 'km'), 'w.soFar'] : [];
     case 'kmSplit':
       if (!v.km) return [];
+      if ((v.distanceUnit ?? 'km') === 'mi') {
+        return [...(v.km <= LIMITS.kmClips ? [`mi.${v.km}`] : ['w.mileWord', ...numberClips(v.km)]), ...paceClips(v.splitPace)];
+      }
       return [...(v.km <= LIMITS.kmClips ? [`km.${v.km}`] : ['w.kilometerWord', ...numberClips(v.km)]), ...paceClips(v.splitPace)];
     case 'timeMilestone':
       return v.timeMs ? durationClips(v.timeMs) : [];
     case 'goalHalfway':
-      if (v.leftM) return [...distanceClips(v.leftM), 'w.toGo'];
+      if (v.leftM) return [...distanceClips(v.leftM, v.distanceUnit ?? 'km'), 'w.toGo'];
       if (v.leftMs) return [...durationClips(v.leftMs), 'w.toGo'];
       return [];
     case 'runFinish': {
       const out: string[] = [];
-      if (v.distanceM && v.distanceM > 50) out.push(...distanceClips(v.distanceM), 'w.in');
+      if (v.distanceM && v.distanceM > 50) out.push(...distanceClips(v.distanceM, v.distanceUnit ?? 'km'), 'w.in');
       if (v.timeMs) out.push(...durationClips(v.timeMs));
       out.push(...paceClips(v.avgPace, 'w.averagePace'));
       return out;

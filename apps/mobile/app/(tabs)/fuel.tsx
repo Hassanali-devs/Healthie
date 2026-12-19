@@ -13,6 +13,7 @@ import {
 } from '@/src/data/db';
 import { currentWeek, formatLongDate, todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
+import { formatFoodMass, formatWater, unitsOf } from '@/src/units/prefs';
 import { BalanceHero } from '@/src/ui/BalanceHero';
 import { Icon, MacroBar, Ring, Segment, TabScreen } from '@/src/ui/kit';
 import { LivingPhoto } from '@/src/ui/media';
@@ -83,7 +84,9 @@ export default function Fuel() {
     return [...ordered, ...extras].map((key) => ({ key, items: buckets.get(key) ?? [] }));
   }, [meals]);
 
-  const waterLiters = (water / 1000).toFixed(1);
+  const volumeUnit = unitsOf(profile).volumeUnit;
+  const massUnit = unitsOf(profile).massUnit;
+  const waterShown = formatWater(water, volumeUnit);
   const waterPct = Math.min(1, water / 3000);
 
   return (
@@ -252,7 +255,7 @@ export default function Fuel() {
                       {meal.foodName}
                     </Text>
                     <Text style={{ color: theme.muted, marginTop: 3, fontSize: 13, fontVariant: ['tabular-nums'] }}>
-                      {meal.grams} g · {meal.kcal} kcal
+                      {formatFoodMass(meal.grams, massUnit)} · {meal.kcal} kcal
                     </Text>
                   </View>
                   <View style={[styles.proteinPill, { backgroundColor: theme.primarySoft }]}>
@@ -275,14 +278,14 @@ export default function Fuel() {
         >
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.kicker, { color: theme.muted }]}>Water</Text>
-            <Text style={[styles.waterValue, { color: theme.ink }]}>{waterLiters} L</Text>
+            <Text style={[styles.waterValue, { color: theme.ink }]}>{waterShown}</Text>
             <View style={[styles.waterTrack, { backgroundColor: theme.input }]}>
               <View style={[styles.waterFill, { backgroundColor: theme.primary, width: `${waterPct * 100}%` }]} />
             </View>
-            <Text style={[styles.surfaceBody, { color: theme.muted, marginTop: 8 }]}>Tap to add 250 ml</Text>
+            <Text style={[styles.surfaceBody, { color: theme.muted, marginTop: 8 }]}>Tap to add {formatWater(250, volumeUnit)}</Text>
           </View>
           <View style={[styles.waterMark, { backgroundColor: theme.primary }]}>
-            <Text style={{ color: theme.onPrimary, fontWeight: '800', fontSize: 14 }}>+250</Text>
+            <Text style={{ color: theme.onPrimary, fontWeight: '800', fontSize: 14 }}>+{formatWater(250, volumeUnit)}</Text>
           </View>
         </PressScale>
       </StaggerItem>

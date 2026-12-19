@@ -6,13 +6,16 @@ import { getSession, updateSetValues, type SessionRecord } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
 import { Stage, StageCTA, StageError, leaveStage } from '@/src/ui/cinematic';
 import { SetEntry, blockPhoto, targetRange } from '@/src/ui/workout';
+import { UnitPills } from '@/src/units/UnitPills';
+import { useUnits } from '@/src/units/useUnits';
 
 const CHAPTERS = [{ id: 'set', label: 'Edit set' }];
 
 export default function EditSet() {
   const { setId, sessionId } = useLocalSearchParams<{ setId: string; sessionId: string }>();
-  const { db, profile } = useApp();
-  const unit = profile?.unitSystem ?? 'metric';
+  const { db } = useApp();
+  const units = useUnits();
+  const unit = units.weightUnit === 'lb' ? 'imperial' : 'metric';
   const [weight, setWeight] = useState('');
   const [reps, setReps] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +73,19 @@ export default function EditSet() {
         </>
       }
     >
+      <UnitPills
+        label="Weight unit"
+        value={units.weightUnit}
+        options={[{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]}
+        onChange={(next) => {
+          const parsed = Number(weight);
+          if (Number.isFinite(parsed) && parsed > 0) {
+            const kg = unit === 'imperial' ? lbToKg(parsed) : parsed;
+            setWeight(String(displayWeight(kg, next === 'lb' ? 'imperial' : 'metric')));
+          }
+          void units.patchUnits({ weightUnit: next });
+        }}
+      />
       <SetEntry
         weight={weight}
         reps={reps}

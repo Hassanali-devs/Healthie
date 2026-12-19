@@ -16,9 +16,15 @@ import {
   weeklyHealthReview,
   comparableRecord,
   consolidateGroceries,
+  displayDistance,
+  displayGlucose,
+  displayLength,
+  displayMass,
+  displayVolume,
   displayWeight,
   epley1Rm,
   estimateAdultEnergy,
+  suggestedGoalWeeks,
   exerciseById,
   explainEnergyGap,
   featuredPrograms,
@@ -63,7 +69,17 @@ describe('units and dates', () => {
   it('converts kilograms and pounds', () => {
     expect(displayWeight(100, 'metric')).toBe(100);
     expect(displayWeight(100, 'imperial')).toBe(220.5);
+    expect(displayWeight(100, 'lb')).toBe(220.5);
     expect(toKg(220.462, 'imperial')).toBeCloseTo(100, 1);
+    expect(toKg(220.462, 'lb')).toBeCloseTo(100, 1);
+  });
+
+  it('converts length, distance, volume, mass and glucose', () => {
+    expect(displayLength(2.54, 'in')).toBe(1);
+    expect(displayDistance(1609.344, 'mi')).toBe('1.00');
+    expect(displayVolume(296, 'floz')).toEqual({ value: '10', unit: 'fl oz' });
+    expect(displayMass(28.349523125, 'oz')).toBe(1);
+    expect(displayGlucose(180.182, 'mmol')).toBe(10);
   });
 
   it('keeps the local calendar date across a timezone boundary', () => {
@@ -106,6 +122,20 @@ describe('nutrition', () => {
     expect(estimateAdultEnergy({ ...adult, ageYears: 17 }).status).toBe('unavailable');
     expect(estimateAdultEnergy({ ...adult, pregnant: true }).status).toBe('unavailable');
     expect(estimateAdultEnergy({ ...adult, goal: 'consistency' })).toMatchObject({ status: 'estimate', suggestedKcal: null });
+    expect(suggestedGoalWeeks(80, 74)).toBe(12);
+    expect(suggestedGoalWeeks(70, 70)).toBeNull();
+    const paced = estimateAdultEnergy({
+      ...adult,
+      goal: 'composition',
+      weightKg: 80,
+      targetWeightKg: 74,
+      timelineWeeks: 12,
+    });
+    expect(paced.status).toBe('estimate');
+    if (paced.status === 'estimate') {
+      expect(paced.note).toContain('12 weeks');
+      expect(paced.suggestedKcal).toBeGreaterThan(1200);
+    }
   });
 
   it('blocks unsafe calorie targets and allergen recipes', () => {

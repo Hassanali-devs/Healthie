@@ -13,6 +13,7 @@ export default function RunLayout() {
         <Stack.Screen name="complete" options={{ gestureEnabled: false }} />
         <Stack.Screen name="analytics" />
         <Stack.Screen name="log" />
+        <Stack.Screen name="manual" />
         <Stack.Screen name="detail" />
         <Stack.Screen name="achievements" />
       </Stack>

@@ -3,7 +3,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { FlexMark } from '@/src/brand';
 import { PressScale } from '@/src/ui/motion';
 import { runPhotos } from '../assets';
-import { formatClockHms, formatKm, formatPace } from '../metrics';
+import { formatClockHms, formatDistance, formatPaceFor, paceUnit } from '../metrics';
+import { useApp } from '@/src/state/app';
+import { unitsOf } from '@/src/units/prefs';
 import { useRunStore } from '../store';
 import { CinematicPhoto, cine, Fade, Glow } from './Cinematic';
 import { RunMark } from './RunMark';
@@ -26,6 +28,7 @@ export function RunEntryCard({
   const distanceM = useRunStore((s) => s.distanceM);
   const durationMs = useRunStore((s) => s.durationMs);
   const pace = useRunStore((s) => s.currentPaceSecPerKm ?? s.avgPaceSecPerKm);
+  const unit = unitsOf(useApp().profile).distanceUnit;
 
   const inMemory = status === 'active' || status === 'paused';
   const live = !!resume || inMemory;
@@ -80,13 +83,13 @@ export function RunEntryCard({
             {live && inMemory ? (
               <>
                 <Text style={styles.liveDistance}>
-                  {formatKm(distanceM)}
-                  <Text style={[styles.liveUnit, { color: accent }]}> KM</Text>
+                  {formatDistance(distanceM, unit)}
+                  <Text style={[styles.liveUnit, { color: accent }]}> {unit.toUpperCase()}</Text>
                 </Text>
                 <View style={styles.liveMeta}>
                   <Text style={styles.metaValue}>{formatClockHms(durationMs)}</Text>
                   <View style={styles.metaDot} />
-                  <Text style={styles.metaValue}>{formatPace(pace)} /km</Text>
+                  <Text style={styles.metaValue}>{formatPaceFor(pace, unit)} {paceUnit(unit)}</Text>
                 </View>
               </>
             ) : (

@@ -12,8 +12,14 @@ import { runTokens } from '@/src/run/tokens';
 import type { GpsLock, RunGoalKind } from '@/src/run/types';
 import { PressScale } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
+import { useApp } from '@/src/state/app';
+import { UnitPills } from '@/src/units/UnitPills';
+import { unitsOf } from '@/src/units/prefs';
+import { useUnits } from '@/src/units/useUnits';
+import { formatPaceFor, paceUnit } from '@/src/run/metrics';
 
-const DISTANCE_PRESETS = [3, 5, 8, 10];
+const DISTANCE_PRESETS_KM = [3, 5, 8, 10];
+const DISTANCE_PRESETS_MI = [2, 3, 5, 6];
 const TIME_PRESETS = [20, 30, 45, 60];
 const PACE_PRESETS = [330, 360, 390, 420, 450];
 
@@ -23,11 +29,16 @@ export default function RunSetup() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ mode?: string }>();
+  const { profile } = useApp();
+  const unitsApi = useUnits();
+  const units = unitsOf(profile);
+  const distanceUnit = unitsApi.distanceUnit;
+  const DISTANCE_PRESETS = distanceUnit === 'mi' ? DISTANCE_PRESETS_MI : DISTANCE_PRESETS_KM;
   const configure = useRunStore((s) => s.configure);
   const walk = params.mode === 'walk';
   const [tab, setTab] = useState<SetupTab>(walk ? 'quick' : 'goal');
   const [goalKind, setGoalKind] = useState<RunGoalKind>(walk ? 'open' : 'distance');
-  const [goalValue, setGoalValue] = useState<number | null>(walk ? null : 5);
+  const [goalValue, setGoalValue] = useState<number | null>(walk ? null : distanceUnit === 'mi' ? 3 : 5);
   const [audioCues, setAudioCues] = useState(true);
   const [routeVisible] = useState(true);
   const [paceGoal, setPaceGoal] = useState<number | null>(360);
@@ -48,25 +59,27 @@ export default function RunSetup() {
     const kind = tab === 'quick' ? 'open' : goalKind;
     const value = tab === 'quick' ? null : goalValue;
     configure({
-      goal: { kind, value: kind === 'open' ? null : value },
+      goal: { kind, value: kind === 'open' || value == null ? null : distanceUnit === 'mi' ? value * 1.609344 : value },
       audioCues,
       paceGoalSecPerKm: paceGoal,
       routeVisible,
+      distanceUnit,
+      lengthUnit: units.lengthUnit,
     });
     router.push('/run/countdown');
   };
 
-  const paceLabel = paceGoal ? `${Math.floor(paceGoal / 60)}:${String(paceGoal % 60).padStart(2, '0')} /km` : 'Off';
-  const distanceLabel = goalKind === 'distance' && goalValue != null ? `${Number(goalValue).toFixed(2)} km` : 'Off';
+  const paceLabel = paceGoal ? `${formatPaceFor(paceGoal, distanceUnit)} ${paceUnit(distanceUnit)}` : 'Off';
+  const distanceLabel = goalKind === 'distance' && goalValue != null ? `${Number(goalValue).toFixed(2)} ${distanceUnit}` : 'Off';
   const durationLabel = goalKind === 'time' && goalValue != null ? `${goalValue} min` : 'Off';
   const estKcal =
-    goalKind === 'distance' && goalValue != null ? `~ ${Math.round(goalValue * 70 * 1.036)} kcal` : 'Estimated live';
+    goalKind === 'distance' && goalValue != null ? `~ ${Math.round((distanceUnit === 'mi' ? goalValue * 1.609344 : goalValue) * 70 * 1.036)} kcal` : 'Estimated live';
 
   const headline =
     tab === 'quick' || goalKind === 'open'
       ? 'Open run'
       : goalKind === 'distance'
-        ? `${Number(goalValue ?? 0).toFixed(1)} km`
+        ? `${Number(goalValue ?? 0).toFixed(1)} ${distanceUnit}`
         : `${goalValue ?? 0} min`;
 
   return (
@@ -89,6 +102,19 @@ export default function RunSetup() {
         </Text>
       </View>
 
+      <View style={{ paddingHorizontal: 20, marginBottom: 8 }}>
+        <UnitPills
+          value={distanceUnit}
+          options={[{ value: 'km', label: 'km' }, { value: 'mi', label: 'mi' }]}
+          onChange={(next) => {
+            if (goalKind === 'distance' && goalValue != null) {
+              setGoalValue(next === 'mi' ? Math.round((goalValue / 1.609344) * 10) / 10 : Math.round(goalValue * 1.609344 * 10) / 10);
+            }
+            void unitsApi.patchUnits({ distanceUnit: next });
+          }}
+        />
+      </View>
+
       <View style={styles.tabs}>
         {(
           [
@@ -107,7 +133,7 @@ export default function RunSetup() {
                   setGoalValue(null);
                 } else if (goalKind === 'open') {
                   setGoalKind('distance');
-                  setGoalValue(5);
+                  setGoalValue(distanceUnit === 'mi' ? 3 : 5);
                 }
               }}
               style={[styles.tab, selected ? styles.tabOn : null]}
@@ -123,7 +149,7 @@ export default function RunSetup() {
 
       {tab === 'goal' ? (
         <>
-          <SettingsRow icon="target" title="Distance" value={distanceLabel} onPress={() => { setGoalKind('distance'); if (goalValue == null) setGoalValue(5); setSheet('distance'); }} />
+          <SettingsRow icon="target" title="Distance" value={distanceLabel} onPress={() => { setGoalKind('distance'); if (goalValue == null) setGoalValue(distanceUnit === 'mi' ? 3 : 5); setSheet('distance'); }} />
           <SettingsRow icon="clock" title="Duration" value={durationLabel} onPress={() => { setGoalKind('time'); if (goalValue == null) setGoalValue(30); setSheet('duration'); }} />
           <SettingsRow icon="pace" title="Pace Target" value={paceLabel} onPress={() => setSheet('pace')} />
           <View style={styles.option}>
@@ -182,7 +208,7 @@ export default function RunSetup() {
                 {PACE_PRESETS.map((sec) => (
                   <PressScale key={sec} onPress={() => setPaceGoal(sec)} style={[styles.chip, { backgroundColor: paceGoal === sec ? theme.primary : theme.input }]}>
                     <Text style={{ color: paceGoal === sec ? theme.onPrimary : theme.ink, fontWeight: '700' }}>
-                      {Math.floor(sec / 60)}:{String(sec % 60).padStart(2, '0')}
+                      {formatPaceFor(sec, distanceUnit)}
                     </Text>
                   </PressScale>
                 ))}
@@ -202,7 +228,7 @@ export default function RunSetup() {
               <View style={styles.presets}>
                 {DISTANCE_PRESETS.map((km) => (
                   <PressScale key={km} onPress={() => setGoalValue(km)} style={[styles.chip, { backgroundColor: goalValue === km ? theme.primary : theme.input }]}>
-                    <Text style={{ color: goalValue === km ? theme.onPrimary : theme.ink, fontWeight: '700' }}>{km} km</Text>
+                    <Text style={{ color: goalValue === km ? theme.onPrimary : theme.ink, fontWeight: '700' }}>{km} {distanceUnit}</Text>
                   </PressScale>
                 ))}
               </View>

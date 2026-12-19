@@ -1,6 +1,6 @@
-import { feetInchesToCm, kgToLb, roundTo, toKg } from '@flex/fitness-engine';
-import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { feetInchesToCm, kgToLb, roundTo, suggestedGoalWeeks, toKg, type LengthUnit, type UnitPrefs, type WeightUnit } from '@flex/fitness-engine';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import { emptyProfile, saveProfile } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
 import {
@@ -19,40 +19,62 @@ import {
   useBeats,
   type ChoiceOption,
   type IntakeBeat,
-  type Units,
 } from '@/src/ui/cinematic';
+import { UnitsPicker } from '@/src/units/UnitsPicker';
+import { unitsOf, withUnitPrefs } from '@/src/units/prefs';
 
-const UNITS: ChoiceOption<Units>[] = [
-  { value: 'metric', label: 'Metric', detail: 'Centimeters and kilograms' },
-  { value: 'imperial', label: 'Imperial', detail: 'Feet, inches and pounds' },
-];
+type TimelinePick = 'ongoing' | 'suggested' | 'custom';
 
 export default function ProfileSetup() {
   const { db, account, profile, refresh } = useApp();
+  const params = useLocalSearchParams<{ beat?: string }>();
   const beats = useMemo(() => bodyBeatsForGoal(profile?.goal), [profile?.goal]);
   const pager = useBeats(beats);
   const [name, setName] = useState(profile?.displayName ?? '');
-  const [unit, setUnit] = useState<Units>(profile?.unitSystem ?? 'metric');
+  const [prefs, setPrefs] = useState<UnitPrefs>(unitsOf(profile));
   const [ageYears, setAgeYears] = useState<number | null>(profile?.ageYears || null);
   const [heightCm, setHeightCm] = useState<number | null>(profile?.heightCm ?? null);
   const [weightKg, setWeightKg] = useState<number | null>(profile?.weightKg ?? null);
   const [targetWeightKg, setTargetWeightKg] = useState<number | null>(profile?.targetWeightKg ?? null);
+  const suggestedWeeks = suggestedGoalWeeks(weightKg, targetWeightKg);
+  const [timelinePick, setTimelinePick] = useState<TimelinePick | null>(() => {
+    if (!profile?.timelineChosen) return null;
+    if (!profile.timelineWeeks) return 'ongoing';
+    if (suggestedGoalWeeks(profile.weightKg, profile.targetWeightKg) === profile.timelineWeeks) return 'suggested';
+    return 'custom';
+  });
+  const [customWeeks, setCustomWeeks] = useState<number | null>(profile?.timelineWeeks ?? null);
   const [heightEdited, setHeightEdited] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const resolvedWeeks =
+    timelinePick === 'ongoing' ? null : timelinePick === 'suggested' ? suggestedWeeks : timelinePick === 'custom' ? customWeeks : null;
+  const timelineChosen = timelinePick === 'ongoing' || (timelinePick === 'suggested' && !!suggestedWeeks) || (timelinePick === 'custom' && !!customWeeks);
   const savedHeight = profile?.heightCm ?? null;
   const savedWeight = profile?.weightKg ?? null;
   const savedTarget = profile?.targetWeightKg ?? null;
   const { beat } = pager;
+  const weightUnit: WeightUnit = prefs.weightUnit;
+  const lengthUnit: LengthUnit = prefs.lengthUnit;
   const story = {
     ...storyOf(profile, account),
     name,
-    unitSystem: unit,
+    unitSystem: prefs.weightUnit === 'lb' || prefs.lengthUnit === 'in' ? ('imperial' as const) : ('metric' as const),
+    weightUnit,
+    lengthUnit,
     ageYears,
     heightCm,
     weightKg,
     targetWeightKg,
+    timelineWeeks: resolvedWeeks,
+    timelineChosen,
   };
   const { chapter, step } = intake.position(beat, beats.includes('targetWeight') ? [] : (['targetWeight'] as IntakeBeat[]));
+
+  useEffect(() => {
+    if (params.beat === 'timeline' && beats.includes('timeline')) pager.goTo('timeline');
+    // Jump once when Settings opens this beat. pager identity changes every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.beat]);
   const needsWeight = profile?.goal === 'composition' || profile?.goal === 'strength' || profile?.goal === 'fitness';
   const needsTarget = profile?.goal === 'composition';
 
@@ -66,17 +88,32 @@ export default function ProfileSetup() {
       pager.goTo('height');
       return setError('Height looks out of range. You can leave it blank.');
     }
-    await saveProfile(db, {
-      ...(profile ?? emptyProfile(account.id)),
-      displayName: name.trim(),
-      unitSystem: unit,
-      sex: profile?.sex ?? null,
-      ageYears,
-      heightCm,
-      weightKg,
-      targetWeightKg: nextTarget,
-    });
+    if (!timelineChosen) {
+      pager.goTo('timeline');
+      return setError('Choose ongoing, or confirm how many weeks this goal should run.');
+    }
+    await saveProfile(
+      db,
+      withUnitPrefs(
+        {
+          ...(profile ?? emptyProfile(account.id)),
+          displayName: name.trim(),
+          sex: profile?.sex ?? null,
+          ageYears,
+          heightCm,
+          weightKg,
+          targetWeightKg: nextTarget,
+          timelineWeeks: resolvedWeeks,
+          timelineChosen: true,
+        },
+        prefs,
+      ),
+    );
     await refresh();
+    if (profile?.onboardingComplete) {
+      router.back();
+      return;
+    }
     router.push('/(onboarding)/training');
   }
 
@@ -97,15 +134,20 @@ export default function ProfileSetup() {
       if (profile?.goal === 'strength' && weightKg != null && targetWeightKg != null && targetWeightKg < weightKg - 0.05) {
         return setError('For Strength, keep or raise your target — use Shape to lean down.');
       }
-      // Skip on strength/fitness = maintain at today's weight.
-      const resolved =
-        targetWeightKg ??
-        (profile?.goal === 'strength' || profile?.goal === 'fitness' ? weightKg : null);
-      return save(resolved);
+      pager.next();
+      return;
+    }
+
+    if (beat === 'timeline') {
+      if (!timelineChosen) return setError('Choose ongoing, or confirm how many weeks this goal should run.');
+      const resolvedTarget =
+        profile?.goal === 'consistency'
+          ? null
+          : (targetWeightKg ?? (profile?.goal === 'strength' || profile?.goal === 'fitness' ? weightKg : null));
+      return save(resolvedTarget);
     }
 
     if (pager.atEnd) {
-      // Consistency (or no target beat): clear any stale target.
       return save(profile?.goal === 'consistency' ? null : targetWeightKg);
     }
     pager.next();
@@ -121,7 +163,7 @@ export default function ProfileSetup() {
   const resetWeight = weightKg !== savedWeight ? () => setWeightKg(savedWeight) : undefined;
 
   const targetPlaceholder = (() => {
-    if (!weightKg) return unit === 'metric' ? 65 : 143;
+    if (!weightKg) return weightUnit === 'kg' ? 65 : 143;
     if (profile?.goal === 'composition') return roundTo(Math.max(weightKg - 5, 40), 1);
     if (profile?.goal === 'strength') return roundTo(weightKg + 2, 1);
     return roundTo(weightKg, 1);
@@ -158,7 +200,8 @@ export default function ProfileSetup() {
             onPress={advance}
             disabled={
               (beat === 'weight' && needsWeight && weightKg == null) ||
-              (beat === 'targetWeight' && needsTarget && targetWeightKg == null)
+              (beat === 'targetWeight' && needsTarget && targetWeightKg == null) ||
+              (beat === 'timeline' && !timelineChosen)
             }
           />
         </>
@@ -181,7 +224,7 @@ export default function ProfileSetup() {
           />
         ) : null}
 
-        {beat === 'units' ? <MarqueeChoice label="Units" options={UNITS} value={unit} onChange={setUnit} /> : null}
+        {beat === 'units' ? <UnitsPicker value={prefs} onChange={setPrefs} /> : null}
 
         {beat === 'age' ? (
           <NumberDial
@@ -200,7 +243,7 @@ export default function ProfileSetup() {
           />
         ) : null}
 
-        {beat === 'height' && unit === 'metric' ? (
+        {beat === 'height' && lengthUnit === 'cm' ? (
           <NumberDial
             label="Height in centimeters"
             value={heightCm === null ? null : Math.round(heightCm)}
@@ -215,7 +258,7 @@ export default function ProfileSetup() {
           />
         ) : null}
 
-        {beat === 'height' && unit === 'imperial' ? (
+        {beat === 'height' && lengthUnit === 'in' ? (
           <NumberDial
             label="Height in feet and inches"
             value={heightCm === null ? null : Math.round(heightCm / 2.54)}
@@ -233,14 +276,13 @@ export default function ProfileSetup() {
           />
         ) : null}
 
-        {beat === 'weight' && unit === 'metric' ? (
+        {beat === 'weight' && weightUnit === 'kg' ? (
           <NumberDial
             label="Weight in kilograms"
             value={weightKg === null ? null : roundTo(weightKg, 1)}
             onChange={(next) => {
               setError(null);
               setWeightKg(next);
-              // Keep target coherent when current weight moves.
               if (targetWeightKg != null && profile?.goal === 'composition' && next != null && targetWeightKg >= next) {
                 setTargetWeightKg(null);
               }
@@ -259,13 +301,13 @@ export default function ProfileSetup() {
           />
         ) : null}
 
-        {beat === 'weight' && unit === 'imperial' ? (
+        {beat === 'weight' && weightUnit === 'lb' ? (
           <NumberDial
             label="Weight in pounds"
             value={weightKg === null ? null : roundTo(kgToLb(weightKg), 1)}
             onChange={(lb) => {
               setError(null);
-              const next = toKg(lb, 'imperial');
+              const next = toKg(lb, 'lb');
               setWeightKg(next);
               if (targetWeightKg != null && profile?.goal === 'composition' && next != null && targetWeightKg >= next) {
                 setTargetWeightKg(null);
@@ -285,7 +327,7 @@ export default function ProfileSetup() {
           />
         ) : null}
 
-        {beat === 'targetWeight' && unit === 'metric' ? (
+        {beat === 'targetWeight' && weightUnit === 'kg' ? (
           <NumberDial
             label={profile?.goal === 'composition' ? 'Goal weight in kilograms' : 'Target weight in kilograms'}
             value={targetWeightKg === null ? null : roundTo(targetWeightKg, 1)}
@@ -307,18 +349,18 @@ export default function ProfileSetup() {
           />
         ) : null}
 
-        {beat === 'targetWeight' && unit === 'imperial' ? (
+        {beat === 'targetWeight' && weightUnit === 'lb' ? (
           <NumberDial
             label={profile?.goal === 'composition' ? 'Goal weight in pounds' : 'Target weight in pounds'}
             value={targetWeightKg === null ? null : roundTo(kgToLb(targetWeightKg), 1)}
             onChange={(lb) => {
               setError(null);
-              setTargetWeightKg(toKg(lb, 'imperial'));
+              setTargetWeightKg(toKg(lb, 'lb'));
             }}
             min={roundTo(kgToLb(targetMin), 1)}
             max={roundTo(kgToLb(targetMax), 1)}
             step={0.2}
-            placeholder={roundTo(kgToLb(targetPlaceholder), 1)}
+            placeholder={!weightKg ? 143 : roundTo(kgToLb(targetPlaceholder), 1)}
             unit="lb"
             spacing={6}
             tickEvery={1}
@@ -327,6 +369,48 @@ export default function ProfileSetup() {
             onClear={needsTarget ? undefined : () => setTargetWeightKg(null)}
             clearLabel={needsTarget ? undefined : savedTarget ? 'Undo' : 'Keep current weight'}
           />
+        ) : null}
+
+        {beat === 'timeline' ? (
+          <>
+            <MarqueeChoice
+              label="Goal timeline"
+              options={
+                [
+                  { value: 'ongoing', label: 'Ongoing', detail: 'No end date. Each week is just the current rhythm.' },
+                  ...(suggestedWeeks
+                    ? [{ value: 'suggested' as const, label: `${suggestedWeeks} weeks`, detail: 'A steady pace for the target you set. Confirm if this feels right.' }]
+                    : []),
+                  { value: 'custom', label: 'Choose a length', detail: 'Pick the number of weeks yourself.' },
+                ] as ChoiceOption<TimelinePick>[]
+              }
+              value={timelinePick}
+              onChange={(value) => {
+                setError(null);
+                setTimelinePick(value);
+                if (value === 'custom' && customWeeks == null) setCustomWeeks(suggestedWeeks ?? 12);
+              }}
+            />
+            {timelinePick === 'custom' ? (
+              <NumberDial
+                label="Goal length in weeks"
+                value={customWeeks}
+                onChange={(next) => {
+                  setError(null);
+                  setCustomWeeks(next);
+                }}
+                min={4}
+                max={52}
+                step={1}
+                placeholder={suggestedWeeks ?? 12}
+                unit="weeks"
+                spacing={10}
+                tickEvery={1}
+                majorEvery={4}
+                labelEvery={4}
+              />
+            ) : null}
+          </>
         ) : null}
       </Beat>
     </Stage>

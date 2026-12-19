@@ -85,6 +85,9 @@ export const photos = {
   progress_challenges: require('../../assets/brand/progress/flex-progress-challenges.jpg'),
   progress_weigh: require('../../assets/brand/progress/flex-progress-weigh.jpg'),
   progress_measure: require('../../assets/brand/progress/flex-progress-measure.jpg'),
+  // Same shots framed for the logging stages, so the tape and the scale sit clear of the headline.
+  stage_measure: require('../../assets/brand/progress/flex-stage-measure.jpg'),
+  stage_weigh: require('../../assets/brand/progress/flex-stage-weigh.jpg'),
   progress_photo: require('../../assets/brand/progress/flex-progress-photo.jpg'),
   progress_body: require('../../assets/photos/cond_weight.jpg'),
 
@@ -110,6 +113,7 @@ export const homeMarks = {
   runner: require('../../assets/brand/icons/runner.png'),
   target: require('../../assets/brand/icons/target.png'),
   nutrition: require('../../assets/brand/icons/nutrition.png'),
+  water: require('../../assets/run/icons/png/water-lime.png'),
 } as const;
 
 export type PhotoKey = keyof typeof photos;
@@ -572,6 +576,16 @@ export function sessionStill(label: string, exerciseIds?: readonly string[], sex
   const fitted = pickFittingStill(label, exerciseIds ?? []);
   if (fitted) return exercisePhoto(fitted, sex);
   return sessionPhoto(label);
+}
+
+const restPhotos = {
+  male: require('../../assets/photos/rest_day.jpg'),
+  female: require('../../assets/photos/rest_day_female.jpg'),
+} as const;
+
+/** Rest-day hero — the athlete actually resting, never an exercise still. */
+export function restStill(sex?: AthleteSex | null) {
+  return restPhotos[athleteSex(sex)];
 }
 
 /** Resolve a themed exercise still or a lifestyle photo key into an Image source. */

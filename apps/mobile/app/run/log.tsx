@@ -1,14 +1,12 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { createId } from '@/src/data/auth';
-import { todayISO } from '@/src/data/dates';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { RunChrome } from '@/src/run/components/RunChrome';
 import { RecentRunRow } from '@/src/run/components/RecentRunRow';
 import { RunMark } from '@/src/run/components/RunMark';
 import { listRunPoints, listRuns } from '@/src/run/db';
-import { formatKm } from '@/src/run/metrics';
+import { formatDistance } from '@/src/run/metrics';
+import { unitsOf } from '@/src/units/prefs';
 import { runTokens } from '@/src/run/tokens';
 import type { RunPoint, RunSession } from '@/src/run/types';
 import { useApp } from '@/src/state/app';
@@ -21,18 +19,14 @@ type KindFilter = 'any' | 'outdoor' | 'indoor';
 
 export default function RunLog() {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
+  const unit = unitsOf(profile).distanceUnit;
   const [runs, setRuns] = useState<RunSession[]>([]);
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
   const [pointMap, setPointMap] = useState<Record<string, RunPoint[]>>({});
   const [filter, setFilter] = useState<Filter>('all');
   const [kindFilter, setKindFilter] = useState<KindFilter>('any');
   const [query, setQuery] = useState('');
-  const [manualOpen, setManualOpen] = useState(false);
-  const [manualKm, setManualKm] = useState('5');
-  const [manualMin, setManualMin] = useState('30');
-  const [manualNotes, setManualNotes] = useState('');
 
   const load = useCallback(async () => {
     if (!db || !account) return;
@@ -66,48 +60,13 @@ export default function RunLog() {
 
   const totalKm = filtered.reduce((sum, run) => sum + run.distanceM, 0);
 
-  const saveManual = async () => {
-    if (!db || !account) return;
-    const km = Number(manualKm);
-    const min = Number(manualMin);
-    if (!Number.isFinite(km) || km <= 0 || !Number.isFinite(min) || min <= 0) {
-      Alert.alert('Check values', 'Enter a valid distance (km) and time (minutes).');
-      return;
-    }
-    const id = createId();
-    const stamp = new Date().toISOString();
-    const distanceM = km * 1000;
-    const durationMs = Math.round(min * 60_000);
-    await db.runAsync(
-      `INSERT INTO run_sessions (
-        id, user_id, status, goal_kind, goal_value, audio_cues, pace_goal_sec_per_km, route_visible,
-        started_at, finished_at, paused_ms, local_date, distance_m, duration_ms, calories, steps,
-        avg_hr, elev_gain_m, sync_state, title, created_at, updated_at
-      ) VALUES (?, ?, 'finished', 'open', NULL, 0, NULL, 0, ?, ?, 0, ?, ?, ?, ?, 0, NULL, 0, 'skipped', ?, ?, ?)`,
-      id,
-      account.id,
-      stamp,
-      stamp,
-      todayISO(),
-      distanceM,
-      durationMs,
-      Math.round(km * 65),
-      manualNotes.trim() || `Manual · ${km.toFixed(2)} km`,
-      stamp,
-      stamp,
-    );
-    setManualOpen(false);
-    setManualNotes('');
-    await load();
-  };
-
   return (
     <Screen>
       <RunChrome
         title="Run Log"
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/run'))}
         right={
-          <PressScale accessibilityRole="button" accessibilityLabel="Add manual run" onPress={() => setManualOpen(true)} style={styles.circle}>
+          <PressScale accessibilityRole="button" accessibilityLabel="Add manual run" onPress={() => router.push('/run/manual')} style={styles.circle}>
             <RunMark name="plus" tone="lime" size={18} />
           </PressScale>
         }
@@ -117,8 +76,8 @@ export default function RunLog() {
         <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '900', fontStyle: 'italic', fontVariant: ['tabular-nums'] }}>{filtered.length}</Text>
         <Text style={{ color: theme.muted }}>runs</Text>
         <View style={styles.dot} />
-        <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '900', fontStyle: 'italic', fontVariant: ['tabular-nums'] }}>{formatKm(totalKm, 1)}</Text>
-        <Text style={{ color: theme.muted }}>km</Text>
+        <Text style={{ color: theme.ink, fontSize: 28, fontWeight: '900', fontStyle: 'italic', fontVariant: ['tabular-nums'] }}>{formatDistance(totalKm, unit, 1)}</Text>
+        <Text style={{ color: theme.muted }}>{unit}</Text>
       </View>
 
       <TextInput
@@ -185,49 +144,7 @@ export default function RunLog() {
           </Text>
         </View>
       )}
-
-      <Modal visible={manualOpen} transparent animationType="fade" onRequestClose={() => setManualOpen(false)}>
-        <View style={styles.backdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setManualOpen(false)} />
-          <View style={[styles.sheet, { backgroundColor: runTokens.colors.surface, paddingBottom: Math.max(insets.bottom, 16) }]}>
-            <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '900', fontStyle: 'italic' }}>Manual run</Text>
-            <Text style={{ color: theme.muted, marginTop: 4, marginBottom: 14 }}>No GPS route — distance and time only.</Text>
-            <Field label="Distance (km)" value={manualKm} onChangeText={setManualKm} keyboardType="decimal-pad" />
-            <Field label="Time (min)" value={manualMin} onChangeText={setManualMin} keyboardType="number-pad" />
-            <Field label="Notes" value={manualNotes} onChangeText={setManualNotes} />
-            <PressScale sense="commit" onPress={() => void saveManual()} style={[styles.save, { backgroundColor: theme.primary }]}>
-              <Text style={{ color: theme.onPrimary, fontWeight: '800' }}>Save</Text>
-            </PressScale>
-          </View>
-        </View>
-      </Modal>
     </Screen>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChangeText,
-  keyboardType,
-}: {
-  label: string;
-  value: string;
-  onChangeText: (v: string) => void;
-  keyboardType?: 'default' | 'decimal-pad' | 'number-pad';
-}) {
-  const theme = useTheme();
-  return (
-    <View style={{ marginBottom: 10 }}>
-      <Text style={{ color: theme.muted, marginBottom: 6, fontWeight: '600' }}>{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        keyboardType={keyboardType}
-        placeholderTextColor={theme.muted}
-        style={[styles.input, { backgroundColor: runTokens.colors.surfaceRaised, color: theme.ink }]}
-      />
-    </View>
   );
 }
 
@@ -246,8 +163,4 @@ const styles = StyleSheet.create({
   filters: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   chip: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 },
   empty: { borderRadius: 22, padding: 24, alignItems: 'center', marginTop: 8 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.62)', justifyContent: 'flex-end' },
-  sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20 },
-  input: { borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
-  save: { height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
 });

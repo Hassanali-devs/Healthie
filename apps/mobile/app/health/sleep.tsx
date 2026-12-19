@@ -1,11 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { addSleepLog, listSleepLogs, type SleepRow } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
-import { BigInput, Stage, StageCTA, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
+import { NumberDial, RecentLog, Stage, StageCTA, StageError, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
 
 const QUALITY = [
   { value: '1', label: 'Rough' },
@@ -17,7 +17,8 @@ const QUALITY = [
 
 export default function SleepScreen() {
   const { db, account, refresh } = useApp();
-  const [hours, setHours] = useState('');
+  const [hours, setHours] = useState<number | null>(null);
+  const [saved, setSaved] = useState(false);
   const [quality, setQuality] = useState('3');
   const [rows, setRows] = useState<SleepRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -30,21 +31,21 @@ export default function SleepScreen() {
 
   async function save() {
     if (!db || !account) return;
-    const value = Number(hours);
-    if (!Number.isFinite(value) || value < 0 || value > 16) {
+    if (hours === null || hours < 0 || hours > 16) {
       setError('Enter last night’s sleep in hours (0–16).');
       return;
     }
     setError(null);
     await addSleepLog(db, account.id, {
-      hours: Math.round(value * 10) / 10,
+      hours: Math.round(hours * 10) / 10,
       quality: Number(quality) || 3,
       localDate: todayISO(),
       note: 'Self-report. Not a wearable sleep stage import.',
     });
     void sense.play('success');
     await refresh();
-    setHours('');
+    setHours(null);
+    setSaved(true);
     load();
   }
 
@@ -63,42 +64,47 @@ export default function SleepScreen() {
       }}
       onBack={leaveStage}
       footer={
-        <StageCTA
-          id="sleep"
-          label={hours.trim() ? 'Save night' : 'Enter hours'}
-          tone={hours.trim() ? 'commit' : 'skip'}
-          onPress={save}
-          disabled={!hours.trim()}
-        />
+        <>
+          <StageError message={error ?? undefined} />
+          <StageCTA
+            id="sleep"
+            label={hours !== null ? `Log ${hours} h` : saved ? 'Night saved' : 'Set your hours'}
+            tone={hours === null ? 'skip' : 'commit'}
+            onPress={save}
+            disabled={hours === null}
+          />
+        </>
+      }
+      below={
+        <>
+          <RecentLog
+            tone="sleep"
+            entries={rows.map((row) => ({ id: row.id, title: `${row.hours} h`, detail: QUALITY.find((item) => item.value === String(row.quality))?.label, localDate: row.localDate }))}
+          />
+          <StageLink label="Blood pressure" onPress={() => router.push('/health/bp')} />
+        </>
       }
     >
-      <BigInput label="Hours" value={hours} onChangeText={setHours} placeholder="7.5" keyboardType="decimal-pad" maxLength={4} />
+      <NumberDial
+        card={{ title: 'Hours slept' }}
+        label="Hours slept"
+        value={hours}
+        onChange={(next) => {
+          setError(null);
+          setHours(next);
+        }}
+        min={0}
+        max={16}
+        step={0.1}
+        placeholder={7.5}
+        unit="h"
+        spacing={10}
+        tickEvery={0.5}
+        majorEvery={1}
+        labelEvery={1}
+      />
+      <View style={{ height: 18 }} />
       <TagChoice label="Felt like" options={QUALITY} value={[quality]} onChange={(value) => setQuality(value)} />
-      {error ? <Text style={{ color: '#FFB84D', marginBottom: 8 }}>{error}</Text> : null}
-
-      {rows.length ? (
-        <View style={{ marginTop: 8, gap: 8 }}>
-          <Text style={{ color: 'rgba(255,255,255,0.55)', fontWeight: '700', marginBottom: 4 }}>Recent</Text>
-          {rows.slice(0, 5).map((row) => (
-            <View key={row.id} style={styles.row}>
-              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{row.hours} h</Text>
-              <Text style={{ color: 'rgba(255,255,255,0.55)' }}>Q{row.quality}/5</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      <StageLink label="Blood pressure" onPress={() => router.push('/health/bp')} />
     </Stage>
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-  },
-});

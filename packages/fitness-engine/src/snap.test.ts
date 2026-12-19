@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   decideSnapVerdict,
+  estimateSugarSaltPer100g,
   kcalRangeForItems,
   refineSnap,
   sanitizeItemNutrition,
   shouldAutoLogSnap,
+  snapSugarSaltNotes,
   stabilizePortionGrams,
   sumSnapNutrients,
 } from './snap';
@@ -29,6 +31,22 @@ describe('snap nutrition helpers', () => {
     const total = sumSnapNutrients(chickenRice);
     expect(total.kcal).toBeGreaterThan(400);
     expect(total.proteinG).toBeGreaterThan(20);
+    expect(total.sugarG).toBeGreaterThanOrEqual(0);
+    expect(total.saltG).toBeGreaterThan(0);
+  });
+
+  it('fills missing sugar and salt from the food name', () => {
+    const soda = estimateSugarSaltPer100g('Cola soda', 11);
+    expect(soda.sugarG).toBeGreaterThan(7);
+    const chips = estimateSugarSaltPer100g('Salted potato chips', 50);
+    expect(chips.saltG).toBeGreaterThan(1);
+    const filled = sanitizeItemNutrition({
+      name: 'Cola soda',
+      grams: 330,
+      per100g: { kcal: 42, proteinG: 0, carbsG: 10.6, fatG: 0 },
+      confidence: 'medium',
+    });
+    expect(filled.per100g.sugarG).toBeGreaterThan(7);
   });
 
   it('widens kcal range when confidence is low', () => {
@@ -149,5 +167,73 @@ describe('snap verdict and auto-log policy', () => {
     });
     expect(['caution', 'ok', 'great']).toContain(verdict.rating);
     expect(verdict.reasons.some((r) => /carb/i.test(r))).toBe(true);
+  });
+
+  it('warns when sugar is high for a diabetes profile', () => {
+    const dessert = [
+      {
+        name: 'Chocolate cake',
+        grams: 120,
+        per100g: { kcal: 370, proteinG: 5, carbsG: 50, fatG: 16, sugarG: 32, saltG: 0.4 },
+        confidence: 'high' as const,
+      },
+    ];
+    const verdict = decideSnapVerdict({
+      kind: 'meal',
+      title: 'Chocolate cake',
+      confidence: 'high',
+      items: dessert,
+      profile: { conditions: ['type2_diabetes'] },
+    });
+    expect(verdict.rating).toBe('caution');
+    expect(verdict.reasons.some((r) => /sugar is high/i.test(r) && /diabetes/i.test(r))).toBe(true);
+  });
+
+  it('warns when salt is high for a blood pressure profile', () => {
+    const salty = [
+      {
+        name: 'Instant noodles',
+        grams: 180,
+        per100g: { kcal: 190, proteinG: 5, carbsG: 27, fatG: 7, sugarG: 2, saltG: 1.6 },
+        confidence: 'high' as const,
+      },
+    ];
+    const verdict = decideSnapVerdict({
+      kind: 'meal',
+      title: 'Instant noodles',
+      confidence: 'high',
+      items: salty,
+      profile: { conditions: ['hypertension'] },
+    });
+    expect(verdict.rating).toBe('caution');
+    expect(verdict.reasons.some((r) => /salt is high/i.test(r) && /blood pressure/i.test(r))).toBe(true);
+  });
+
+  it('treats low sugar and low salt as a good thing', () => {
+    const notes = snapSugarSaltNotes({ sugarG: 2, saltG: 0.3 }, ['type2_diabetes', 'hypertension']);
+    expect(notes.some((n) => n.nutrient === 'sugar' && n.tone === 'good')).toBe(true);
+    expect(notes.some((n) => n.nutrient === 'salt' && n.tone === 'good')).toBe(true);
+    const out = refineSnap({
+      kind: 'meal',
+      title: 'Chicken and rice',
+      confidence: 'high',
+      items: [
+        {
+          name: 'Chicken breast, cooked',
+          grams: 140,
+          per100g: { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6, sugarG: 0, saltG: 0.18 },
+          confidence: 'high',
+        },
+        {
+          name: 'Cooked white rice',
+          grams: 160,
+          per100g: { kcal: 130, proteinG: 2.7, carbsG: 28.2, fatG: 0.3, sugarG: 0.1, saltG: 0.05 },
+          confidence: 'high',
+        },
+      ],
+    });
+    expect(out.items[0]?.per100g.sugarG).toBe(0);
+    expect(out.coachRemark.toLowerCase()).toMatch(/sugar is low/);
+    expect(out.coachRemark.toLowerCase()).toMatch(/salt is low/);
   });
 });

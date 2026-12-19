@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { Text } from 'react-native';
 import { getCurrentDietPlan, groceryChecks, setGroceryCheck } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
+import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { Card, Note, Screen, StackHeader, Title } from '@/src/ui/kit';
 import { PressScale } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
@@ -63,7 +64,7 @@ export default function Groceries() {
         >
           <Card>
             <Text style={{ color: theme.ink }}>
-              {checks[item.foodId] ? '●' : '○'} {item.name} · {item.grams} g
+              {checks[item.foodId] ? '●' : '○'} {item.name} · {formatFoodMass(item.grams, unitsOf(profile).massUnit)}
             </Text>
           </Card>
         </PressScale>

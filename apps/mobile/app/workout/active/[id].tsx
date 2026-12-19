@@ -84,7 +84,7 @@ export default function ActiveWorkout() {
   const scroller = useRef<ScrollViewInstance>(null);
   const announced = useRef<string | undefined>(undefined);
   const dim = useSharedValue(0);
-  const unit = profile?.unitSystem ?? 'metric';
+  const unit = (profile?.weightUnit ?? (profile?.unitSystem === 'imperial' ? 'lb' : 'kg')) === 'lb' ? 'imperial' : 'metric';
 
   const load = useCallback(() => {
     if (!db || !id) return;

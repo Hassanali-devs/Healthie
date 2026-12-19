@@ -1,4 +1,5 @@
 import { displayWeight } from '@flex/fitness-engine';
+import { timelineLine } from '@/src/ui/cinematic';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
@@ -74,8 +75,8 @@ export default function Progress() {
   const [weekRhr, setWeekRhr] = useState<DailyMetricRow[]>([]);
   const [weekEnergy, setWeekEnergy] = useState<DailyMetricRow[]>([]);
   const health = useConnectHealth();
-  const unit = profile?.unitSystem ?? 'metric';
-  const unitLabel = unit === 'imperial' ? 'lb' : 'kg';
+  const unit = profile?.weightUnit ?? (profile?.unitSystem === 'imperial' ? 'lb' : 'kg');
+  const unitLabel = unit;
   const weekDates = useMemo(() => weekDatesSundayFirst(), []);
   const today = todayISO();
 
@@ -159,6 +160,7 @@ export default function Progress() {
     return { points: usingRecent ? recent : all, label: usingRecent ? `${TREND_DAYS}D` : 'ALL' };
   }, [weights, unit]);
   const targetWeight = profile?.targetWeightKg ? displayWeight(profile.targetWeightKg, unit) : null;
+  const goalTimeline = timelineLine(profile ?? {});
 
   /* ── Training week ── */
   const trainingDays: TrainingDay[] = useMemo(
@@ -257,6 +259,11 @@ export default function Progress() {
         <Text accessibilityRole="header" style={[styles.title, { color: theme.ink }]}>
           Progress
         </Text>
+        {goalTimeline ? (
+          <Text style={[styles.date, { color: theme.muted }]}>
+            {goalTimeline === 'Ongoing' ? 'Goal stays ongoing' : `Goal timeline · ${goalTimeline}`}
+          </Text>
+        ) : null}
       </StaggerItem>
 
       {health.needsConnect ? (

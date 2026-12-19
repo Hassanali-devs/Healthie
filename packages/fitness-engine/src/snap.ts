@@ -1,6 +1,33 @@
 import { macroEnergyKcal, type Nutrients } from './nutrition';
 import { conditionCoachLines } from './health';
 
+/** Meal-level sugar (g). A typical plate at or under this reads as low. */
+export const SNAP_SUGAR_LOW_G = 5;
+/** Meal-level sugar (g). At or above this is high for one sitting. */
+export const SNAP_SUGAR_HIGH_G = 15;
+/** Meal-level salt (g). A typical plate at or under this reads as low. */
+export const SNAP_SALT_LOW_G = 0.6;
+/** Meal-level salt (g). At or above this is high for one sitting. */
+export const SNAP_SALT_HIGH_G = 1.5;
+
+export type SnapNutrients = Nutrients & {
+  sugarG?: number;
+  saltG?: number;
+};
+
+export type SnapNutrientTotals = Nutrients & {
+  sugarG: number;
+  saltG: number;
+};
+
+export type SnapSugarSaltTone = 'warn' | 'good';
+
+export type SnapSugarSaltNote = {
+  nutrient: 'sugar' | 'salt';
+  tone: SnapSugarSaltTone;
+  message: string;
+};
+
 export type SnapKind =
   | 'meal'
   | 'drink'
@@ -18,7 +45,7 @@ export type SnapVerdictRating = 'great' | 'ok' | 'caution' | 'avoid';
 export type SnapItemDraft = {
   name: string;
   grams: number;
-  per100g: Nutrients;
+  per100g: SnapNutrients;
   confidence: SnapConfidence;
   foodId?: string;
 };
@@ -67,17 +94,20 @@ export type SnapEngineOutput = {
   logEligible: boolean;
 };
 
-export function nutrientsForItem(item: SnapItemDraft): Nutrients {
-  const factor = item.grams / 100;
+export function nutrientsForItem(item: SnapItemDraft): SnapNutrientTotals {
+  const filled = fillSnapSugarSalt(item);
+  const factor = filled.grams / 100;
   return {
-    kcal: Math.round(item.per100g.kcal * factor),
-    proteinG: round1(item.per100g.proteinG * factor),
-    carbsG: round1(item.per100g.carbsG * factor),
-    fatG: round1(item.per100g.fatG * factor),
+    kcal: Math.round(filled.per100g.kcal * factor),
+    proteinG: round1(filled.per100g.proteinG * factor),
+    carbsG: round1(filled.per100g.carbsG * factor),
+    fatG: round1(filled.per100g.fatG * factor),
+    sugarG: round1((filled.per100g.sugarG ?? 0) * factor),
+    saltG: round2((filled.per100g.saltG ?? 0) * factor),
   };
 }
 
-export function sumSnapNutrients(items: SnapItemDraft[]): Nutrients {
+export function sumSnapNutrients(items: SnapItemDraft[]): SnapNutrientTotals {
   return items.reduce(
     (total, item) => {
       const n = nutrientsForItem(item);
@@ -86,10 +116,122 @@ export function sumSnapNutrients(items: SnapItemDraft[]): Nutrients {
         proteinG: round1(total.proteinG + n.proteinG),
         carbsG: round1(total.carbsG + n.carbsG),
         fatG: round1(total.fatG + n.fatG),
+        sugarG: round1(total.sugarG + n.sugarG),
+        saltG: round2(total.saltG + n.saltG),
       };
     },
-    { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 },
+    { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, sugarG: 0, saltG: 0 },
   );
+}
+
+/** Name-based sugar/salt guess when a label or model value is missing. */
+export function estimateSugarSaltPer100g(
+  name: string,
+  carbsG: number,
+): { sugarG: number; saltG: number } {
+  const n = name.toLowerCase();
+  let sugarG = Math.min(Math.max(carbsG, 0) * 0.08, 4);
+  let saltG = 0.25;
+
+  if (/soda|cola|soft drink|energy drink|lemonade|sweet tea|juice|smoothie|milkshake/.test(n)) {
+    sugarG = Math.max(sugarG, Math.min(Math.max(carbsG, 8), 12));
+  } else if (/cake|cookie|biscuit|dessert|ice cream|chocolate|candy|donut|doughnut|pastry|syrup|jam|honey|frosting/.test(n)) {
+    sugarG = Math.max(sugarG, Math.min(Math.max(carbsG, 18), 40));
+  } else if (/banana|berry|berries|apple|mango|grape|orange|fruit|raisin|date/.test(n)) {
+    sugarG = Math.max(sugarG, Math.min(Math.max(carbsG, 8), 16));
+  } else if (/yogurt|yoghurt|ketchup|bbq|barbecue|sweet chili|teriyaki|chutney/.test(n)) {
+    sugarG = Math.max(sugarG, 6);
+  } else if (/rice|chicken|fish|egg|spinach|salad|cucumber|tomato|broccoli|oil|ghee|butter|water/.test(n)) {
+    sugarG = Math.min(sugarG, 1);
+  }
+
+  if (/table salt|soy sauce|pickle|chips|crisp|instant noodle|ramen|sausage|bacon|ham|salami|pepperoni|canned|bouillon|stock cube|seasoning/.test(n)) {
+    saltG = 1.8;
+  } else if (/curry|dal|daal|stew|soup|sauce|gravy|pizza|burger|fries|cheese|processed|ketchup/.test(n)) {
+    saltG = 0.85;
+  } else if (/oil|ghee|butter|water|plain rice|cucumber|tomato|spinach|salad|broccoli|fruit|banana|berry/.test(n)) {
+    saltG = 0.05;
+  } else if (/chicken|turkey|fish|salmon|egg|beef|lamb|meat|tofu|paneer/.test(n)) {
+    saltG = 0.2;
+  } else if (/rice|roti|bread|pasta|noodle/.test(n)) {
+    saltG = 0.15;
+  }
+
+  return {
+    sugarG: round1(clamp(sugarG, 0, 100)),
+    saltG: round2(clamp(saltG, 0, 40)),
+  };
+}
+
+export function fillSnapSugarSalt(item: SnapItemDraft): SnapItemDraft {
+  const fallback = estimateSugarSaltPer100g(item.name, item.per100g.carbsG);
+  const sugarG = Number.isFinite(item.per100g.sugarG) ? Number(item.per100g.sugarG) : fallback.sugarG;
+  const saltG = Number.isFinite(item.per100g.saltG) ? Number(item.per100g.saltG) : fallback.saltG;
+  return {
+    ...item,
+    per100g: {
+      ...item.per100g,
+      sugarG: clamp(sugarG, 0, 100),
+      saltG: clamp(saltG, 0, 40),
+    },
+  };
+}
+
+export function snapSugarSaltNotes(
+  totals: Pick<SnapNutrientTotals, 'sugarG' | 'saltG'>,
+  conditions: string[] = [],
+): SnapSugarSaltNote[] {
+  const notes: SnapSugarSaltNote[] = [];
+  const hasDiabetes = conditions.some((c) => c === 'type2_diabetes' || c === 'prediabetes');
+  const hasHypertension = conditions.includes('hypertension');
+  const sugar = Number.isFinite(totals.sugarG) ? totals.sugarG : 0;
+  const salt = Number.isFinite(totals.saltG) ? totals.saltG : 0;
+  const sugarLabel = formatSnapGrams(sugar);
+  const saltLabel = formatSnapGrams(salt);
+
+  if (sugar >= SNAP_SUGAR_HIGH_G) {
+    notes.push({
+      nutrient: 'sugar',
+      tone: 'warn',
+      message: hasDiabetes
+        ? `Sugar is high (~${sugarLabel} g). Diabetes is on your profile, so this plate is worth a closer look.`
+        : `Sugar is high (~${sugarLabel} g) for this plate.`,
+    });
+  } else if (sugar <= SNAP_SUGAR_LOW_G) {
+    notes.push({
+      nutrient: 'sugar',
+      tone: 'good',
+      message: hasDiabetes
+        ? `Sugar is low (~${sugarLabel} g) — that's a good thing with diabetes on your profile.`
+        : `Sugar is low (~${sugarLabel} g) — that's a good thing.`,
+    });
+  }
+
+  if (salt >= SNAP_SALT_HIGH_G) {
+    notes.push({
+      nutrient: 'salt',
+      tone: 'warn',
+      message: hasHypertension
+        ? `Salt is high (~${saltLabel} g). Blood pressure is on your profile, so this plate is worth a closer look.`
+        : `Salt is high (~${saltLabel} g) for this plate.`,
+    });
+  } else if (salt <= SNAP_SALT_LOW_G) {
+    notes.push({
+      nutrient: 'salt',
+      tone: 'good',
+      message: hasHypertension
+        ? `Salt is low (~${saltLabel} g) — that's a good thing with blood pressure on your profile.`
+        : `Salt is low (~${saltLabel} g) — that's a good thing.`,
+    });
+  }
+
+  return notes;
+}
+
+function formatSnapGrams(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
 /** Clamp model nutrition so macros roughly match label calories. */
@@ -100,11 +242,14 @@ export function sanitizeItemNutrition(
   const stabilized = options?.userAdjusted
     ? { grams: clampUserGrams(item), forcedLowConfidence: false }
     : stabilizePortionGrams(item);
+  const filled = fillSnapSugarSalt(item);
   const per100g = {
-    kcal: clamp(item.per100g.kcal, 0, 900),
-    proteinG: clamp(item.per100g.proteinG, 0, 100),
-    carbsG: clamp(item.per100g.carbsG, 0, 100),
-    fatG: clamp(item.per100g.fatG, 0, 100),
+    kcal: clamp(filled.per100g.kcal, 0, 900),
+    proteinG: clamp(filled.per100g.proteinG, 0, 100),
+    carbsG: clamp(filled.per100g.carbsG, 0, 100),
+    fatG: clamp(filled.per100g.fatG, 0, 100),
+    sugarG: clamp(filled.per100g.sugarG ?? 0, 0, 100),
+    saltG: clamp(filled.per100g.saltG ?? 0, 0, 40),
   };
   const fromMacros = macroEnergyKcal(per100g);
   if (fromMacros > 0 && Math.abs(per100g.kcal - fromMacros) > 80) {
@@ -269,12 +414,11 @@ function allergenHit(allergensLikely: string[], profileAllergens: string[]): str
   });
 }
 
-function conditionFlags(input: SnapEngineInput, totals: Nutrients): string[] {
+function conditionFlags(input: SnapEngineInput, totals: SnapNutrientTotals): string[] {
   const flags: string[] = [];
   const conditions = input.profile?.conditions ?? [];
   const lines = conditionCoachLines(conditions);
   const hasDiabetes = conditions.some((c) => c === 'type2_diabetes' || c === 'prediabetes');
-  const hasHypertension = conditions.includes('hypertension');
   const hasCholesterol = conditions.includes('high_cholesterol');
 
   if (hasDiabetes && totals.carbsG >= 45) {
@@ -282,9 +426,6 @@ function conditionFlags(input: SnapEngineInput, totals: Nutrients): string[] {
   }
   if (hasCholesterol && totals.fatG >= 25) {
     flags.push('Higher fat plate — keep an eye on saturated fat if that is part of your plan.');
-  }
-  if (hasHypertension) {
-    flags.push('Blood pressure is on your profile — prefer lower-sodium choices when you can.');
   }
   if (lines[0] && flags.length === 0) {
     // Soft echo only when nothing stronger fired.
@@ -335,9 +476,10 @@ export function decideSnapVerdict(input: SnapEngineInput): SnapVerdict {
     };
   }
 
+  const sugarSalt = snapSugarSaltNotes(totals, input.profile?.conditions ?? []);
   const cFlags = conditionFlags({ ...input, items }, totals);
   const eFlags = energyFlags({ ...input, items }, totals);
-  reasons.push(...cFlags, ...eFlags);
+  reasons.push(...sugarSalt.map((note) => note.message), ...cFlags, ...eFlags);
 
   const diet = (input.profile?.dietPattern ?? '').toLowerCase();
   if (diet.includes('vegan') && /chicken|beef|fish|salmon|egg|yogurt|dairy|meat/i.test(input.title + items.map((i) => i.name).join(' '))) {
@@ -345,7 +487,19 @@ export function decideSnapVerdict(input: SnapEngineInput): SnapVerdict {
     return { rating: 'caution', headline: 'May not match your diet pattern', reasons: reasons.slice(0, 6) };
   }
 
-  if (cFlags.some((f) => /carbs|sodium|fat/i.test(f)) && totals.carbsG >= 60) {
+  if (sugarSalt.some((note) => note.tone === 'warn')) {
+    const highSugar = sugarSalt.some((note) => note.nutrient === 'sugar' && note.tone === 'warn');
+    const highSalt = sugarSalt.some((note) => note.nutrient === 'salt' && note.tone === 'warn');
+    const headline =
+      highSugar && highSalt
+        ? 'High sugar and salt on this plate'
+        : highSugar
+          ? 'High sugar on this plate'
+          : 'High salt on this plate';
+    return { rating: 'caution', headline, reasons: reasons.slice(0, 6) };
+  }
+
+  if (cFlags.some((f) => /carbs|sodium|salt|sugar|fat/i.test(f)) && totals.carbsG >= 60) {
     return { rating: 'caution', headline: 'Worth a second look for your profile', reasons: reasons.slice(0, 6) };
   }
 
@@ -395,23 +549,40 @@ export function shouldAutoLogSnap(input: {
   return { shouldAutoLog: true, requiresConfirm: false, logEligible: true };
 }
 
-export function buildCoachRemark(input: SnapEngineInput, verdict: SnapVerdict, totals: Nutrients): string {
+export function buildCoachRemark(input: SnapEngineInput, verdict: SnapVerdict, totals: SnapNutrientTotals): string {
   const draft = (input.coachRemarkDraft ?? '').trim();
   const nameBit = input.title ? `“${input.title}”` : 'This snap';
+  let remark: string;
   if (verdict.rating === 'avoid') {
-    return `${nameBit} — ${verdict.headline}. ${verdict.reasons[0] ?? ''} Not logged until you confirm.`.trim();
+    remark = `${nameBit} — ${verdict.headline}. ${verdict.reasons[0] ?? ''} Not logged until you confirm.`.trim();
+  } else if (draft && draft.length > 20) {
+    remark = draft.slice(0, 600);
+  } else {
+    const kcal = totals.kcal;
+    if (input.kind === 'grocery_shelf' || input.kind === 'menu') {
+      remark = `${nameBit}: shopping/menu context. Verdict: ${verdict.headline}. Not logged as eaten.`;
+    } else if (input.kind === 'packaged_product' || input.kind === 'nutrition_label') {
+      remark = `${nameBit}: product read. ~${kcal} kcal if you eat the estimated portion. ${verdict.headline}`;
+    } else {
+      remark = `${nameBit}: ~${kcal} kcal estimated. ${verdict.headline}`;
+    }
   }
-  if (draft && draft.length > 20) {
-    return draft.slice(0, 600);
-  }
-  const kcal = totals.kcal;
-  if (input.kind === 'grocery_shelf' || input.kind === 'menu') {
-    return `${nameBit}: shopping/menu context. Verdict: ${verdict.headline}. Not logged as eaten.`;
-  }
-  if (input.kind === 'packaged_product' || input.kind === 'nutrition_label') {
-    return `${nameBit}: product read. ~${kcal} kcal if you eat the estimated portion. ${verdict.headline}`;
-  }
-  return `${nameBit}: ~${kcal} kcal estimated. ${verdict.headline}`;
+  return withSugarSaltRemark(remark, totals, input.profile?.conditions ?? []);
+}
+
+function withSugarSaltRemark(
+  remark: string,
+  totals: SnapNutrientTotals,
+  conditions: string[],
+): string {
+  const notes = snapSugarSaltNotes(totals, conditions);
+  const extra = notes
+    .map((note) => note.message)
+    .filter((message) => !remark.includes(message))
+    .join(' ');
+  if (!extra) return remark.slice(0, 600);
+  const budget = Math.max(0, 600 - extra.length - 1);
+  return `${remark.slice(0, budget)} ${extra}`.trim().slice(0, 600);
 }
 
 /** Pure engine: sanitize items, compute range, verdict, auto-log policy. */
@@ -486,4 +657,8 @@ function clamp(n: number, min: number, max: number): number {
 
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
 }

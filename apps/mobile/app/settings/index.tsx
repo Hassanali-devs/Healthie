@@ -15,6 +15,8 @@ const GROUPS: { title: string; items: Link[] }[] = [
     title: 'Training & body',
     items: [
       { label: 'Goal', href: '/(onboarding)/goal' },
+      { label: 'Timeline', href: '/(onboarding)/profile?beat=timeline' },
+      { label: 'Units', href: '/settings/units' },
       { label: 'Sex', href: '/(onboarding)/sex' },
       { label: 'Health conditions', href: '/(onboarding)/conditions' },
       { label: 'Medications', href: '/(onboarding)/medications' },

@@ -114,7 +114,7 @@ export default createWidget('FuelWidget', FuelWidget, {
   proteinLabel: 'P —',
   carbsLabel: 'C —',
   fatLabel: 'F —',
-  waterLabel: '0.0 L water',
+  waterLabel: '0 ml water',
   progress: 0,
   hideCalories: false,
   mealsLogged: 0,

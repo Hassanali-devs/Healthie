@@ -12,7 +12,7 @@ export default function Records() {
   const { db, account, profile } = useApp();
   const [rows, setRows] = useState<{ exerciseId: string; name: string; reps: number; weightKg: number }[]>([]);
   useFocusEffect(useCallback(() => { if (db && account) personalRecords(db, account.id).then(setRows); }, [db, account]));
-  const unit = profile?.unitSystem ?? 'metric';
+  const unit = (profile?.weightUnit ?? (profile?.unitSystem === 'imperial' ? 'lb' : 'kg')) === 'lb' ? 'imperial' : 'metric';
   return (
     <Screen>
       <StackHeader title="Records" />

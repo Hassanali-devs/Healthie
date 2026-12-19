@@ -8,6 +8,10 @@ import { useStageMetrics } from './metrics';
 
 const RULER_HEIGHT = 58;
 const EDGE = 64;
+/** Both steppers plus the gaps beside them. */
+const STEPPERS = 128;
+const CARD = '#0E1314';
+const CARD_NUMERAL = 46;
 const web = Platform.OS === 'web';
 
 type DialProps = {
@@ -29,7 +33,11 @@ type DialProps = {
   labelEvery?: number;
   onClear?: () => void;
   clearLabel?: string;
+  /** Put the clear control on the line under the number, so the ruler never moves mid-drag. */
+  clearInline?: boolean;
   quick?: { label: string; value: number }[];
+  /** Everyday logging: a smaller number in a card, instead of the full-size intake dial. */
+  card?: { title: string; /** Replaces the unit beside the number, e.g. a kg/lb switch. */ unitSwitch?: ReactNode };
 };
 
 /** Big-numeral picker: a draggable ruler for the coarse move, steppers for the last nudge. */
@@ -50,10 +58,14 @@ export function NumberDial({
   labelEvery = step * 10,
   onClear,
   clearLabel = 'Clear',
+  clearInline = false,
   quick,
+  card,
 }: DialProps) {
   const theme = useTheme();
-  const { numeralSize } = useStageMetrics();
+  const { numeralSize: stageNumeral } = useStageMetrics();
+  const largest = card ? CARD_NUMERAL : stageNumeral;
+  const fade = card ? CARD : '#000000';
   const fadeId = useId().replace(/[^a-zA-Z0-9]/g, '');
   const scroller = useRef<ScrollViewInstance>(null);
   const [width, setWidth] = useState(0);
@@ -65,6 +77,9 @@ export function NumberDial({
   const shown = value ?? placeholder;
   const display = format ? format(shown) : shown.toFixed(decimals);
   const pad = Math.max(0, width / 2 - spacing / 2);
+  // Web has no adjustsFontSizeToFit, so fit the numeral to the gap between the steppers here. Widths are in ems.
+  const ems = [...display].reduce((sum, char) => sum + (/\d/.test(char) ? 0.6 : 0.3), 0) + (unit && !card?.unitSwitch ? (unit.length + 1) * (card ? 0.22 : 0.17) : 0);
+  const numeralSize = width ? Math.min(largest, Math.floor((width - STEPPERS) / ems)) : largest;
 
   const settled = useRef(toIndex(shown));
   const latest = useRef(value);
@@ -200,7 +215,15 @@ export function NumberDial({
     : null;
 
   return (
-    <View style={styles.wrap}>
+    <View style={card ? styles.card : styles.wrap}>
+      {card ? (
+        <View style={styles.cardHead}>
+          <Text numberOfLines={1} style={styles.cardTitle}>
+            {card.title}
+          </Text>
+          {card.unitSwitch}
+        </View>
+      ) : null}
       <View
         accessible
         accessibilityRole="adjustable"
@@ -209,11 +232,11 @@ export function NumberDial({
         aria-valuemax={max}
         aria-valuenow={unset ? undefined : shown}
         aria-valuetext={unset ? 'Not set' : `${display}${unit ? ` ${unit}` : ''}`}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(event) => nudge(event.nativeEvent.actionName === 'increment' ? 1 : -1)}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, ...(onClear && clearInline && !unset ? [{ name: 'clear', label: clearLabel }] : [])]}
+        onAccessibilityAction={(event) => (event.nativeEvent.actionName === 'clear' ? onClear?.() : nudge(event.nativeEvent.actionName === 'increment' ? 1 : -1))}
         style={styles.readout}
       >
-        <Stepper glyph="minus" onPress={() => nudge(-1)} onLongPress={() => startRepeat(-1)} onPressOut={stopRepeat} />
+        <Stepper glyph="minus" onPress={() => nudge(-1)} onLongPress={() => startRepeat(-1)} onPressOut={stopRepeat} small={!!card} />
         <View style={styles.numberBox}>
           <Text
             numberOfLines={1}
@@ -226,18 +249,26 @@ export function NumberDial({
             ]}
           >
             {display}
-            {unit ? <Text style={[styles.unit, { fontSize: Math.round(numeralSize * 0.26), color: unset ? 'rgba(255,255,255,0.28)' : theme.primary }]}> {unit}</Text> : null}
+            {unit && !card?.unitSwitch ? (
+              <Text style={[styles.unit, card ? styles.cardUnit : { fontSize: Math.round(numeralSize * 0.26), color: unset ? 'rgba(255,255,255,0.28)' : theme.primary }]}> {unit}</Text>
+            ) : null}
           </Text>
-          <Text style={styles.state}>{unset ? 'Not set — drag the ruler or tap +' : ' '}</Text>
+          {onClear && clearInline && !unset ? (
+            <PressScale accessibilityRole="button" accessibilityLabel={clearLabel} sense="select" onPress={onClear} hitSlop={{ top: 8, bottom: 10, left: 24, right: 24 }}>
+              <Text style={[styles.state, styles.stateAction]}>{clearLabel}</Text>
+            </PressScale>
+          ) : (
+            <Text style={styles.state}>{unset ? (card ? 'Drag or tap + to set' : 'Not set — drag the ruler or tap +') : ' '}</Text>
+          )}
         </View>
-        <Stepper glyph="plus" onPress={() => nudge(1)} onLongPress={() => startRepeat(1)} onPressOut={stopRepeat} />
+        <Stepper glyph="plus" onPress={() => nudge(1)} onLongPress={() => startRepeat(1)} onPressOut={stopRepeat} small={!!card} />
       </View>
 
       <View
         onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={styles.rulerWrap}
+        style={[styles.rulerWrap, card ? styles.cardRuler : null]}
       >
         {width ? (
           <ScrollView
@@ -265,12 +296,12 @@ export function NumberDial({
           <Svg pointerEvents="none" width={width} height={RULER_HEIGHT} style={StyleSheet.absoluteFill}>
             <Defs>
               <LinearGradient id={`${fadeId}l`} x1="0" y1="0" x2="1" y2="0">
-                <Stop offset={0} stopColor="#000000" stopOpacity={0.95} />
-                <Stop offset={1} stopColor="#000000" stopOpacity={0} />
+                <Stop offset={0} stopColor={fade} stopOpacity={0.95} />
+                <Stop offset={1} stopColor={fade} stopOpacity={0} />
               </LinearGradient>
               <LinearGradient id={`${fadeId}r`} x1="0" y1="0" x2="1" y2="0">
-                <Stop offset={0} stopColor="#000000" stopOpacity={0} />
-                <Stop offset={1} stopColor="#000000" stopOpacity={0.95} />
+                <Stop offset={0} stopColor={fade} stopOpacity={0} />
+                <Stop offset={1} stopColor={fade} stopOpacity={0.95} />
               </LinearGradient>
             </Defs>
             <Rect x={0} y={0} width={EDGE} height={RULER_HEIGHT} fill={`url(#${fadeId}l)`} />
@@ -280,7 +311,7 @@ export function NumberDial({
         <View pointerEvents="none" style={[styles.needle, { left: width / 2 - 1.5, backgroundColor: theme.primary }]} />
       </View>
 
-      {quick?.length || (onClear && !unset) ? (
+      {quick?.length || (onClear && !clearInline && !unset) ? (
         <View style={styles.chips}>
           {quick?.map((option) => {
             const on = !unset && Math.abs(option.value - shown) < step / 2;
@@ -298,7 +329,7 @@ export function NumberDial({
               </PressScale>
             );
           })}
-          {onClear && !unset ? (
+          {onClear && !clearInline && !unset ? (
             <PressScale accessibilityRole="button" accessibilityLabel={clearLabel} sense="select" onPress={onClear} style={[styles.chip, styles.clear]}>
               <Text style={styles.chipText}>{clearLabel}</Text>
             </PressScale>
@@ -309,10 +340,10 @@ export function NumberDial({
   );
 }
 
-function Stepper({ glyph, onPress, onLongPress, onPressOut }: { glyph: 'plus' | 'minus'; onPress: () => void; onLongPress: () => void; onPressOut: () => void }) {
+function Stepper({ glyph, onPress, onLongPress, onPressOut, small }: { small?: boolean; glyph: 'plus' | 'minus'; onPress: () => void; onLongPress: () => void; onPressOut: () => void }) {
   return (
-    <PressScale sense="none" onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut} delayLongPress={350} hitSlop={8} scaleTo={0.9} style={styles.stepper}>
-      <Svg width={20} height={20} viewBox="0 0 24 24">
+    <PressScale sense="none" onPress={onPress} onLongPress={onLongPress} onPressOut={onPressOut} delayLongPress={350} hitSlop={8} scaleTo={0.9} style={[styles.stepper, small ? styles.cardStepper : null]}>
+      <Svg width={small ? 17 : 20} height={small ? 17 : 20} viewBox="0 0 24 24">
         <Path d={glyph === 'plus' ? 'M12 5v14M5 12h14' : 'M5 12h14'} stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" />
       </Svg>
     </PressScale>
@@ -321,11 +352,18 @@ function Stepper({ glyph, onPress, onLongPress, onPressOut }: { glyph: 'plus' | 
 
 const styles = StyleSheet.create({
   wrap: { marginTop: 4 },
+  card: { borderRadius: 24, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 6, backgroundColor: CARD, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)' },
+  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 28, marginBottom: 6 },
+  cardTitle: { color: 'rgba(255,255,255,0.72)', fontSize: 14, fontWeight: '700', flexShrink: 1 },
+  cardUnit: { fontSize: 15, fontWeight: '700', color: 'rgba(255,255,255,0.5)' },
+  cardRuler: { marginTop: 8 },
+  cardStepper: { width: 42, height: 42, borderRadius: 21 },
   readout: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   numberBox: { flex: 1, alignItems: 'center', minWidth: 0 },
   number: { fontWeight: '800', fontVariant: ['tabular-nums'], textAlign: 'center' },
   unit: { fontWeight: '800', letterSpacing: 0 },
   state: { color: 'rgba(255,255,255,0.5)', fontSize: 12.5, fontWeight: '600', marginTop: 2 },
+  stateAction: { color: 'rgba(255,255,255,0.8)', textDecorationLine: 'underline' },
   stepper: {
     width: 52,
     height: 52,

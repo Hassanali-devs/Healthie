@@ -3,7 +3,8 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { acceptDietPlan, acceptPlan, addMessage, saveProfile, saveTargets } from '@/src/data/db';
+import { acceptDietPlan, acceptPlan, addMessage, getCoachMemoryByKey, saveProfile, saveTargets } from '@/src/data/db';
+import { INTAKE_BRIEF_KEY } from '@/src/data/intakeBrief';
 import { currentWeek } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
 import {
@@ -104,11 +105,19 @@ export default function PlanPreview() {
     if (!profile.allergens.length) gaps.push('confirm allergens');
     if (!profile.conditionIds.length) gaps.push('add any lifestyle conditions that matter');
     const gapLine = gaps.length ? ` Next: ${gaps.join(' and ')}.` : '';
+    const brief = await getCoachMemoryByKey(db, account.id, INTAKE_BRIEF_KEY);
+    const briefLine = brief ? ' I kept the notes you gave me before we started.' : '';
     await addMessage(
       db,
       account.id,
       'coach',
-      `${name ? `Welcome, ${name}.` : 'Welcome.'} Your training and diet plans are locked.${gapLine} Open today’s Diet plan, log meals against it, and train when the schedule says so — I won’t ease the plan unless you ask.`,
+      `${name ? `Welcome, ${name}.` : 'Welcome.'} Your training and diet plans are locked.${briefLine}${
+        profile.timelineChosen
+          ? profile.timelineWeeks
+            ? ` We’ll work this in weekly rhythm across ${profile.timelineWeeks} weeks.`
+            : ' The goal stays ongoing — each week is just the current rhythm.'
+          : ''
+      }${gapLine} Open today’s Diet plan, log meals against it, and train when the schedule says so — I won’t ease the plan unless you ask.`,
     );
     await refresh();
     router.replace('/(tabs)/coach');

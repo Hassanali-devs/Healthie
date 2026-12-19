@@ -1,10 +1,11 @@
+import { paceSecForUnit } from '@flex/fitness-engine';
 import { useRunStore } from '../run/store';
 import { voiceCoach } from './coach';
 import type { VoiceFlag } from './lines';
 
 type RunState = ReturnType<typeof useRunStore.getState>;
 
-/** Pace nudges at most this often, and only once the first kilometer gives us a baseline. */
+/** Pace nudges at most this often, and only once the first split gives us a baseline. */
 const PACE_CUE_MS = 3 * 60_000;
 const MILESTONE_MS = 10 * 60_000;
 
@@ -44,6 +45,15 @@ function coached(state: RunState): boolean {
   return state.setup?.audioCues !== false;
 }
 
+function distanceUnit(state: RunState): 'km' | 'mi' {
+  return state.setup?.distanceUnit === 'mi' ? 'mi' : 'km';
+}
+
+function spokenPace(secPerKm: number | null | undefined, unit: 'km' | 'mi'): number | null {
+  if (secPerKm == null) return null;
+  return paceSecForUnit(secPerKm, unit);
+}
+
 function onChange(state: RunState, prev: RunState) {
   if (!state.runId) {
     if (prev.runId && prev.status !== 'finished') voiceCoach.stop();
@@ -62,9 +72,10 @@ function onChange(state: RunState, prev: RunState) {
       if (goal?.kind === 'distance') flags.push('goalDistance');
       if (goal?.kind === 'time') flags.push('goalTime');
       if (state.kind === 'indoor') flags.push('indoor');
-      voiceCoach.cue('runStart', { flags, vars: { goalKind: goal?.kind, goalValue: goal?.value } });
+      flags.push(distanceUnit(state));
+      voiceCoach.cue('runStart', { flags, vars: { goalKind: goal?.kind, goalValue: goal?.value, distanceUnit: distanceUnit(state) } });
     } else {
-      voiceCoach.cue('runResume', { vars: { distanceM: state.distanceM, timeMs: state.durationMs } });
+      voiceCoach.cue('runResume', { vars: { distanceM: state.distanceM, timeMs: state.durationMs, distanceUnit: distanceUnit(state) } });
     }
     return;
   }
@@ -79,7 +90,7 @@ function onChange(state: RunState, prev: RunState) {
   }
   if (state.status === 'finished' && prev.status !== 'finished') {
     voiceCoach.cue('runFinish', {
-      vars: { distanceM: state.distanceM, timeMs: state.durationMs, avgPace: state.avgPaceSecPerKm },
+      vars: { distanceM: state.distanceM, timeMs: state.durationMs, avgPace: spokenPace(state.avgPaceSecPerKm, distanceUnit(state)), distanceUnit: distanceUnit(state) },
     });
     tracker = null;
     return;
@@ -97,7 +108,7 @@ function onChange(state: RunState, prev: RunState) {
     else if (t.lastSplitPace != null && splitPace > t.lastSplitPace + 10) flags.push('slowerSplit');
     voiceCoach.cue('kmSplit', {
       flags,
-      vars: { km, splitPace, timeMs: state.durationMs },
+      vars: { km, splitPace, timeMs: state.durationMs, distanceUnit: distanceUnit(state) },
     });
     t.lastSplit = km;
     t.lastSplitAtMs = state.durationMs;
@@ -117,8 +128,8 @@ function onChange(state: RunState, prev: RunState) {
       voiceCoach.cue('goalHalfway', {
         vars:
           goal.kind === 'distance'
-            ? { leftM: Math.max(0, goal.value * 1000 - state.distanceM) }
-            : { leftMs: Math.max(0, goal.value * 60_000 - state.durationMs) },
+            ? { leftM: Math.max(0, goal.value * 1000 - state.distanceM), distanceUnit: distanceUnit(state) }
+            : { leftMs: Math.max(0, goal.value * 60_000 - state.durationMs), distanceUnit: distanceUnit(state) },
       });
     }
   }
@@ -127,7 +138,7 @@ function onChange(state: RunState, prev: RunState) {
   if (milestone > t.lastMilestone) {
     t.lastMilestone = milestone;
     voiceCoach.cue('timeMilestone', {
-      vars: { timeMs: milestone * MILESTONE_MS, distanceM: state.distanceM },
+      vars: { timeMs: milestone * MILESTONE_MS, distanceM: state.distanceM, distanceUnit: distanceUnit(state) },
     });
   }
 

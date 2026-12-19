@@ -12,12 +12,20 @@ import {
   scaleRecipe,
   type Equipment,
   type Experience,
+  type DistanceUnit,
+  type GlucoseUnit,
   type Goal,
+  type LengthUnit,
+  type MassUnit,
   type MealType,
   type MedicationEntry,
   type Nutrients,
+  type VolumeUnit,
   type WeeklyDietPlan,
   type WeeklyPlan,
+  type WeightUnit,
+  legacyUnitSystem,
+  prefsFromLegacy,
 } from '@flex/fitness-engine';
 import * as SQLite from 'expo-sqlite';
 import { createId } from './auth';
@@ -34,7 +42,16 @@ export type Profile = {
   weightKg: number | null;
   /** Destination weight for Shape / Strength / Fitness goals. Null = maintain or unset. */
   targetWeightKg: number | null;
+  /** Confirmed goal length in weeks. Null means ongoing, once `timelineChosen` is true. */
+  timelineWeeks: number | null;
+  timelineChosen: boolean;
   unitSystem: 'metric' | 'imperial';
+  weightUnit: WeightUnit;
+  lengthUnit: LengthUnit;
+  distanceUnit: DistanceUnit;
+  volumeUnit: VolumeUnit;
+  massUnit: MassUnit;
+  glucoseUnit: GlucoseUnit;
   experience: Experience | null;
   daysPerWeek: number | null;
   sessionMinutes: number | null;
@@ -167,7 +184,15 @@ CREATE TABLE IF NOT EXISTS profiles (
   height_cm REAL,
   weight_kg REAL,
   target_weight_kg REAL,
+  timeline_weeks INTEGER,
+  timeline_chosen INTEGER NOT NULL DEFAULT 0,
   unit_system TEXT NOT NULL DEFAULT 'metric',
+  weight_unit TEXT NOT NULL DEFAULT 'kg',
+  length_unit TEXT NOT NULL DEFAULT 'cm',
+  distance_unit TEXT NOT NULL DEFAULT 'km',
+  volume_unit TEXT NOT NULL DEFAULT 'ml',
+  mass_unit TEXT NOT NULL DEFAULT 'g',
+  glucose_unit TEXT NOT NULL DEFAULT 'mgdl',
   experience TEXT,
   days_per_week INTEGER,
   session_minutes INTEGER,
@@ -628,6 +653,26 @@ async function ensureProfileColumns(db: Db): Promise<void> {
   if (!names.has('target_weight_kg')) {
     await db.runAsync('ALTER TABLE profiles ADD COLUMN target_weight_kg REAL');
   }
+  if (!names.has('timeline_weeks')) {
+    await db.runAsync('ALTER TABLE profiles ADD COLUMN timeline_weeks INTEGER');
+  }
+  if (!names.has('timeline_chosen')) {
+    await db.runAsync('ALTER TABLE profiles ADD COLUMN timeline_chosen INTEGER NOT NULL DEFAULT 0');
+  }
+  const unitCols: [string, string, string][] = [
+    ['weight_unit', 'kg', 'lb'],
+    ['length_unit', 'cm', 'in'],
+    ['distance_unit', 'km', 'mi'],
+    ['volume_unit', 'ml', 'floz'],
+    ['mass_unit', 'g', 'oz'],
+    ['glucose_unit', 'mgdl', 'mgdl'],
+  ];
+  for (const [column, metric, imperial] of unitCols) {
+    if (!names.has(column)) {
+      await db.runAsync(`ALTER TABLE profiles ADD COLUMN ${column} TEXT NOT NULL DEFAULT '${metric}'`);
+      await db.runAsync(`UPDATE profiles SET ${column} = ? WHERE unit_system = 'imperial'`, imperial);
+    }
+  }
   const nudgeCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(notification_prefs)');
   const nudgeNames = new Set(nudgeCols.map((col) => col.name));
   if (!nudgeNames.has('health')) {
@@ -806,7 +851,15 @@ export function emptyProfile(userId: string): Profile {
     heightCm: null,
     weightKg: null,
     targetWeightKg: null,
+    timelineWeeks: null,
+    timelineChosen: false,
     unitSystem: 'metric',
+    weightUnit: 'kg',
+    lengthUnit: 'cm',
+    distanceUnit: 'km',
+    volumeUnit: 'ml',
+    massUnit: 'g',
+    glucoseUnit: 'mgdl',
     experience: null,
     daysPerWeek: null,
     sessionMinutes: null,
@@ -870,6 +923,27 @@ export async function checkCode(db: Db, email: string, code: string, purpose: st
   return { ok: true };
 }
 
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+}
+
+export function hydrateUnits(row: Record<string, unknown> | Partial<Profile>): Pick<
+  Profile,
+  'unitSystem' | 'weightUnit' | 'lengthUnit' | 'distanceUnit' | 'volumeUnit' | 'massUnit' | 'glucoseUnit'
+> {
+  const unitSystem = (row as { unit_system?: unknown; unitSystem?: unknown }).unit_system === 'imperial' || (row as Profile).unitSystem === 'imperial' ? 'imperial' : 'metric';
+  const fallback = prefsFromLegacy(unitSystem);
+  const prefs = {
+    weightUnit: oneOf((row as { weight_unit?: unknown }).weight_unit ?? (row as Profile).weightUnit, ['kg', 'lb'], fallback.weightUnit),
+    lengthUnit: oneOf((row as { length_unit?: unknown }).length_unit ?? (row as Profile).lengthUnit, ['cm', 'in'], fallback.lengthUnit),
+    distanceUnit: oneOf((row as { distance_unit?: unknown }).distance_unit ?? (row as Profile).distanceUnit, ['km', 'mi'], fallback.distanceUnit),
+    volumeUnit: oneOf((row as { volume_unit?: unknown }).volume_unit ?? (row as Profile).volumeUnit, ['ml', 'floz'], fallback.volumeUnit),
+    massUnit: oneOf((row as { mass_unit?: unknown }).mass_unit ?? (row as Profile).massUnit, ['g', 'oz'], fallback.massUnit),
+    glucoseUnit: oneOf((row as { glucose_unit?: unknown }).glucose_unit ?? (row as Profile).glucoseUnit, ['mgdl', 'mmol'], fallback.glucoseUnit),
+  };
+  return { ...prefs, unitSystem: legacyUnitSystem(prefs) };
+}
+
 export async function getProfile(db: Db, userId: string): Promise<Profile | null> {
   const row = await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM profiles WHERE user_id = ?', userId);
   if (!row) return null;
@@ -882,7 +956,9 @@ export async function getProfile(db: Db, userId: string): Promise<Profile | null
     heightCm: (row.height_cm as number | null) ?? null,
     weightKg: (row.weight_kg as number | null) ?? null,
     targetWeightKg: (row.target_weight_kg as number | null) ?? null,
-    unitSystem: row.unit_system === 'imperial' ? 'imperial' : 'metric',
+    timelineWeeks: typeof row.timeline_weeks === 'number' ? row.timeline_weeks : null,
+    timelineChosen: row.timeline_chosen === 1,
+    ...hydrateUnits(row),
     experience: (row.experience as Experience | null) ?? null,
     daysPerWeek: (row.days_per_week as number | null) ?? null,
     sessionMinutes: (row.session_minutes as number | null) ?? null,
@@ -902,13 +978,17 @@ export async function saveProfile(
   profile: Profile,
   options?: { skipCloud?: boolean },
 ): Promise<void> {
+  const units = hydrateUnits(profile);
   await db.runAsync(
-    `INSERT INTO profiles (user_id, display_name, goal, sex, age_years, height_cm, weight_kg, target_weight_kg, unit_system, experience, days_per_week, session_minutes, equipment_json, limitation_json, conditions_json, medications_json, allergens_json, diet_pattern, onboarding_complete, hide_calories, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO profiles (user_id, display_name, goal, sex, age_years, height_cm, weight_kg, target_weight_kg, timeline_weeks, timeline_chosen, unit_system, weight_unit, length_unit, distance_unit, volume_unit, mass_unit, glucose_unit, experience, days_per_week, session_minutes, equipment_json, limitation_json, conditions_json, medications_json, allergens_json, diet_pattern, onboarding_complete, hide_calories, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
       display_name = excluded.display_name, goal = excluded.goal, sex = excluded.sex, age_years = excluded.age_years,
       height_cm = excluded.height_cm, weight_kg = excluded.weight_kg, target_weight_kg = excluded.target_weight_kg,
+      timeline_weeks = excluded.timeline_weeks, timeline_chosen = excluded.timeline_chosen,
       unit_system = excluded.unit_system,
+      weight_unit = excluded.weight_unit, length_unit = excluded.length_unit, distance_unit = excluded.distance_unit,
+      volume_unit = excluded.volume_unit, mass_unit = excluded.mass_unit, glucose_unit = excluded.glucose_unit,
       experience = excluded.experience, days_per_week = excluded.days_per_week, session_minutes = excluded.session_minutes,
       equipment_json = excluded.equipment_json, limitation_json = excluded.limitation_json,
       conditions_json = excluded.conditions_json, medications_json = excluded.medications_json,
@@ -923,7 +1003,15 @@ export async function saveProfile(
     profile.heightCm,
     profile.weightKg,
     profile.targetWeightKg,
-    profile.unitSystem,
+    profile.timelineWeeks,
+    profile.timelineChosen ? 1 : 0,
+    units.unitSystem,
+    units.weightUnit,
+    units.lengthUnit,
+    units.distanceUnit,
+    units.volumeUnit,
+    units.massUnit,
+    units.glucoseUnit,
     profile.experience,
     profile.daysPerWeek,
     profile.sessionMinutes,
@@ -1177,6 +1265,18 @@ export async function deleteCoachMemoryByKey(db: Db, userId: string, key: string
   const normalized = key.trim().toLowerCase().replace(/\s+/g, '_').slice(0, 64);
   if (!normalized) return;
   await db.runAsync('DELETE FROM coach_memory WHERE user_id = ? AND key = ?', userId, normalized);
+}
+
+export async function getCoachMemoryByKey(db: Db, userId: string, key: string): Promise<string | null> {
+  const normalized = key.trim().toLowerCase().replace(/\s+/g, '_').slice(0, 64);
+  if (!normalized) return null;
+  const row = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM coach_memory WHERE user_id = ? AND key = ?',
+    userId,
+    normalized,
+  );
+  const value = row?.value?.trim() ?? '';
+  return value || null;
 }
 
 /** Clear sticky diet follow-ups once planned slots are matched; otherwise keep a firm nudge. */
@@ -1929,7 +2029,7 @@ export async function addMeasurement(db: Db, userId: string, localDate: string, 
 }
 
 export async function listMeasurements(db: Db, userId: string): Promise<{ id: string; localDate: string; waistCm: number | null; chestCm: number | null; hipsCm: number | null }[]> {
-  const rows = await db.getAllAsync<{ id: string; local_date: string; waist_cm: number | null; chest_cm: number | null; hips_cm: number | null }>('SELECT id, local_date, waist_cm, chest_cm, hips_cm FROM measurements WHERE user_id = ? ORDER BY local_date DESC', userId);
+  const rows = await db.getAllAsync<{ id: string; local_date: string; waist_cm: number | null; chest_cm: number | null; hips_cm: number | null }>('SELECT id, local_date, waist_cm, chest_cm, hips_cm FROM measurements WHERE user_id = ? ORDER BY local_date DESC, created_at DESC', userId);
   return rows.map((row) => ({ id: row.id, localDate: row.local_date, waistCm: row.waist_cm, chestCm: row.chest_cm, hipsCm: row.hips_cm }));
 }
 
@@ -2259,7 +2359,7 @@ export async function upsertCoachMemory(
   input: { kind: string; key: string; value: string; source?: string },
 ): Promise<void> {
   const key = input.key.trim().toLowerCase().replace(/\s+/g, '_').slice(0, 64);
-  const value = input.value.trim().slice(0, 280);
+  const value = input.value.trim().slice(0, key === 'intake_brief' ? 800 : 280);
   if (!key || !value) return;
   const existing = await db.getFirstAsync<{ id: string }>('SELECT id FROM coach_memory WHERE user_id = ? AND key = ?', userId, key);
   const id = existing?.id ?? createId();
@@ -2288,6 +2388,13 @@ export async function seedCoachMemoriesFromProfile(db: Db, profile: Profile): Pr
   if (profile.weightKg) facts.push({ kind: 'goal', key: 'weight_kg', value: String(profile.weightKg) });
   if (profile.targetWeightKg) {
     facts.push({ kind: 'goal', key: 'target_weight_kg', value: String(profile.targetWeightKg) });
+  }
+  if (profile.timelineChosen) {
+    facts.push({
+      kind: 'goal',
+      key: 'timeline',
+      value: profile.timelineWeeks ? `${profile.timelineWeeks} weeks` : 'ongoing',
+    });
   }
   if (profile.experience) facts.push({ kind: 'training', key: 'experience', value: profile.experience });
   if (profile.daysPerWeek) facts.push({ kind: 'training', key: 'days_per_week', value: String(profile.daysPerWeek) });

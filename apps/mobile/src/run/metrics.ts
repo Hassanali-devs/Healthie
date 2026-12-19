@@ -1,3 +1,4 @@
+import { displayDistance, displaySpeed, paceSecForUnit, splitMeters, type DistanceUnit, type LengthUnit } from '@flex/fitness-engine';
 import type { RunLap, RunPoint } from './types';
 
 const EARTH_M = 6_371_000;
@@ -141,7 +142,33 @@ export function formatKm(meters: number, digits = 2): string {
   return (meters / 1000).toFixed(digits);
 }
 
-export function buildAutoLaps(points: RunPoint[], durationMs: number): RunLap[] {
+export function formatDistance(meters: number, unit: DistanceUnit, digits = 2): string {
+  return displayDistance(meters, unit, digits);
+}
+
+export function formatPaceFor(secPerKm: number | null, unit: DistanceUnit): string {
+  if (secPerKm == null) return formatPace(null);
+  return formatPace(paceSecForUnit(secPerKm, unit));
+}
+
+export function formatSpeed(kmh: number, unit: DistanceUnit): string {
+  return displaySpeed(kmh, unit).toFixed(1);
+}
+
+export function speedUnit(unit: DistanceUnit): string {
+  return unit === 'mi' ? 'mph' : 'km/h';
+}
+
+export function paceUnit(unit: DistanceUnit): string {
+  return `/${unit}`;
+}
+
+export function formatElevationGain(meters: number, length: LengthUnit): string {
+  if (meters <= 0) return '—';
+  return length === 'in' ? `+${Math.round(meters * 3.28084)} ft` : `+${Math.round(meters)} m`;
+}
+
+export function buildAutoLaps(points: RunPoint[], durationMs: number, splitM = 1000): RunLap[] {
   if (points.length < 2 || durationMs <= 0) return [];
   const laps: RunLap[] = [];
   let lapStartIdx = 0;
@@ -150,15 +177,15 @@ export function buildAutoLaps(points: RunPoint[], durationMs: number): RunLap[] 
   const totalDist = pathDistanceM(points);
   for (let i = 1; i < points.length; i += 1) {
     cumulative += haversineM(points[i - 1]!, points[i]!);
-    while (cumulative - lapStartDist >= 1000) {
-      const lapEndDist = lapStartDist + 1000;
+    while (cumulative - lapStartDist >= splitM) {
+      const lapEndDist = lapStartDist + splitM;
       const fraction = totalDist > 0 ? lapEndDist / totalDist : 0;
       const elapsed = Math.round(durationMs * fraction);
       const prevElapsed = laps.length ? laps[laps.length - 1]!.durationMs : 0;
       const lapMs = Math.max(0, elapsed - prevElapsed);
       laps.push({
         index: laps.length + 1,
-        distanceM: 1000,
+        distanceM: splitM,
         durationMs: lapMs,
         paceSecPerKm: lapMs > 0 ? lapMs / 1000 : null,
         recordedAt: points[i]!.recordedAt,
@@ -171,11 +198,16 @@ export function buildAutoLaps(points: RunPoint[], durationMs: number): RunLap[] 
   return laps;
 }
 
-export function goalLabel(kind: 'open' | 'distance' | 'time', value: number | null): string {
+export function goalLabel(kind: 'open' | 'distance' | 'time', value: number | null, unit: DistanceUnit = 'km'): string {
   if (kind === 'open' || value == null) return 'Open run';
-  if (kind === 'distance') return `${value} km`;
+  if (kind === 'distance') {
+    const shown = unit === 'mi' ? Number((value / 1.609344).toFixed(2)) : value;
+    return `${shown} ${unit}`;
+  }
   return `${Math.round(value)} min`;
 }
+
+export { splitMeters };
 
 export function runTitleFrom(distanceM: number, localDate: string): string {
   const km = distanceM / 1000;

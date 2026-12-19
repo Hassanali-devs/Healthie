@@ -84,19 +84,35 @@ export function useChapterCard(chapters: Chapter[], active: number, enabled: boo
   return card;
 }
 
+/** How much of `below` shows at the bottom of the first viewport, so people know to scroll. */
+const BELOW_PEEK = 78;
+
 /** Leave the current route the same way the stack header does. */
 export function leaveStage() {
   if (router.canGoBack()) router.back();
   else router.replace('/(tabs)/today');
 }
 
-type StageProps = {
+/** Where a custom backdrop has room to work, in stage coordinates. */
+export type StageFrame = {
+  /** Clear space between the top bar and the copy, or beside the copy on wide screens. */
+  hero: { x: number; y: number; width: number; height: number };
+  /** Top-left corner of the copy. */
+  copy: { x: number; y: number };
+};
+
+type StageScene =
   /** Lifestyle PhotoKey or a FLEX exercise still id. */
-  photo: PhotoKey | string;
+  | { photo: PhotoKey | string; backdrop?: undefined }
+  /** Draws its own scene in place of a photo, once the copy has been measured. */
+  | { photo?: undefined; backdrop: (frame: StageFrame) => ReactNode };
+
+type StageProps = StageScene & {
   chapters: Chapter[];
   active: number;
   step?: { index: number; count: number };
-  copy: Copy;
+  /** Leave out when the children bring their own headline. */
+  copy?: Copy;
   echo?: string[];
   /** Back arrow, Android hardware back and (when not at the first beat) the swipe gesture all route here. */
   onBack: () => void;
@@ -119,11 +135,14 @@ type StageProps = {
   topAccessory?: ReactNode;
   footer: ReactNode;
   children?: ReactNode;
+  /** Secondary content such as past entries. Sits under the first viewport, so the photo and control stay clear. */
+  below?: ReactNode;
 };
 
 /** Full-bleed cinematic stage: a living photo that follows the story, a chapter rail, mirrored copy and one control. */
 export function Stage({
   photo,
+  backdrop,
   chapters,
   active,
   step,
@@ -137,10 +156,13 @@ export function Stage({
   topAccessory,
   footer,
   children,
+  below,
 }: StageProps) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const { width, dual, gutter, column } = useStageMetrics();
+  const { width, height, dual, gutter, column } = useStageMetrics();
+  const [copyY, setCopyY] = useState<number | null>(null);
+  const [viewport, setViewport] = useState(0);
   const backRef = useRef(onBack);
   const card = useChapterCard(chapters, active, chapterCard);
   const chrome = useCue(60, 520);
@@ -171,10 +193,22 @@ export function Stage({
   );
 
   const lead = dual ? width * 0.5 : 0;
+  const barBottom = insets.top + 54;
+
+  function scene() {
+    if (!backdrop) return <Backdrop photo={photo} quiet={quiet} />;
+    if (copyY === null) return null;
+    return backdrop({
+      hero: dual
+        ? { x: 0, y: barBottom, width: lead, height: height - barBottom - insets.bottom }
+        : { x: 0, y: barBottom, width, height: copyY },
+      copy: { x: lead, y: barBottom + copyY },
+    });
+  }
 
   return (
     <View style={styles.root}>
-      <Backdrop photo={photo} quiet={quiet} />
+      {scene()}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
         <Animated.View style={[{ paddingTop: insets.top + 6, paddingHorizontal: gutter }, chromeStyle]}>
           <View style={styles.topBar}>
@@ -204,13 +238,18 @@ export function Stage({
             contentAnchor === 'top' ? styles.bodyTop : null,
             { paddingLeft: gutter + lead, paddingRight: gutter },
           ]}
+          onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={{ width: '100%', maxWidth: column }}>
-            <MirrorCopy copy={copy} echo={echo} />
+          <View
+            style={[{ width: '100%', maxWidth: column }, below ? { minHeight: Math.max(0, viewport - BELOW_PEEK), justifyContent: 'flex-end' } : null]}
+            onLayout={backdrop ? (event) => setCopyY(event.nativeEvent.layout.y) : undefined}
+          >
+            {copy ? <MirrorCopy copy={copy} echo={echo} /> : null}
             {children}
           </View>
+          {below ? <View style={{ width: '100%', maxWidth: column }}>{below}</View> : null}
         </ScrollView>
         <Animated.View style={[{ paddingLeft: gutter + lead, paddingRight: gutter, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 16) }, footerStyle]}>
           <View style={{ width: '100%', maxWidth: column }}>{footer}</View>

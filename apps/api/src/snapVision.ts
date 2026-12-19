@@ -17,7 +17,7 @@ Analyze the photo and return ONLY JSON with this shape:
   "kind":"meal|drink|packaged_product|nutrition_label|menu|grocery_shelf|not_food|unclear",
   "title":"short name",
   "confidence":"low|medium|high",
-  "items":[{"name":"string","grams":number,"per100g":{"kcal":number,"proteinG":number,"carbsG":number,"fatG":number},"confidence":"low|medium|high"}],
+  "items":[{"name":"string","grams":number,"per100g":{"kcal":number,"proteinG":number,"carbsG":number,"fatG":number,"sugarG":number,"saltG":number},"confidence":"low|medium|high"}],
   "allergensLikely":["string"],
   "coachRemark":"1-3 sentences for this person using their profile",
   "memoryUpdates":[{"key":"string","value":"string","kind":"preference|goal|limits|note"}]
@@ -27,7 +27,7 @@ Identity:
 - Identify what is actually in the photo: plated meals, drinks, packaged products, nutrition labels, menus, grocery shelves, or not food.
 - Prefer real dish names (e.g. "chicken curry") over generic labels.
 - Split into edible components when a plate has distinct foods (protein, carb, veg, sauce).
-- For packaged products / labels: read visible nutrition and serving size when possible.
+- For packaged products / labels: read visible nutrition and serving size when possible, including sugar and salt (or sodium).
 - For grocery shelves / menus: summarize notable items; items[] may be empty or a few highlights.
 - If not food, kind=not_food and items=[].
 
@@ -51,6 +51,8 @@ Portion estimation (critical — be stable across camera angles):
 - Do NOT count the whole family platter as one person's meal unless it is clearly a single personal bowl/plate.
 - Hidden oil/sauce: keep fat modest unless oil pooling is obvious; lower item confidence when grease is hard to see.
 - per100g must be realistic for that cooked food (e.g. plain cooked rice ~130 kcal/100g, not 300+). Macros should roughly match calories (4P+4C+9F).
+- Always estimate sugarG (total sugars, grams per 100g) and saltG (salt, grams per 100g — not sodium). If a label shows sodium, saltG ≈ sodium grams × 2.5 (sodium mg × 0.0025).
+- Typical anchors per 100g cooked: plain rice/chicken/fish/veg sugar ~0–1 g and salt ~0–0.3 g; fruit sugar often 8–16 g; soda/juice sugar often 8–12 g; curry/dal/soup salt often 0.6–1.2 g; chips/soy/pickles/processed meat salt often 1.5–3 g. Sugar cannot reasonably exceed carbsG.
 
 Confidence:
 - high: clear food + readable scale cues (plate rim, hand, label text) and typical portion.
@@ -61,6 +63,7 @@ Confidence:
 Safety & coach:
 - Never invent wearable/lab values. Never give medication dosing advice.
 - Use the profile (conditions, allergens, diet, today's totals) when writing coachRemark.
+- Always mention estimated sugar and salt in coachRemark. If sugar or salt is high, warn clearly — especially when diabetes/prediabetes or high blood pressure is on the profile. If sugar or salt is low, say that is a good thing.
 - Portions are estimates — say so briefly in coachRemark when confidence is not high.`;
 
 export async function analyzeSnap(
@@ -108,13 +111,13 @@ function sampleSnap(profile?: SnapProfileContext): SnapResult {
     {
       name: 'Chicken breast, cooked',
       grams: 140,
-      per100g: { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6 },
+      per100g: { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6, sugarG: 0, saltG: 0.18 },
       confidence: 'medium',
     },
     {
       name: 'Cooked white rice',
       grams: 160,
-      per100g: { kcal: 130, proteinG: 2.7, carbsG: 28.2, fatG: 0.3 },
+      per100g: { kcal: 130, proteinG: 2.7, carbsG: 28.2, fatG: 0.3, sugarG: 0.1, saltG: 0.05 },
       confidence: 'medium',
     },
   ];
@@ -252,7 +255,17 @@ function mapModelContent(
     items?: {
       name?: string;
       grams?: number;
-      per100g?: { kcal?: number; proteinG?: number; carbsG?: number; fatG?: number };
+      per100g?: {
+        kcal?: number;
+        proteinG?: number;
+        carbsG?: number;
+        fatG?: number;
+        sugarG?: number;
+        saltG?: number;
+        sugarsG?: number;
+        sodiumG?: number;
+        sodiumMg?: number;
+      };
       confidence?: string;
     }[];
     allergensLikely?: string[];
@@ -292,6 +305,7 @@ function mapModelContent(
         proteinG: Number(item.per100g?.proteinG ?? 0),
         carbsG: Number(item.per100g?.carbsG ?? 0),
         fatG: Number(item.per100g?.fatG ?? 0),
+        ...sugarSaltFromModel(item.per100g),
       },
       confidence: normalizeConfidence(item.confidence),
     }))
@@ -372,11 +386,15 @@ export async function lookupBarcodeProduct(
     const p = json.product;
     const name = [p.brands, p.product_name].filter(Boolean).join(' ') || `Product ${code}`;
     const n = p.nutriments ?? {};
+    const saltFromSodium =
+      optionalNumber(n.sodium_100g) != null ? Number(n.sodium_100g) * 2.5 : undefined;
     const per100g = {
       kcal: Number(n['energy-kcal_100g'] ?? n.energy_kcal_100g ?? 0),
       proteinG: Number(n.proteins_100g ?? 0),
       carbsG: Number(n.carbohydrates_100g ?? 0),
       fatG: Number(n.fat_100g ?? 0),
+      sugarG: optionalNumber(n.sugars_100g),
+      saltG: optionalNumber(n.salt_100g) ?? saltFromSodium,
     };
     const serving = Number(p.serving_quantity ?? 100) || 100;
     const allergens = (p.allergens_tags ?? []).map((tag) => tag.replace(/^en:/, '').replace(/-/g, ' '));
@@ -480,6 +498,33 @@ function normalizeKind(value?: string): SnapKind {
 function normalizeConfidence(value?: string): 'low' | 'medium' | 'high' {
   if (value === 'high' || value === 'medium' || value === 'low') return value;
   return 'low';
+}
+
+function optionalNumber(value: unknown): number | undefined {
+  if (value == null || value === '') return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function sugarSaltFromModel(per100g?: {
+  sugarG?: number;
+  saltG?: number;
+  sugarsG?: number;
+  sodiumG?: number;
+  sodiumMg?: number;
+}): { sugarG?: number; saltG?: number } {
+  const sugarG = optionalNumber(per100g?.sugarG) ?? optionalNumber(per100g?.sugarsG);
+  const saltDirect = optionalNumber(per100g?.saltG);
+  const sodiumG = optionalNumber(per100g?.sodiumG);
+  const sodiumMg = optionalNumber(per100g?.sodiumMg);
+  const saltG =
+    saltDirect ??
+    (sodiumG != null ? sodiumG * 2.5 : undefined) ??
+    (sodiumMg != null ? sodiumMg * 0.0025 : undefined);
+  return {
+    ...(sugarG != null ? { sugarG } : {}),
+    ...(saltG != null ? { saltG } : {}),
+  };
 }
 
 function mapMemory(updates?: { key?: string; value?: string; kind?: string }[]) {

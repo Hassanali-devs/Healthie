@@ -6,7 +6,8 @@ import { RunChrome, RunIconButton } from '@/src/run/components/RunChrome';
 import { RunMap } from '@/src/run/components/RunMap';
 import { RunMark } from '@/src/run/components/RunMark';
 import { getRunDetail } from '@/src/run/db';
-import { formatClockHms, formatKm, formatPace, paceSecPerKm } from '@/src/run/metrics';
+import { formatClockHms, formatDistance, formatElevationGain, formatPaceFor, formatSpeed, paceSecPerKm, paceUnit, speedUnit } from '@/src/run/metrics';
+import { unitsOf } from '@/src/units/prefs';
 import { runTokens } from '@/src/run/tokens';
 import type { RunSessionDetail } from '@/src/run/types';
 import { useApp } from '@/src/state/app';
@@ -18,7 +19,9 @@ type Tab = 'overview' | 'splits';
 
 export default function RunDetail() {
   const theme = useTheme();
-  const { db } = useApp();
+  const { db, profile } = useApp();
+  const unit = unitsOf(profile).distanceUnit;
+  const lengthUnit = unitsOf(profile).lengthUnit;
   const params = useLocalSearchParams<{ id?: string }>();
   const [detail, setDetail] = useState<RunSessionDetail | null>(null);
   const [tab, setTab] = useState<Tab>('overview');
@@ -64,7 +67,7 @@ export default function RunDetail() {
 
   const share = async () => {
     await Share.share({
-      message: `FLEX ${indoor ? 'indoor run' : 'run'} · ${formatKm(detail.distanceM)} km in ${formatClockHms(detail.durationMs)} · ${formatPace(pace)} /km`,
+      message: `FLEX ${indoor ? 'indoor run' : 'run'} · ${formatDistance(detail.distanceM, unit)} ${unit} in ${formatClockHms(detail.durationMs)} · ${formatPaceFor(pace, unit)} ${paceUnit(unit)}`,
     });
   };
 
@@ -91,7 +94,7 @@ export default function RunDetail() {
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.indoorEyebrow}>INDOOR RUN · NO GPS</Text>
-            <Text style={[styles.indoorBig, { color: theme.ink }]}>{avgKmh > 0 ? avgKmh.toFixed(1) : '—'} <Text style={{ fontSize: 15, color: theme.muted }}>km/h avg</Text></Text>
+            <Text style={[styles.indoorBig, { color: theme.ink }]}>{avgKmh > 0 ? formatSpeed(avgKmh, unit) : '—'} <Text style={{ fontSize: 15, color: theme.muted }}>{speedUnit(unit)} avg</Text></Text>
             <Text style={{ color: theme.muted, fontSize: 12, marginTop: 2 }}>Distance from {sourceLabel.toLowerCase()}</Text>
           </View>
         </View>
@@ -141,14 +144,14 @@ export default function RunDetail() {
 
       {tab === 'overview' ? (
         <View style={styles.grid}>
-          <Stat label="Distance" value={`${formatKm(detail.distanceM)} km`} />
+          <Stat label="Distance" value={`${formatDistance(detail.distanceM, unit)} ${unit}`} />
           <Stat label="Time" value={formatClockHms(detail.durationMs)} />
-          <Stat label="Avg pace" value={`${formatPace(pace)} /km`} />
+          <Stat label="Avg pace" value={`${formatPaceFor(pace, unit)} ${paceUnit(unit)}`} />
           <Stat label="Energy" value={`${Math.round(detail.calories)} kcal · est.`} />
           {indoor ? (
             <Stat label="Steps" value={detail.steps > 0 ? detail.steps.toLocaleString('en-US') : '—'} />
           ) : (
-            <Stat label="Elevation" value={detail.elevGainM > 0 ? `+${Math.round(detail.elevGainM)} m` : '—'} />
+            <Stat label="Elevation" value={formatElevationGain(detail.elevGainM, lengthUnit)} />
           )}
           <Stat label="Heart rate" value={detail.avgHr ? `${Math.round(detail.avgHr)} bpm` : '—'} />
           <Stat label="Date" value={detail.localDate} />
@@ -161,16 +164,16 @@ export default function RunDetail() {
               const isFastest = fastest?.index === lap.index;
               return (
                 <View key={lap.index} style={styles.splitRow}>
-                  <Text style={{ color: theme.muted, width: 48 }}>{lap.index} km</Text>
+                  <Text style={{ color: theme.muted, width: 48 }}>{lap.index} {unit}</Text>
                   <Text style={{ color: isFastest ? theme.primary : theme.ink, fontWeight: '800', flex: 1 }}>
-                    {formatPace(lap.paceSecPerKm)} /km
+                    {formatPaceFor(lap.paceSecPerKm, unit)} {paceUnit(unit)}
                   </Text>
                   <Text style={{ color: theme.muted }}>{formatClockHms(lap.durationMs)}</Text>
                 </View>
               );
             })
           ) : (
-            <Text style={{ color: theme.muted }}>No 1 km splits for this run.</Text>
+            <Text style={{ color: theme.muted }}>No 1 {unit} splits for this run.</Text>
           )}
         </View>
       )}

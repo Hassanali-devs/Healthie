@@ -331,6 +331,8 @@ export type EnergyInput = {
   goal: 'strength' | 'fitness' | 'composition' | 'consistency';
   /** Optional destination weight from onboarding — shapes deficit / surplus size. */
   targetWeightKg?: number | null;
+  /** Confirmed goal length in weeks. Null or omitted means the goal stays ongoing. */
+  timelineWeeks?: number | null;
   pregnant?: boolean;
   breastfeeding?: boolean;
   eatingDisorderRisk?: boolean;
@@ -340,6 +342,15 @@ export type EnergyInput = {
 export type EnergyEstimate =
   | { status: 'estimate'; bmr: number; tdee: number; suggestedKcal: number | null; proteinG: number | null; note: string }
   | { status: 'unavailable'; reason: string };
+
+/** Steady pace used only as a suggestion. The person still confirms the timeline. */
+export function suggestedGoalWeeks(weightKg?: number | null, targetWeightKg?: number | null): number | null {
+  if (!weightKg || !targetWeightKg) return null;
+  const delta = Math.abs(targetWeightKg - weightKg);
+  if (delta < 0.5) return null;
+  const perWeek = targetWeightKg < weightKg ? 0.5 : 0.25;
+  return Math.min(52, Math.max(4, Math.ceil(delta / perWeek)));
+}
 
 export function estimateAdultEnergy(input: EnergyInput): EnergyEstimate {
   if (input.ageYears < 18) return { status: 'unavailable', reason: 'Energy targets are not calculated for anyone under 18.' };
@@ -365,16 +376,38 @@ export function estimateAdultEnergy(input: EnergyInput): EnergyEstimate {
     suggestedKcal = null;
     note = 'No calorie target. You can log food without a number to hit.';
   } else if (hasTarget && deltaKg < 0) {
-    // Aiming lower — modest deficit, larger gaps get a bit more (capped).
-    const pct = Math.min(0.18, Math.max(0.08, Math.abs(deltaKg) / Math.max(input.weightKg, 1) * 0.9));
-    const deficit = roundTo(tdee * (1 - pct), 0);
     const floor = roundTo(bmr * 1.2, 0);
-    suggestedKcal = Math.max(deficit, floor);
-    note = `Aiming for ${target} kg from ${input.weightKg} kg (~${Math.abs(deltaKg)} kg). A steady deficit, kept above 1.2× estimated BMR. Not medical advice.`;
+    const weeks = input.timelineWeeks && input.timelineWeeks > 0 ? input.timelineWeeks : null;
+    if (weeks) {
+      const askedPerWeek = Math.abs(deltaKg) / weeks;
+      const capPerWeek = Math.min(0.75, input.weightKg * 0.01);
+      const pace = Math.min(askedPerWeek, capPerWeek);
+      const dailyShift = (pace * 7700) / 7;
+      suggestedKcal = Math.max(roundTo(tdee - dailyShift, 0), floor);
+      note =
+        askedPerWeek > capPerWeek + 0.01
+          ? `Aiming for ${target} kg from ${input.weightKg} kg over ${weeks} weeks. Fuel stays at a safer pace, kept above 1.2× estimated BMR. Not medical advice.`
+          : `Aiming for ${target} kg from ${input.weightKg} kg over ${weeks} weeks. A steady deficit matched to that timeline, kept above 1.2× estimated BMR. Not medical advice.`;
+    } else {
+      // Ongoing goal — modest deficit, larger gaps get a bit more (capped).
+      const pct = Math.min(0.18, Math.max(0.08, Math.abs(deltaKg) / Math.max(input.weightKg, 1) * 0.9));
+      const deficit = roundTo(tdee * (1 - pct), 0);
+      suggestedKcal = Math.max(deficit, floor);
+      note = `Aiming for ${target} kg from ${input.weightKg} kg (~${Math.abs(deltaKg)} kg), with no end date. A steady deficit, kept above 1.2× estimated BMR. Not medical advice.`;
+    }
   } else if (hasTarget && deltaKg > 0 && (input.goal === 'strength' || input.goal === 'fitness')) {
-    const surplus = roundTo(tdee * 1.08, 0);
-    suggestedKcal = Math.min(surplus, 4500);
-    note = `Aiming for ${target} kg from ${input.weightKg} kg (~+${deltaKg} kg). A light surplus on top of maintenance. Not medical advice.`;
+    const weeks = input.timelineWeeks && input.timelineWeeks > 0 ? input.timelineWeeks : null;
+    if (weeks) {
+      const askedPerWeek = deltaKg / weeks;
+      const pace = Math.min(askedPerWeek, 0.35);
+      const dailyShift = (pace * 7700) / 7;
+      suggestedKcal = Math.min(roundTo(tdee + dailyShift, 0), 4500);
+      note = `Aiming for ${target} kg from ${input.weightKg} kg over ${weeks} weeks. A light surplus matched to that timeline. Not medical advice.`;
+    } else {
+      const surplus = roundTo(tdee * 1.08, 0);
+      suggestedKcal = Math.min(surplus, 4500);
+      note = `Aiming for ${target} kg from ${input.weightKg} kg (~+${deltaKg} kg), with no end date. A light surplus on top of maintenance. Not medical advice.`;
+    }
   } else if (input.goal === 'composition') {
     const deficit = roundTo(tdee * 0.9, 0);
     const floor = roundTo(bmr * 1.2, 0);

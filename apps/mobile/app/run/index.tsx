@@ -22,7 +22,8 @@ import {
 } from '@/src/run/components/Cinematic';
 import { RunMark } from '@/src/run/components/RunMark';
 import { getActiveRun } from '@/src/run/db';
-import { formatClockHms, formatKm } from '@/src/run/metrics';
+import { formatClockHms, formatDistance } from '@/src/run/metrics';
+import { unitsOf } from '@/src/units/prefs';
 import { useRunStore } from '@/src/run/store';
 import { useApp } from '@/src/state/app';
 import { PressScale } from '@/src/ui/motion';
@@ -30,7 +31,8 @@ import { PressScale } from '@/src/ui/motion';
 export default function RunHub() {
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
+  const unit = unitsOf(profile).distanceUnit;
   const [activeId, setActiveId] = useState<string | null>(null);
   const status = useRunStore((s) => s.status);
   const distanceM = useRunStore((s) => s.distanceM);
@@ -112,8 +114,8 @@ export default function RunHub() {
                   </Text>
                   {inMemory ? (
                     <Text style={styles.liveStats}>
-                      {formatKm(distanceM)}
-                      <Text style={styles.liveUnit}> KM</Text>
+                      {formatDistance(distanceM, unit)}
+                      <Text style={styles.liveUnit}> {unit.toUpperCase()}</Text>
                       <Text style={styles.liveTime}>  ·  {formatClockHms(durationMs)}</Text>
                     </Text>
                   ) : (

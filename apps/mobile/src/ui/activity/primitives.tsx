@@ -55,7 +55,7 @@ export const metricTone: Record<MetricTone, { color: string; symbol: SFSymbol; m
   distance: { color: '#B6F24A', symbol: 'map.fill', mark: 'runner' },
   glucose: { color: '#B79CFF', symbol: 'drop.fill', mark: 'nutrition' },
   fuel: { color: '#C7FF32', symbol: 'fork.knife', mark: 'nutrition' },
-  water: { color: '#4DB8FF', symbol: 'drop.fill', mark: 'timer' },
+  water: { color: '#4DB8FF', symbol: 'drop.fill', mark: 'water' },
   streak: { color: '#FF8A3D', symbol: 'flame.fill', mark: 'flame' },
   workouts: { color: '#C7FF32', symbol: 'dumbbell.fill', mark: 'runner' },
   trophy: { color: '#FFD45C', symbol: 'trophy.fill', mark: 'target' },

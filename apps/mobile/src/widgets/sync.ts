@@ -11,6 +11,7 @@ import {
   type StoredPlan,
 } from '@/src/data/db';
 import { currentWeek, greeting, todayISO, weekdayIndex } from '@/src/data/dates';
+import { formatWater, unitsOf } from '@/src/units/prefs';
 import { getStreakSnapshot } from '@/src/gamification';
 
 type Db = SQLite.SQLiteDatabase;
@@ -103,7 +104,7 @@ export async function refreshHomeWidgets(
     const hideCalories = !!(profile?.hideCalorieTargets || targets?.hideCalories);
     const planned = plan?.plan.days.filter((item) => item.kind === 'training').length ?? 0;
     const weekProgress = planned > 0 ? `${completed}/${planned} this week` : `${completed} sessions this week`;
-    const waterLiters = (water.total / 1000).toFixed(1);
+    const waterShown = formatWater(water.total, unitsOf(profile).volumeUnit);
     const kcalTarget = targets?.kcal ?? 0;
     const progress = hideCalories
       ? Math.min(1, meals.length / 3)
@@ -142,7 +143,7 @@ export async function refreshHomeWidgets(
       proteinLabel: formatMacro(totals.proteinG, targets?.proteinG, 'P'),
       carbsLabel: formatMacro(totals.carbsG, targets?.carbsG, 'C'),
       fatLabel: formatMacro(totals.fatG, targets?.fatG, 'F'),
-      waterLabel: `${waterLiters} L water`,
+      waterLabel: `${waterShown} water`,
       progress,
       hideCalories,
       mealsLogged: meals.length,

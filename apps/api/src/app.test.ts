@@ -59,8 +59,12 @@ describe('api', () => {
     const body = response.json();
     expect(body.kind).toBe('meal');
     expect(body.items.length).toBeGreaterThan(0);
+    expect(body.items[0].per100g.sugarG).toBeGreaterThanOrEqual(0);
+    expect(body.items[0].per100g.saltG).toBeGreaterThanOrEqual(0);
     expect(body.verdict?.rating).toBeTruthy();
     expect(body.coachRemark).toBeTruthy();
+    expect(String(body.coachRemark).toLowerCase()).toMatch(/sugar/);
+    expect(String(body.coachRemark).toLowerCase()).toMatch(/salt/);
     expect(typeof body.shouldAutoLog).toBe('boolean');
     await app.close();
   });

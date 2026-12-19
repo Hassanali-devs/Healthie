@@ -40,6 +40,7 @@ import {
 } from './db';
 import { currentWeek, todayISO } from './dates';
 import { GOAL_LABEL } from '@/src/ui/cinematic';
+import { formatGlucoseLabel, unitsOf } from '@/src/units/prefs';
 
 export async function buildCoachContext(input: {
   db: SQLite.SQLiteDatabase;
@@ -212,9 +213,9 @@ export async function buildCoachContext(input: {
     },
     latestGlucoseLabel:
       glucoseAgg && glucoseAgg.value > 0
-        ? `${Math.round(glucoseAgg.value)} mg/dL`
+        ? formatGlucoseLabel(glucoseAgg.value, unitsOf(profile).glucoseUnit)
         : glucose
-          ? `${Math.round(glucose.mgDl)} mg/dL`
+          ? formatGlucoseLabel(glucose.mgDl, unitsOf(profile).glucoseUnit)
           : null,
     latestBpLabel: bp ? `${bp.systolic}/${bp.diastolic}` : null,
     latestSleepLabel:

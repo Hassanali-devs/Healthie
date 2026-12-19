@@ -1,4 +1,4 @@
-import { sessionVolumeKg } from '@flex/fitness-engine';
+import { displayWeight, sessionVolumeKg } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -16,7 +16,8 @@ import { useTheme } from '@/src/ui/theme';
 export default function Summary() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
+  const unit = (profile?.weightUnit ?? (profile?.unitSystem === 'imperial' ? 'lb' : 'kg')) === 'lb' ? 'imperial' : 'metric';
   const [session, setSession] = useState<SessionRecord | null>(null);
   const [unlocks, setUnlocks] = useState<UnlockResult[]>([]);
   const [showCelebration, setShowCelebration] = useState(false);
@@ -49,7 +50,7 @@ export default function Summary() {
       <Card>
         <Text style={{ color: theme.ink, fontSize: 24, fontWeight: '900', fontStyle: 'italic' }}>{session?.label}</Text>
         <Text style={{ color: theme.muted, marginTop: 8 }}>
-          {sets.length} completed sets · {volume} kg volume
+          {sets.length} completed sets · {displayWeight(volume, unit)} {unit === 'imperial' ? 'lb' : 'kg'} volume
         </Text>
       </Card>
 

@@ -28,6 +28,14 @@ export function formatLongDate(iso: string): string {
   return date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 }
 
+/** "Today", or a compact "19 Dec". */
+export function formatShortDate(iso: string): string {
+  if (iso === todayISO()) return 'Today';
+  const [year, month, day] = iso.split('-').map(Number);
+  const date = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
 export function weekdayIndex(iso = todayISO()): number {
   const [year, month, day] = iso.split('-').map(Number);
   const utc = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));

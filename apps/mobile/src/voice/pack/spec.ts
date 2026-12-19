@@ -59,7 +59,7 @@ function pool(key: string, rows: Raw[]): Template[] {
   return rows.map((row, index) => {
     const id = `${key}.${index}`;
     if (typeof row === 'string') return { id, t: row };
-    return { id, t: row[0], if: row[1].length ? row[1] : undefined, not: row[2] };
+    return { id, t: row[0], if: row[1]?.length ? row[1] : undefined, not: row[2] };
   });
 }
 
@@ -369,7 +369,8 @@ export const POOLS: Record<VoiceEvent, Template[]> = {
     'Run started! Settle into your pace.',
     "We're off! Relax the shoulders, light feet.",
     "Let's run! Find your rhythm first.",
-    "And we're moving! Easy first kilometer.",
+    ["And we're moving! Easy first kilometer.", [], ['mi']],
+    ["And we're moving! Easy first mile.", ['mi']],
     'Here we go! Smooth and steady.',
     "Run's on! Breathe easy, build into it.",
     'Go! Start comfortable, finish strong.',
@@ -583,6 +584,9 @@ export const WORDS: Record<string, string> = {
   'w.kilometer': 'kilometer.',
   'w.kilometers': 'kilometers.',
   'w.kilometerWord': 'Kilometer',
+  'w.mile': 'mile.',
+  'w.miles': 'miles.',
+  'w.mileWord': 'Mile',
   'w.thisExercise': 'This exercise.',
   'w.nextExercise': 'Next exercise.',
   'w.firstUp': 'First up,',
@@ -619,6 +623,7 @@ function buildFactClips(): Record<string, string> {
   for (let s = LIMITS.holdMin; s <= LIMITS.holdMax; s += 5) clips[`hold.${s}`] = `Hold for ${s} seconds.`;
   for (let s = LIMITS.restMin; s <= LIMITS.restMax; s += 15) clips[`rest.${s}`] = restPhrase(s);
   for (let km = 1; km <= LIMITS.kmClips; km += 1) clips[`km.${km}`] = `Kilometer ${km}.`;
+  for (let mi = 1; mi <= LIMITS.kmClips; mi += 1) clips[`mi.${mi}`] = `Mile ${mi}.`;
   for (let n = 1; n <= LIMITS.repsClips; n += 1) clips[`reps.${n}`] = `${n} ${n === 1 ? 'rep' : 'reps'}!`;
   for (let s = 5; s <= LIMITS.holdMax; s += 5) clips[`secs.${s}`] = `${s} seconds!`;
   for (let n = 1; n <= 10; n += 1) clips[`more.${n}`] = `That's ${n} more than last set!`;

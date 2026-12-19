@@ -9,7 +9,9 @@ import { RunChrome } from '@/src/run/components/RunChrome';
 import { RunMap } from '@/src/run/components/RunMap';
 import { RunMark } from '@/src/run/components/RunMark';
 import { correctIndoorDistance, getRunDetail, saveRunPrefs } from '@/src/run/db';
-import { formatClockHms, formatKm, formatPace, goalLabel, paceSecPerKm } from '@/src/run/metrics';
+import { distanceToMeters } from '@flex/fitness-engine';
+import { formatClockHms, formatDistance, formatElevationGain, formatPaceFor, formatSpeed, goalLabel, paceSecPerKm, paceUnit } from '@/src/run/metrics';
+import { unitsOf } from '@/src/units/prefs';
 import type { RunSessionDetail } from '@/src/run/types';
 import { useRunStore } from '@/src/run/store';
 import { useApp } from '@/src/state/app';
@@ -20,7 +22,9 @@ import { useTheme } from '@/src/ui/theme';
 export default function RunComplete() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
+  const unit = unitsOf(profile).distanceUnit;
+  const lengthUnit = unitsOf(profile).lengthUnit;
   const [editing, setEditing] = useState(false);
   const [draftKm, setDraftKm] = useState('');
   const [calibrated, setCalibrated] = useState<number | null>(null);
@@ -42,7 +46,7 @@ export default function RunComplete() {
   }
 
   const pace = paceSecPerKm(detail.distanceM, detail.durationMs);
-  const goal = goalLabel(detail.goalKind, detail.goalValue);
+  const goal = goalLabel(detail.goalKind, detail.goalValue, unit);
   const alreadySaved = params.saved === '1';
 
   const indoor = detail.kind === 'indoor';
@@ -55,18 +59,19 @@ export default function RunComplete() {
         : 'Treadmill speed';
 
   const openEdit = () => {
-    setDraftKm(formatKm(detail.distanceM));
+    setDraftKm(formatDistance(detail.distanceM, unit));
     setEditing(true);
   };
 
   const saveDistance = async () => {
-    const km = Number(draftKm.replace(',', '.'));
-    if (!db || !Number.isFinite(km) || km <= 0 || km > 100) return;
+    const shown = Number(draftKm.replace(',', '.'));
+    const meters = distanceToMeters(shown, unit);
+    if (!db || !Number.isFinite(shown) || shown <= 0 || meters > 100_000) return;
     Keyboard.dismiss();
     const wasSensor = detail.distanceSource === 'sensor';
-    const next = await correctIndoorDistance(db, detail.id, km * 1000);
+    const next = await correctIndoorDistance(db, detail.id, meters);
     if (wasSensor && account && detail.steps > 50) {
-      const stride = Math.max(0.4, Math.min(2, (km * 1000) / detail.steps));
+      const stride = Math.max(0.4, Math.min(2, meters / detail.steps));
       await saveRunPrefs(db, account.id, { strideM: Math.round(stride * 100) / 100 });
       setCalibrated(Math.round(stride * 100) / 100);
     }
@@ -75,7 +80,7 @@ export default function RunComplete() {
   };
 
   const share = async () => {
-    const message = `FLEX ${indoor ? 'indoor run' : 'run'} · ${formatKm(detail.distanceM)} km in ${formatClockHms(detail.durationMs)} · ${formatPace(pace)} /km`;
+    const message = `FLEX ${indoor ? 'indoor run' : 'run'} · ${formatDistance(detail.distanceM, unit)} ${unit} in ${formatClockHms(detail.durationMs)} · ${formatPaceFor(pace, unit)} ${paceUnit(unit)}`;
     await Share.share({ message });
   };
 
@@ -102,14 +107,14 @@ export default function RunComplete() {
       </View>
 
       <Text style={styles.bigDistance}>
-        {formatKm(detail.distanceM)}
-        <Text style={styles.bigUnit}> KM</Text>
+        {formatDistance(detail.distanceM, unit)}
+        <Text style={styles.bigUnit}> {unit.toUpperCase()}</Text>
       </Text>
 
       <Glass style={styles.stats}>
         <HeroStat value={formatClockHms(detail.durationMs)} label="Time" />
         <View style={[styles.vdiv, { backgroundColor: cine.hairline }]} />
-        <HeroStat value={formatPace(pace)} label="Avg /km" />
+        <HeroStat value={formatPaceFor(pace, unit)} label={`Avg ${paceUnit(unit)}`} />
         <View style={[styles.vdiv, { backgroundColor: cine.hairline }]} />
         <HeroStat value={`${Math.round(detail.calories)}`} label="kcal" />
       </Glass>
@@ -130,7 +135,7 @@ export default function RunComplete() {
             </View>
           </View>
           <View style={styles.indoorStats}>
-            <IndoorStat value={avgKmh > 0 ? avgKmh.toFixed(1) : '—'} label="Avg km/h" />
+            <IndoorStat value={avgKmh > 0 ? formatSpeed(avgKmh, unit) : '—'} label={unit === 'mi' ? 'Avg mph' : 'Avg km/h'} />
             <IndoorStat value={detail.steps > 0 ? detail.steps.toLocaleString('en-US') : '—'} label="Steps" />
             <IndoorStat
               value={detail.steps > 0 && detail.durationMs > 60_000 ? String(Math.round(detail.steps / (detail.durationMs / 60_000))) : '—'}
@@ -140,7 +145,7 @@ export default function RunComplete() {
           <PressScale accessibilityRole="button" onPress={openEdit} style={styles.adjust}>
             <Text style={styles.adjustText}>Match treadmill display</Text>
           </PressScale>
-          {calibrated ? <Text style={styles.calibrated}>Stride calibrated to {calibrated.toFixed(2)} m for your next indoor run.</Text> : null}
+          {calibrated ? <Text style={styles.calibrated}>Stride calibrated to {lengthUnit === 'in' ? `${(calibrated * 39.3701).toFixed(1)} in` : `${calibrated.toFixed(2)} m`} for your next indoor run.</Text> : null}
         </Glass>
       ) : (
         <>
@@ -150,7 +155,7 @@ export default function RunComplete() {
 
           <View style={styles.secondaryStats}>
             <Text style={styles.secondaryLabel}>Elevation gain</Text>
-            <Text style={styles.secondaryValue}>{detail.elevGainM > 0 ? `+${Math.round(detail.elevGainM)} m` : '—'}</Text>
+            <Text style={styles.secondaryValue}>{formatElevationGain(detail.elevGainM, lengthUnit)}</Text>
           </View>
         </>
       )}
@@ -196,9 +201,9 @@ export default function RunComplete() {
                 autoFocus
                 selectTextOnFocus
                 style={styles.input}
-                accessibilityLabel="Distance in kilometres"
+                accessibilityLabel={`Distance in ${unit === 'mi' ? 'miles' : 'kilometres'}`}
               />
-              <Text style={styles.inputUnit}>km</Text>
+              <Text style={styles.inputUnit}>{unit}</Text>
             </View>
             <PressScale accessibilityRole="button" sense="commit" onPress={saveDistance} style={styles.sheetSave}>
               <Text style={{ color: '#050708', fontWeight: '900', fontSize: 16 }}>Save distance</Text>

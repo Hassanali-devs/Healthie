@@ -57,7 +57,7 @@ function useEntrance(duration: number, delay = 0): SharedValue<number> {
   return progress;
 }
 
-function Word({ runs, index, total, clock, size, lineHeight, lime }: { runs: Run[]; index: number; total: number; clock: SharedValue<number>; size: number; lineHeight: number; lime: string }) {
+function Word({ runs, index, total, clock, size, lineHeight, lime, tabular }: { runs: Run[]; index: number; total: number; clock: SharedValue<number>; size: number; lineHeight: number; lime: string; tabular?: boolean }) {
   const start = Math.min(index, WORD_CAP) * WORD_GAP;
   const travel = lineHeight * 0.9;
   const rise = useAnimatedStyle(() => {
@@ -67,7 +67,7 @@ function Word({ runs, index, total, clock, size, lineHeight, lime }: { runs: Run
   });
   return (
     <View style={[styles.mask, { marginRight: size * 0.24 }]}>
-      <Animated.Text style={[styles.title, { fontSize: size, lineHeight, letterSpacing: -size * 0.035 }, rise]}>
+      <Animated.Text style={[styles.title, { fontSize: size, lineHeight, letterSpacing: -size * 0.035 }, tabular ? styles.tabular : null, rise]}>
         {runs.map((run, key) => (
           <Text key={key} style={run.lime ? { color: lime } : null}>
             {run.text}
@@ -79,7 +79,7 @@ function Word({ runs, index, total, clock, size, lineHeight, lime }: { runs: Run
 }
 
 /** The headline rises word by word out of its own masks, like a title card. Mounted once per copy key. */
-function TitleReveal({ title, plain }: { title: string; plain: string }) {
+function TitleReveal({ title, plain, tabular }: { title: string; plain: string; tabular?: boolean }) {
   const theme = useTheme();
   const { titleSize } = useStageMetrics();
   const lineHeight = Math.round(titleSize * 1.06);
@@ -90,7 +90,7 @@ function TitleReveal({ title, plain }: { title: string; plain: string }) {
   return (
     <View accessible accessibilityRole="header" accessibilityLabel={plain} style={styles.titleRow}>
       {words.map((runs, index) => (
-        <Word key={index} runs={runs} index={index} total={total} clock={clock} size={titleSize} lineHeight={lineHeight} lime={theme.primary} />
+        <Word key={index} runs={runs} index={index} total={total} clock={clock} size={titleSize} lineHeight={lineHeight} lime={theme.primary} tabular={tabular} />
       ))}
     </View>
   );
@@ -124,7 +124,7 @@ function Reply({ text, delay }: { text: string; delay: number }) {
 }
 
 /** Title, subtitle, "so far" echo and reply that rewrite themselves from the person's own answers. */
-export function MirrorCopy({ copy, echo }: { copy: Copy; echo?: string[] }) {
+export function MirrorCopy({ copy, echo, tabular }: { copy: Copy; echo?: string[]; /** Fixed-width digits, for a title that counts. */ tabular?: boolean }) {
   const theme = useTheme();
   const plain = copy.title.replace(/\*/g, '');
   const announced = useRef(copy.key);
@@ -157,7 +157,7 @@ export function MirrorCopy({ copy, echo }: { copy: Copy; echo?: string[] }) {
           ))}
         </Text>
       ) : null}
-      <TitleReveal key={copy.key} title={copy.title} plain={plain} />
+      <TitleReveal key={copy.key} title={copy.title} plain={plain} tabular={tabular} />
       {copy.subtitle ? (
         <Rise key={`${copy.key}-sub`} delay={260}>
           <Text style={styles.subtitle}>{copy.subtitle}</Text>
@@ -194,6 +194,7 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 14,
   },
+  tabular: { fontVariant: ['tabular-nums'] },
   subtitle: { color: 'rgba(255,255,255,0.74)', fontSize: 16, lineHeight: 22, marginTop: 10, maxWidth: 520 },
   reply: { flexDirection: 'row', alignItems: 'stretch', gap: 10, marginTop: 12, maxWidth: 520 },
   replyRule: { width: 2, borderRadius: 1, transformOrigin: 'top' },

@@ -384,13 +384,14 @@ export async function finishRunSession(
     calories?: number;
     distanceSource?: DistanceSource;
     indoor?: boolean;
+    splitM?: number;
   },
 ): Promise<RunSessionDetail> {
   const distanceM = input.distanceM ?? pathDistanceM(input.points);
   const elevGainM = elevationGainM(input.points);
   const calories = input.calories ?? estimateCalories(distanceM, input.weightKg);
   const steps = input.steps ?? estimateSteps(distanceM);
-  const laps = input.indoor ? [] : buildAutoLaps(input.points, input.durationMs);
+  const laps = input.indoor ? [] : buildAutoLaps(input.points, input.durationMs, input.splitM ?? 1000);
   const stamp = nowIso();
   const title = input.indoor ? indoorTitleFrom(distanceM) : runTitleFrom(distanceM, todayISO());
 

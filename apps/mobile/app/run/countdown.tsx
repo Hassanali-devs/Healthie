@@ -10,7 +10,8 @@ import { RunMark } from '@/src/run/components/RunMark';
 import { TerrainWave } from '@/src/run/components/TerrainWave';
 import { getRunPrefs } from '@/src/run/db';
 import { isGpsLocked, readCurrentPoint, requestRunLocationPermission } from '@/src/run/location';
-import { goalLabel } from '@/src/run/metrics';
+import { formatSpeed, goalLabel, speedUnit } from '@/src/run/metrics';
+import { unitsOf } from '@/src/units/prefs';
 import { useRunStore } from '@/src/run/store';
 import type { GpsLock } from '@/src/run/types';
 import { fireHaptic } from '@/src/sense/haptics';
@@ -73,7 +74,8 @@ export default function RunCountdown() {
         }
         try {
           const prefs = indoor ? await getRunPrefs(db, account.id) : null;
-          await begin(db, account.id, profile?.weightKg ?? null, { heightCm: profile?.heightCm ?? null, strideM: prefs?.strideM ?? null });
+          const units = unitsOf(profile);
+          await begin(db, account.id, profile?.weightKg ?? null, { heightCm: profile?.heightCm ?? null, strideM: prefs?.strideM ?? null, distanceUnit: units.distanceUnit, lengthUnit: units.lengthUnit });
           router.replace('/run/active');
         } catch (err) {
           setError(err instanceof Error ? err.message : 'Could not start the run.');
@@ -149,7 +151,7 @@ export default function RunCountdown() {
         <View style={{ marginTop: 30, alignItems: 'center' }}>
           <Eyebrow color={cine.soft}>{indoor ? 'Indoor Run' : 'Outdoor Run'}</Eyebrow>
         </View>
-        <Text style={styles.goal}>{goalLabel(goal.kind, goal.value)}</Text>
+        <Text style={styles.goal}>{goalLabel(goal.kind, goal.value, unitsOf(profile).distanceUnit)}</Text>
         <View style={styles.gpsPill}>
           <View
             style={[
@@ -161,7 +163,7 @@ export default function RunCountdown() {
             {indoor
               ? setup?.indoor?.source === 'sensor'
                 ? 'Motion sensor · steps'
-                : `Treadmill · ${(setup?.indoor?.speedKmh ?? 9).toFixed(1)} km/h · ${(setup?.indoor?.inclinePct ?? 1).toFixed(1)}%`
+                : `Treadmill · ${formatSpeed(setup?.indoor?.speedKmh ?? 9, unitsOf(profile).distanceUnit)} ${speedUnit(unitsOf(profile).distanceUnit)} · ${(setup?.indoor?.inclinePct ?? 1).toFixed(1)}%`
               : gps === 'locked'
                 ? 'GPS locked'
                 : gps === 'denied'

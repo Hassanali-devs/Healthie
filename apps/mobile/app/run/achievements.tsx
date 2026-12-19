@@ -4,7 +4,8 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import { badgeArt, distanceBadges } from '@/src/run/achievements';
 import { RunChrome } from '@/src/run/components/RunChrome';
 import { listRuns } from '@/src/run/db';
-import { formatKm } from '@/src/run/metrics';
+import { formatDistance } from '@/src/run/metrics';
+import { unitsOf } from '@/src/units/prefs';
 import { runTokens } from '@/src/run/tokens';
 import { useApp } from '@/src/state/app';
 import { Screen } from '@/src/ui/kit';
@@ -12,7 +13,8 @@ import { useTheme } from '@/src/ui/theme';
 
 export default function RunAchievements() {
   const theme = useTheme();
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
+  const unit = unitsOf(profile).distanceUnit;
   const [bestM, setBestM] = useState(0);
 
   useFocusEffect(
@@ -30,7 +32,7 @@ export default function RunAchievements() {
     <Screen>
       <RunChrome title="Achievements" onBack={() => (router.canGoBack() ? router.back() : router.replace('/run'))} />
       <Text style={{ color: theme.muted, marginBottom: 16, lineHeight: 20 }}>
-        Distance milestones unlock from your best saved outdoor run ({formatKm(bestM, 2)} km).
+        Distance milestones unlock from your best saved outdoor run ({formatDistance(bestM, unit, 2)} {unit}).
       </Text>
       <View style={styles.grid}>
         {badges.map((badge) => (

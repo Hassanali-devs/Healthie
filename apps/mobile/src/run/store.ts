@@ -11,9 +11,10 @@ import {
   defaultStrideM,
   estimateCalories,
   estimateSteps,
+  formatDistance,
   formatDuration,
-  formatKm,
-  formatPace,
+  formatPaceFor,
+  paceUnit,
   fuseDistanceM,
   haversineM,
   paceSecPerKm,
@@ -24,6 +25,7 @@ import {
 import { ensureRunHealthAccess, readActivityWindow } from '@/src/health/healthkit';
 import { ensureLiveBrandAssets } from '@/src/liveActivities/brandAssets';
 import { endRunLiveActivity, syncRunLiveActivity } from '@/src/liveActivities/runLive';
+import { splitMeters, type DistanceUnit } from '@flex/fitness-engine';
 import type { GpsLock, IndoorSource, RunKind, RunPoint, RunSessionDetail, RunSetupOptions, RunStatus } from './types';
 
 type Db = SQLiteDatabase;
@@ -51,6 +53,7 @@ type LiveRunState = {
   avgPaceSecPerKm: number | null;
   cadenceSpm: number | null;
   splitsCompleted: number;
+  splitM: number;
   weightKg: number | null;
   setup: RunSetupOptions | null;
   lastError: string | null;
@@ -65,7 +68,7 @@ type LiveRunState = {
   setTreadmill: (db: Db, userId: string, patch: { speedKmh?: number; inclinePct?: number }) => void;
   configure: (setup: RunSetupOptions) => void;
   prepareGps: () => Promise<GpsLock>;
-  begin: (db: Db, userId: string, weightKg?: number | null, opts?: { heightCm?: number | null; strideM?: number | null }) => Promise<string>;
+  begin: (db: Db, userId: string, weightKg?: number | null, opts?: { heightCm?: number | null; strideM?: number | null; distanceUnit?: DistanceUnit; lengthUnit?: 'cm' | 'in' }) => Promise<string>;
   pause: (db: Db) => Promise<void>;
   resume: (db: Db) => Promise<void>;
   lap: () => void;
@@ -78,6 +81,7 @@ type LiveRunState = {
     detail: RunSessionDetail,
     weightKg?: number | null,
     indoor?: { speedKmh: number; inclinePct: number; strideM: number | null; heightCm?: number | null },
+    units?: { distanceUnit?: DistanceUnit; lengthUnit?: 'cm' | 'in' },
   ) => Promise<void>;
 };
 
@@ -162,7 +166,7 @@ function startIndoorTicker(db: Db, get: () => LiveRunState, set: (partial: Parti
       currentPaceSecPerKm: snap.currentPaceSecPerKm,
       avgPaceSecPerKm: paceSecPerKm(snap.distanceM, durationMs),
       cadenceSpm: snap.steps > 0 ? estimateCadenceSpm(snap.steps, durationMs) : null,
-      splitsCompleted: Math.floor(snap.distanceM / 1000),
+      splitsCompleted: Math.floor(snap.distanceM / (state.splitM || 1000)),
       tick: state.tick + 1,
     });
     syncLive({ setup: state.setup, currentPaceSecPerKm: snap.currentPaceSecPerKm }, 'active', snap.distanceM, durationMs, snap.calories);
@@ -211,12 +215,13 @@ function syncLive(
       goal: state.setup?.goal ?? null,
       timerStartMs: startedAtMs ? timerAnchorMs() : undefined,
       kind: state.setup?.kind ?? 'outdoor',
+      distanceUnit: state.setup?.distanceUnit ?? 'km',
     },
     throttleMs,
   );
 }
 
-function derivedFrom(points: RunPoint[], distanceM: number, durationMs: number, weightKg: number | null, healthSteps: number | null = null) {
+function derivedFrom(points: RunPoint[], distanceM: number, durationMs: number, weightKg: number | null, healthSteps: number | null = null, splitM = 1000) {
   const steps = healthSteps != null && healthSteps > 0 ? healthSteps : estimateSteps(distanceM);
   return {
     elevGainM: elevationGainM(points),
@@ -225,7 +230,7 @@ function derivedFrom(points: RunPoint[], distanceM: number, durationMs: number, 
     currentPaceSecPerKm: currentPaceSecPerKm(points),
     avgPaceSecPerKm: paceSecPerKm(distanceM, durationMs),
     cadenceSpm: estimateCadenceSpm(steps, durationMs),
-    splitsCompleted: Math.floor(distanceM / 1000),
+    splitsCompleted: Math.floor(distanceM / splitM),
     altitudeM: points.length ? points[points.length - 1]!.altitude : null,
     accuracyM: points.length ? points[points.length - 1]!.accuracy : null,
   };
@@ -253,6 +258,7 @@ const idleSlice = {
   avgPaceSecPerKm: null as number | null,
   cadenceSpm: null as number | null,
   splitsCompleted: 0,
+  splitM: 1000,
   weightKg: null as number | null,
   setup: null as RunSetupOptions | null,
   lastError: null as string | null,
@@ -318,7 +324,7 @@ async function attachWatch(
     const fused = fuseDistanceM(gpsDistanceM, state.healthDistanceM);
     const distanceM = fused.distanceM;
     const durationMs = elapsedNow();
-    const derived = derivedFrom(nextPoints, distanceM, durationMs, sessionWeightKg, state.healthSteps);
+    const derived = derivedFrom(nextPoints, distanceM, durationMs, sessionWeightKg, state.healthSteps, state.splitM || 1000);
     set({
       points: nextPoints,
       distanceM,
@@ -352,7 +358,7 @@ function startTicker(get: () => LiveRunState, set: (partial: Partial<LiveRunStat
     const state = get();
     if (state.status !== 'active') return;
     const durationMs = elapsedNow();
-    const derived = derivedFrom(state.points, state.distanceM, durationMs, sessionWeightKg, state.healthSteps);
+    const derived = derivedFrom(state.points, state.distanceM, durationMs, sessionWeightKg, state.healthSteps, state.splitM || 1000);
     set({
       durationMs,
       ...derived,
@@ -407,11 +413,15 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
   },
 
   begin: async (db, userId, weightKg = null, opts) => {
-    const setup = get().setup ?? {
-      goal: { kind: 'open', value: null },
-      audioCues: true,
-      paceGoalSecPerKm: null,
-      routeVisible: true,
+    const setup = {
+      ...(get().setup ?? {
+        goal: { kind: 'open' as const, value: null },
+        audioCues: true,
+        paceGoalSecPerKm: null,
+        routeVisible: true,
+      }),
+      distanceUnit: opts?.distanceUnit ?? get().setup?.distanceUnit ?? 'km',
+      lengthUnit: opts?.lengthUnit ?? get().setup?.lengthUnit ?? 'cm',
     };
     const session = await startRunSession(db, {
       userId,
@@ -461,6 +471,7 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
       avgPaceSecPerKm: null,
       cadenceSpm: null,
       splitsCompleted: 0,
+      splitM: splitMeters((setup.distanceUnit ?? 'km') as DistanceUnit),
       weightKg,
       setup,
       lastError: null,
@@ -513,7 +524,7 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
       return;
     }
     const snap = get();
-    const derived = derivedFrom(snap.points, snap.distanceM, durationMs, sessionWeightKg);
+    const derived = derivedFrom(snap.points, snap.distanceM, durationMs, sessionWeightKg, snap.healthSteps, snap.splitM || 1000);
     set({ status: 'paused', pausedMs: accumulatedPauseMs, durationMs, ...derived });
     await updateRunLive(db, runId, {
       status: 'paused',
@@ -581,6 +592,7 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
         calories: indoorSnap.calories,
         distanceSource: state.indoorSource ?? 'treadmill',
         indoor: true,
+        splitM: state.splitM,
       });
     } else {
       await Promise.race([pollHealth(get, set, true), new Promise((resolve) => setTimeout(resolve, 2500))]);
@@ -594,6 +606,7 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
         distanceM: fused.distanceSource === 'health' ? fused.distanceM : undefined,
         steps: fused.healthSteps ?? undefined,
         distanceSource: fused.distanceSource,
+        splitM: state.splitM,
       });
     }
     set({
@@ -606,17 +619,20 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
       elevGainM: detail.elevGainM,
       avgPaceSecPerKm: paceSecPerKm(detail.distanceM, durationMs),
       currentPaceSecPerKm: null,
-      splitsCompleted: Math.floor(detail.distanceM / 1000),
+      splitsCompleted: Math.floor(detail.distanceM / (state.splitM || 1000)),
     });
+    const unit = (state.setup?.distanceUnit ?? 'km') as DistanceUnit;
     const finalAvg = paceSecPerKm(detail.distanceM, durationMs);
     endRunLiveActivity(false, {
       status: 'finished',
       timeLabel: formatDuration(durationMs),
       timerPausedMs: 0,
-      distanceValue: formatKm(detail.distanceM),
-      distanceLabel: `${formatKm(detail.distanceM)} km`,
-      paceValue: formatPace(finalAvg),
-      avgPaceValue: formatPace(finalAvg),
+      distanceValue: formatDistance(detail.distanceM, unit),
+      distanceLabel: `${formatDistance(detail.distanceM, unit)} ${unit}`,
+      paceValue: formatPaceFor(finalAvg, unit),
+      avgPaceValue: formatPaceFor(finalAvg, unit),
+      paceUnit: paceUnit(unit),
+      distanceUnit: unit.toUpperCase(),
       caloriesValue: String(Math.round(detail.calories)),
       caloriesLabel: `${Math.round(detail.calories)} kcal`,
       detail: 'Run complete',
@@ -657,7 +673,7 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
     set({ ...idleSlice });
   },
 
-  rehydrate: async (db, detail, weightKg = null, indoorPrefs) => {
+  rehydrate: async (db, detail, weightKg = null, indoorPrefs, units) => {
     if (detail.status !== 'active' && detail.status !== 'paused') return;
     clearWatch();
     clearTimer();
@@ -687,6 +703,8 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
       routeVisible: detail.routeVisible,
       kind: detail.kind,
       indoor: indoorSource ? { source: indoorSource, speedKmh, inclinePct } : null,
+      distanceUnit: units?.distanceUnit ?? 'km',
+      lengthUnit: units?.lengthUnit ?? 'cm',
     };
 
     if (indoorRun) {
@@ -709,6 +727,7 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
         avgPaceSecPerKm: paceSecPerKm(detail.distanceM, detail.durationMs),
         weightKg,
         setup,
+        splitM: splitMeters((setup.distanceUnit ?? 'km') as DistanceUnit),
         kind: 'indoor',
         indoorSource,
         speedKmh,
@@ -725,7 +744,8 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
       return;
     }
 
-    const derived = derivedFrom(detail.points, detail.distanceM, detail.durationMs, weightKg);
+    const splitM = splitMeters((setup.distanceUnit ?? 'km') as DistanceUnit);
+    const derived = derivedFrom(detail.points, detail.distanceM, detail.durationMs, weightKg, null, splitM);
 
     set({
       runId: detail.id,
@@ -740,6 +760,7 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
       pausedMs: detail.pausedMs,
       weightKg,
       setup,
+      splitM,
       lastError: null,
       gps: 'searching',
       currentSpeedMps: detail.points[detail.points.length - 1]?.speed ?? null,

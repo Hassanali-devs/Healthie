@@ -20,7 +20,9 @@ export type VoiceFlag =
   | 'firstKm'
   | 'goalDistance'
   | 'goalTime'
-  | 'indoor';
+  | 'indoor'
+  | 'km'
+  | 'mi';
 
 export type VoiceEvent =
   | 'sessionStart'
@@ -74,6 +76,7 @@ export type VoiceVars = {
   /** Weight in the athlete's display unit. */
   weight?: number;
   unit?: 'metric' | 'imperial';
+  distanceUnit?: 'km' | 'mi';
   /** Total sets logged in the session. */
   sets?: number;
   elapsedMs?: number;

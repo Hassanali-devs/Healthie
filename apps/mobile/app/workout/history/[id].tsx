@@ -13,7 +13,7 @@ export default function SessionDetail() {
   const { db, profile } = useApp();
   const [session, setSession] = useState<SessionRecord | null>(null);
   useEffect(() => { if (db && id) getSession(db, String(id)).then(setSession); }, [db, id]);
-  const unit = profile?.unitSystem ?? 'metric';
+  const unit = (profile?.weightUnit ?? (profile?.unitSystem === 'imperial' ? 'lb' : 'kg')) === 'lb' ? 'imperial' : 'metric';
   if (session?.status === 'discarded') return <Screen><StackHeader title="Session" /><Title>This session was deleted.</Title></Screen>;
   return (
     <Screen footer={session ? <Button label="Delete session" onPress={() => Alert.alert('Delete session?', 'It will be hidden from history.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: async () => { if (!db) return; await discardSession(db, session.id); router.back(); } }])} /> : undefined}>
@@ -22,7 +22,7 @@ export default function SessionDetail() {
       {session?.exercises.map((exercise) => (
         <Card key={exercise.id}>
           <Text style={{ color: theme.ink, fontWeight: '700' }}>{exercise.name}</Text>
-          {exercise.sets.filter((set) => set.completedAt).map((set) => <Text key={set.id} style={{ color: theme.muted }}>{set.setIndex}. {displayWeight(set.weightKg ?? 0, unit)} × {set.reps}</Text>)}
+          {exercise.sets.filter((set) => set.completedAt).map((set) => <Text key={set.id} style={{ color: theme.muted }}>{set.setIndex}. {displayWeight(set.weightKg ?? 0, unit)} {unit === 'imperial' ? 'lb' : 'kg'} × {set.reps}</Text>)}
         </Card>
       ))}
     </Screen>

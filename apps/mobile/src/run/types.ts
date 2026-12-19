@@ -76,6 +76,8 @@ export type RunSetupOptions = {
   routeVisible: boolean;
   kind?: RunKind;
   indoor?: IndoorSetup | null;
+  distanceUnit?: 'km' | 'mi';
+  lengthUnit?: 'cm' | 'in';
 };
 
 export type RunPrefs = {

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { composeClips, durationClips, numberClips, paceClips } from './compose';
+import { composeClips, distanceClips, durationClips, numberClips, paceClips } from './compose';
 import { remember, type History, type VoiceContext, type VoiceEvent } from './lines';
 import { ALL_CLIPS, EVENTS, POOLS, VOICE_PACKS, hasClip } from './pack/spec';
 
@@ -19,9 +19,13 @@ const SAMPLES: [VoiceEvent, VoiceContext][] = [
   ['runStart', { flags: ['goalDistance'], vars: { goalKind: 'distance', goalValue: 5 } }],
   ['kmSplit', { flags: ['fasterSplit'], vars: { km: 3, splitPace: 305 } }],
   ['kmSplit', { vars: { km: 72, splitPace: 360 } }],
+  ['kmSplit', { vars: { km: 3, splitPace: 490, distanceUnit: 'mi' } }],
   ['goalHalfway', { vars: { leftM: 2500 } }],
+  ['goalHalfway', { vars: { leftM: 1609, distanceUnit: 'mi' } }],
   ['timeMilestone', { vars: { timeMs: 70 * 60_000 } }],
   ['runFinish', { vars: { distanceM: 10_240, timeMs: 3_120_000, avgPace: 304.7 } }],
+  ['runFinish', { vars: { distanceM: 8046, timeMs: 3_120_000, avgPace: 490, distanceUnit: 'mi' } }],
+  ['runStart', { flags: ['goalDistance', 'mi'], vars: { goalKind: 'distance', goalValue: 4.828, distanceUnit: 'mi' } }],
 ];
 
 describe('composeClips', () => {
@@ -72,6 +76,8 @@ describe('number helpers', () => {
     expect(durationClips(65 * 60_000)).toEqual(['n.1', 'w.hour', 'w.and', 'n.5', 'w.minutes']);
     expect(paceClips(305)).toEqual(['n.5', 'w.oh', 'n.5', 'w.pace']);
     expect(paceClips(300)).toEqual(['n.5', 'w.flat', 'w.pace']);
+    expect(distanceClips(1609.344, 'mi')).toEqual(['n.1', 'w.mile']);
+    expect(distanceClips(5000, 'km')).toEqual(['n.5', 'w.kilometers']);
   });
 });
 

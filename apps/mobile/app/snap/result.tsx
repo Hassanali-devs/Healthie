@@ -1,5 +1,5 @@
 import type { SnapResult } from '@flex/contracts';
-import { kcalRangeForItems, nudgeSnapItemGrams, scaleSnapItemGrams } from '@flex/fitness-engine';
+import { kcalRangeForItems, nudgeSnapItemGrams, scaleSnapItemGrams, snapSugarSaltNotes } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -19,6 +19,7 @@ import { analyzeSnapPhoto, type SnapClientError } from '@/src/data/snapClient';
 import { liveActivities } from '@/src/liveActivities';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
+import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { PressScale } from '@/src/ui/motion';
 import {
   FlexSnapAnalysis,
@@ -199,23 +200,41 @@ export default function SnapResultScreen() {
         proteinG: null as number | null,
         carbsG: null as number | null,
         fatG: null as number | null,
+        sugarG: null as number | null,
+        saltG: null as number | null,
       };
     }
     const n = snapTotals({ ...result, items: selectedItems });
-    return { kcal: n.kcal, proteinG: n.proteinG, carbsG: n.carbsG, fatG: n.fatG };
+    return {
+      kcal: n.kcal,
+      proteinG: n.proteinG,
+      carbsG: n.carbsG,
+      fatG: n.fatG,
+      sugarG: n.sugarG,
+      saltG: n.saltG,
+    };
   }, [selectedItems, result]);
+
+  const sugarSaltNotes = useMemo(() => {
+    if (totals.sugarG == null || totals.saltG == null) return [];
+    return snapSugarSaltNotes(
+      { sugarG: totals.sugarG, saltG: totals.saltG },
+      profile?.conditionIds ?? [],
+    );
+  }, [totals.sugarG, totals.saltG, profile?.conditionIds]);
 
   const liveRange = useMemo(() => {
     if (!result || !selectedItems.length) return null;
     return kcalRangeForItems(selectedItems, result.confidence);
   }, [selectedItems, result]);
 
+  const massUnit = unitsOf(profile).massUnit;
   const portionLabel = useMemo(() => {
     if (!selectedItems.length) return 'No items selected';
     const grams = selectedItems.reduce((sum, item) => sum + item.grams, 0);
-    if (selectedItems.length === 1) return `1 serving (≈ ${Math.round(grams)} g)`;
-    return `${selectedItems.length} items (≈ ${Math.round(grams)} g)`;
-  }, [selectedItems]);
+    if (selectedItems.length === 1) return `1 serving (≈ ${formatFoodMass(grams, massUnit)})`;
+    return `${selectedItems.length} items (≈ ${formatFoodMass(grams, massUnit)})`;
+  }, [selectedItems, massUnit]);
 
   function toggle(key: string) {
     setItems((current) => current.map((item) => (item.key === key ? { ...item, selected: !item.selected } : item)));
@@ -336,6 +355,9 @@ export default function SnapResultScreen() {
               protein={totals.proteinG}
               carbs={totals.carbsG}
               fat={totals.fatG}
+              sugar={totals.sugarG}
+              salt={totals.saltG}
+              sugarSaltNotes={sugarSaltNotes}
               estimated={result.confidence !== 'high'}
               portionFit={portionFit}
               onPortionFit={applyPortionFit}
@@ -361,7 +383,7 @@ export default function SnapResultScreen() {
                         <View style={{ flex: 1 }}>
                           <Text style={styles.itemName}>{item.name}</Text>
                           <Text style={styles.itemMeta}>
-                            ~{Math.round(item.grams)} g · {Math.round(n.kcal)} kcal · {item.confidence}
+                            ~{formatFoodMass(item.grams, massUnit)} · {Math.round(n.kcal)} kcal · {item.confidence}
                           </Text>
                         </View>
                         <View style={[styles.tick, item.selected && styles.tickOn]} />

@@ -18,6 +18,7 @@ import {
   type Profile,
   type StoredPlan,
 } from './db';
+import { formatGlucoseLabel, unitsOf } from '@/src/units/prefs';
 import { currentWeek, todayISO } from './dates';
 
 export async function loadCoachBrief(input: {
@@ -91,9 +92,9 @@ export async function loadCoachBrief(input: {
     medicationNames: (profile?.medications ?? []).map((item) => item.name),
     latestGlucoseLabel:
       glucoseAgg && glucoseAgg.value > 0
-        ? `${Math.round(glucoseAgg.value)} mg/dL`
+        ? formatGlucoseLabel(glucoseAgg.value, unitsOf(profile).glucoseUnit)
         : glucose
-          ? `${Math.round(glucose.mgDl)} mg/dL`
+          ? formatGlucoseLabel(glucose.mgDl, unitsOf(profile).glucoseUnit)
           : null,
     latestSleepLabel:
       sleepAgg && sleepAgg.value > 0
