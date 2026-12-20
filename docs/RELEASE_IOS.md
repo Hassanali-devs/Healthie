@@ -13,7 +13,7 @@
 3. **Pick the bundle id**, for example `com.yourname.flex`. Set it as `expo.ios.bundleIdentifier` in `apps/mobile/app.json`, then regenerate the native project: `npx expo prebuild --platform ios`, then `cd ios && pod install`.
 4. **Create the app** in App Store Connect → Apps → New App, with that bundle id. "FLEX" alone is almost certainly taken, so use something like "FLEX: AI Fitness Coach".
 5. **Back-end checks before launch:**
-   - Apply `supabase/migrations/004_diet_plans.sql` and `005_delete_account.sql` to the production database. 004 adds diet-plan sync. 005 makes in-app account deletion work, which App Review checks (guideline 5.1.1(v)).
+   - Migrations 004 (diet-plan sync) and 005 (in-app account deletion, which App Review checks under guideline 5.1.1(v)) were applied to the production database on 21 Dec 2026. Apply any later migration the same way.
    - Set `ALLOW_ANON_SNAP=0` on the Vercel production project once every account signs in through Supabase, so only signed-in people reach the paid AI routes.
    - Set monthly spend limits in the Anthropic and OpenAI consoles.
    - Publish the privacy policy at a public URL. App Store Connect asks for one.
