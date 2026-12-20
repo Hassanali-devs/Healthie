@@ -22058,8 +22058,8 @@ var require_properties2 = __commonJS({
     function validateProperties(cxt) {
       (0, metadata_1.checkMetadata)(cxt);
       const { gen, data, parentSchema, it } = cxt;
-      const { additionalProperties, nullable } = parentSchema;
-      if (it.jtdDiscriminator && nullable)
+      const { additionalProperties, nullable: nullable2 } = parentSchema;
+      if (it.jtdDiscriminator && nullable2)
         throw new Error("JTD: nullable inside discriminator mapping");
       if (commonProperties()) {
         throw new Error("JTD: properties and optionalProperties have common members");
@@ -28793,7 +28793,7 @@ ${contextFunctionCode}`,
         const funcName = context2.functionsNamesBySchema.get(schema);
         return `json += ${funcName}(${input})`;
       }
-      const nullable = schema.nullable === true;
+      const nullable2 = schema.nullable === true;
       const schemaId = location.schemaId || "";
       const jsonPointer = location.jsonPointer || "";
       const fullPath = `${schemaId}#${jsonPointer}`;
@@ -28805,7 +28805,7 @@ ${contextFunctionCode}`,
       // ${asComment(schemaRef)}
       function ${functionName} (input) {
         const obj = ${toJSON("input")}
-        if (obj == null) return ${nullable ? "JSON_STR_NULL" : "JSON_STR_EMPTY_OBJECT"}
+        if (obj == null) return ${nullable2 ? "JSON_STR_NULL" : "JSON_STR_EMPTY_OBJECT"}
         let json = ''
 
         ${buildInnerObject(context2, location, "obj", true)}
@@ -28819,7 +28819,7 @@ ${contextFunctionCode}`,
       const code = `
     const ${objVar} = ${toJSON(input)}
     if (${objVar} == null) {
-      json += ${nullable ? "JSON_STR_NULL" : "JSON_STR_EMPTY_OBJECT"}
+      json += ${nullable2 ? "JSON_STR_NULL" : "JSON_STR_EMPTY_OBJECT"}
     } else {
       ${buildInnerObject(context2, location, objVar)}
     }
@@ -28880,7 +28880,7 @@ ${contextFunctionCode}`,
         const funcName = context2.functionsNamesBySchema.get(schema);
         return `json += ${funcName}(${input})`;
       }
-      const nullable = schema.nullable === true;
+      const nullable2 = schema.nullable === true;
       const schemaId = location.schemaId || "";
       const jsonPointer = location.jsonPointer || "";
       const fullPath = `${schemaId}#${jsonPointer}`;
@@ -28894,7 +28894,7 @@ ${contextFunctionCode}`,
       let json = ''
   `;
         functionCode += `
-    if (obj == null) return ${nullable ? "JSON_STR_NULL" : "JSON_STR_EMPTY_ARRAY"}
+    if (obj == null) return ${nullable2 ? "JSON_STR_NULL" : "JSON_STR_EMPTY_ARRAY"}
     if (!Array.isArray(obj)) {
       throw new TypeError(${JSON.stringify(`The value of '${schemaRef}' does not match schema definition.`)})
     }
@@ -29012,7 +29012,7 @@ ${contextFunctionCode}`,
       let inlinedCode = `
     const ${objVar} = ${input}
     if (${objVar} == null) {
-      json += ${nullable ? "JSON_STR_NULL" : "JSON_STR_EMPTY_ARRAY"}
+      json += ${nullable2 ? "JSON_STR_NULL" : "JSON_STR_EMPTY_ARRAY"}
     } else if (!Array.isArray(${objVar})) {
       throw new TypeError(${JSON.stringify(`The value of '${safeSchemaRef}' does not match schema definition.`)})
     } else {
@@ -29543,8 +29543,8 @@ ${contextFunctionCode}`,
       }
       let code = "";
       const type = schema.type;
-      const nullable = schema.nullable === true;
-      if (nullable) {
+      const nullable2 = schema.nullable === true;
+      if (nullable2) {
         code += `
       if (${input} == null) {
         json += JSON_STR_NULL
@@ -29558,7 +29558,7 @@ ${contextFunctionCode}`,
       } else {
         code += buildSingleTypeSerializer(context2, location, input);
       }
-      if (nullable) {
+      if (nullable2) {
         code += `
       }
     `;
@@ -83046,7 +83046,8 @@ var proposedActionSchema = external_exports.object({
     "move-session",
     "rebuild-plan",
     "set-targets",
-    "set-reminder"
+    "set-reminder",
+    "suggest-supplement"
   ]),
   title: external_exports.string(),
   rationale: external_exports.string(),
@@ -83850,6 +83851,10 @@ for (const exercise of EXERCISES) {
 function exerciseById(id) {
   return EXERCISES.find((exercise) => exercise.id === id);
 }
+var HIGH_IMPACT_IDS = ["jumping-jack", "mountain-climber"];
+function isHighImpact(id) {
+  return HIGH_IMPACT_IDS.includes(id);
+}
 
 // ../../packages/fitness-engine/src/training.ts
 var WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -83860,6 +83865,7 @@ function eligibleExercises(input) {
   const blocked = new Set(input.limitationTags);
   return EXERCISES.filter((exercise) => {
     if (!canUseExercise(exercise, input.equipment)) return false;
+    if (input.lowImpact && isHighImpact(exercise.id)) return false;
     if (input.experience === "beginner" && exercise.difficulty !== "beginner") return false;
     if (exercise.contraindicationTags.some((tag) => blocked.has(tag))) return false;
     return true;
@@ -85039,6 +85045,31 @@ function conditionCoachLines(ids2) {
   return normalizeConditions(ids2).map((id) => conditionById(id)?.coachHint).filter((line) => !!line);
 }
 
+// ../../packages/fitness-engine/src/supplements.ts
+var SUPPLEMENT_IDS = ["vitamin_d3", "b12", "omega3", "creatine", "protein", "multivitamin", "magnesium"];
+var SUPPLEMENTS = {
+  vitamin_d3: { id: "vitamin_d3", name: "Vitamin D3", amount: "1,000\u20132,000 IU a day with a meal" },
+  b12: { id: "b12", name: "Vitamin B12", amount: "One tablet a day, as on the label" },
+  omega3: { id: "omega3", name: "Omega-3 fish oil", amount: "About 1 g of fish oil a day with a meal" },
+  creatine: { id: "creatine", name: "Creatine", amount: "3\u20135 g a day, any time" },
+  protein: { id: "protein", name: "Protein powder", amount: "One scoop (20\u201330 g protein) on days you fall short" },
+  multivitamin: { id: "multivitamin", name: "Multivitamin", amount: "One a day with breakfast" },
+  magnesium: { id: "magnesium", name: "Magnesium", amount: "200\u2013300 mg in the evening" }
+};
+var SUPPLEMENT_CAUTION = "Check with your pharmacist or doctor first, especially alongside any medicines.";
+function isSupplementId(value) {
+  return typeof value === "string" && SUPPLEMENT_IDS.includes(value);
+}
+var OFF_LIST = "(?:iron (?:tablets?|pills?|supplements?)|ferrous|zinc|ashwagandha|melatonin|berberine|turmeric|curcumin|biotin|collagen|probiotics?|vitamin (?:a|c|e|k|k2)\\b|folic acid|folate|potassium (?:tablets?|pills?|supplements?)|calcium (?:tablets?|pills?|supplements?)|st\\.? john\u2019?s wort|ginseng|ginkgo|garlic (?:pills?|supplements?)|green tea extract|fat burners?|testosterone boosters?|pre-?workouts?|bcaas?|l-?carnitine|cla\\b|apple cider vinegar (?:pills?|gummies)|keto pills?|detox (?:tea|pills?))";
+var RECOMMENDS = new RegExp(
+  `\\b(?:try|take|taking|start(?:ing)?|add(?:ing)?|grab|get|use|using|recommend|suggest|worth)\\b[^.!?\\n]{0,30}\\b${OFF_LIST}`,
+  "i"
+);
+var OFF_LIST_REPLY = "I only suggest a few well-studied supplements, and only after checking your health details. For anything else, your pharmacist or doctor is the right person to ask.";
+function withoutOffListSupplements(reply) {
+  return RECOMMENDS.test(reply) ? OFF_LIST_REPLY : null;
+}
+
 // ../../packages/fitness-engine/src/coachActions.ts
 var LEGACY_COACH_ACTIONS = [
   "log-meal",
@@ -85069,7 +85100,8 @@ var COACH_ACTION_TYPES = [
   "move-session",
   "rebuild-plan",
   "set-targets",
-  "set-reminder"
+  "set-reminder",
+  "suggest-supplement"
 ];
 var COACH_WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 var COACH_MEALS = ["Breakfast", "Lunch", "Dinner", "Snack"];
@@ -85108,7 +85140,8 @@ var COACH_SCREENS = {
   achievements: { href: "/achievements", label: "achievements" },
   challenges: { href: "/challenges", label: "challenges" },
   reminders: { href: "/settings/reminders", label: "reminders" },
-  units: { href: "/settings/units", label: "units" }
+  units: { href: "/settings/units", label: "units" },
+  report: { href: "/coach/report", label: "Send a report" }
 };
 var COACH_RUNS = {
   "walk-run": { name: "Walk & Run", about: "short jogs with walking breaks, for new or returning runners" },
@@ -85338,6 +85371,14 @@ function readCoachMove(type, raw) {
       if (date !== null && !isRealDate(date)) return null;
       return { type, text: body, hour: hour2, minute, date };
     }
+    case "suggest-supplement": {
+      const supplement = input.supplement ?? input.id;
+      if (!isSupplementId(supplement)) return null;
+      const [hour2, minute] = typeof input.hour === "number" ? [input.hour, Number(input.minute ?? 0)] : input.time ? clockTime(input.time) : [9, 0];
+      if (hour2 === null || minute === null || !Number.isInteger(hour2) || !Number.isInteger(minute)) return null;
+      if (hour2 < 0 || hour2 > 23 || minute < 0 || minute > 59) return null;
+      return { type, supplement, hour: hour2, minute };
+    }
     default:
       return null;
   }
@@ -85490,12 +85531,30 @@ function describeCoachMove(move, options = {}) {
         done: `Reminder set for ${coachClock(move.hour, move.minute)}`,
         kind: "reminder"
       };
+    case "suggest-supplement": {
+      const def = SUPPLEMENTS[move.supplement];
+      return {
+        title: `Add ${def.name} to your day`,
+        lines: [def.amount, `Reminder at ${coachClock(move.hour, move.minute)}`, SUPPLEMENT_CAUTION],
+        cta: "Add to my day",
+        done: `Reminder set for ${def.name} at ${coachClock(move.hour, move.minute)}`,
+        kind: "reminder"
+      };
+    }
   }
 }
 function shortDate(iso) {
   return (/* @__PURE__ */ new Date(`${iso}T12:00:00.000Z`)).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 }
 var COACH_EXERCISE_IDS = EXERCISES.map((exercise) => exercise.id);
+
+// ../../packages/fitness-engine/src/coachWatch.ts
+var EASY_RUN_TYPES = ["easy-run", "recovery-run", "walk-run", "power-walk", "incline-walk", "long-run"];
+var EASY = /* @__PURE__ */ new Set([...EASY_RUN_TYPES, null]);
+
+// ../../packages/fitness-engine/src/coachNotes.ts
+var MISSED_AT = 19 * 60 + 30;
+var WEEKLY_AT = 18 * 60;
 
 // ../../packages/fitness-engine/src/coachSafety.ts
 var ZONES = [
@@ -86531,7 +86590,9 @@ var LIMITS = {
   coach: { burst: 30, daily: 150, anonDaily: 30 },
   voice: { burst: 20, daily: 80, anonDaily: 15 },
   snap: { burst: 20, daily: 80, anonDaily: 15 },
-  lookup: { burst: 60, daily: 400, anonDaily: 100 }
+  lookup: { burst: 60, daily: 400, anonDaily: 100 },
+  // Reports are big and rare: a few a day is plenty.
+  report: { burst: 5, daily: 10, anonDaily: 2 }
 };
 var BURST_MS = 10 * 60 * 1e3;
 var DAY_MS = 24 * 60 * 60 * 1e3;
@@ -86539,7 +86600,8 @@ var BUSY = {
   coach: "That\u2019s a lot of messages for now. Give it a little while.",
   voice: "That\u2019s a lot of voice notes for now. Type it, or try again later.",
   snap: "That\u2019s a lot of Snaps for now. Try again in a little while.",
-  lookup: "That\u2019s a lot of lookups for now. Try again in a little while."
+  lookup: "That\u2019s a lot of lookups for now. Try again in a little while.",
+  report: "That\u2019s a lot of reports for today. Try again tomorrow."
 };
 var buckets = /* @__PURE__ */ new Map();
 async function requireCaller(request, reply, kind) {
@@ -86648,7 +86710,8 @@ var ACTION_GUIDE = {
   "rebuild-plan": `Build a new training week. Details: days_per_week (2 to 6), session_minutes (15 to 120), equipment (comma list from ${COACH_EQUIPMENT.join(", ")}), limitations (comma list from ${COACH_LIMITATIONS.join(", ")}, or empty). Give everything that should be true afterwards, not only what changes.`,
   "set-targets": "Change daily targets. Details: kcal, protein_g. Use 0 for any the app should work out from their latest weight.",
   "adjust-diet": `Change one planned meal. Details: weekday (${WEEKDAY}), meal, recipe (id), servings (usually 1).`,
-  "set-reminder": "Send them a notification. Details: text (what it says, in their language), time (24-hour HH:MM), date (YYYY-MM-DD for one time, empty for every day)."
+  "set-reminder": "Send them a notification. Details: text (what it says, in their language), time (24-hour HH:MM), date (YYYY-MM-DD for one time, empty for every day).",
+  "suggest-supplement": `Offer one over-the-counter supplement as a daily reminder. Details: supplement (one of ${SUPPLEMENT_IDS.join(", ")}, and only one the Supplements notes allow), time (24-hour HH:MM to take it). Never for anything else.`
 };
 var LEGACY_MODEL_ACTIONS = ["open-screen", "adjust-session", "adjust-diet"];
 function modelActionTypes(supported) {
@@ -87080,6 +87143,8 @@ function finish({ provider, reply, pages }, input) {
   const base = { provider, followUpQuestions: [], memoryUpdates: [], forget: [], sources: [], proposedActions: [] };
   const noDose = withoutDosing(bubbles.join("\n"));
   if (noDose) return { ...base, bubbles: [noDose], safety: { level: "caution", reason: "A reply about medicine doses was held back." } };
+  const offList = withoutOffListSupplements(bubbles.join("\n"));
+  if (offList) return { ...base, bubbles: [offList], safety: { level: "caution", reason: "A supplement outside the checked list was held back." } };
   const legacy = !input.supportedActions;
   const types = modelActionTypes(input.supportedActions);
   const actions = reply.actions.filter((action) => types.includes(action.type)).map((action) => readCoachMove(action.type, action.fields)).filter((move) => move !== null && !hasTheirAllergen(move, input.allergens)).slice(0, legacy ? 1 : 3).map((move, index) => legacy ? forOldApp(move) : coachActionFrom(move, `${move.type}-${index + 1}`, { hideCalories: input.hideCalories }));
@@ -87113,8 +87178,131 @@ function forOldApp(move) {
   return { ...coachActionFrom(move, type), type, payload: { href: move.href } };
 }
 
+// src/labReport.ts
+init_sdk();
+var LAB_MARKERS = [
+  "vitamin_d",
+  "b12",
+  "ferritin",
+  "iron",
+  "hemoglobin",
+  "hba1c",
+  "fasting_glucose",
+  "total_cholesterol",
+  "ldl",
+  "hdl",
+  "triglycerides",
+  "tsh",
+  "creatinine",
+  "egfr",
+  "alt",
+  "ast",
+  "calcium"
+];
+var DEADLINE_MS2 = 9e4;
+var MAX_REPORT_BASE64 = 11e6;
+function reportModel() {
+  return process.env.ANTHROPIC_REPORT_MODEL?.trim() || process.env.ANTHROPIC_MODEL?.trim() || "claude-opus-5-5";
+}
+var SYSTEM = `You read blood test reports for a fitness coaching app, so a coach can explain the numbers in plain words.
+Read only what is printed. Never guess a value, a unit or a range that isn't on the page.
+For each of these markers that appears, give one entry: ${LAB_MARKERS.join(", ")}.
+- value: the number as printed. unit: the unit as printed (e.g. ng/mL, nmol/L, %, mg/dL, mmol/L, pg/mL, mIU/L, U/L).
+- ref_low / ref_high: the lab's own reference range for that line; null for a side the lab didn't print.
+- flag: "low", "high" or "normal" only when the lab marked it or the value is clearly outside its printed range; otherwise null.
+- "25-OH vitamin D" is vitamin_d. "Glycated haemoglobin" is hba1c. "Glucose, fasting" is fasting_glucose. "ALT/SGPT" is alt.
+taken_on: the date the sample was collected, as YYYY-MM-DD, or null if not printed.
+If the file is not a lab report, set is_lab_report to false and return no markers.
+Do not include names, ID numbers, addresses or anything else that identifies the person.`;
+var nullable = (type) => ({ anyOf: [{ type }, { type: "null" }] });
+var SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["is_lab_report", "taken_on", "markers"],
+  properties: {
+    is_lab_report: { type: "boolean" },
+    taken_on: nullable("string"),
+    markers: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["marker", "value", "unit", "ref_low", "ref_high", "flag"],
+        properties: {
+          marker: { type: "string", enum: [...LAB_MARKERS] },
+          value: { type: "number" },
+          unit: { type: "string" },
+          ref_low: nullable("number"),
+          ref_high: nullable("number"),
+          flag: { anyOf: [{ type: "string", enum: ["low", "normal", "high"] }, { type: "null" }] }
+        }
+      }
+    }
+  }
+};
+var replySchema = external_exports.object({
+  is_lab_report: external_exports.boolean(),
+  taken_on: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().catch(null),
+  markers: external_exports.array(external_exports.unknown()).max(40)
+});
+var markerSchema = external_exports.object({
+  marker: external_exports.enum(LAB_MARKERS),
+  value: external_exports.number().finite(),
+  unit: external_exports.string().max(20),
+  ref_low: external_exports.number().finite().nullable(),
+  ref_high: external_exports.number().finite().nullable(),
+  flag: external_exports.enum(["low", "normal", "high"]).nullable()
+});
+var labReportRequestSchema = external_exports.object({
+  fileBase64: external_exports.string().min(16).max(MAX_REPORT_BASE64),
+  mimeType: external_exports.enum(["application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif"])
+});
+async function readLabReport(input) {
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!apiKey) return { ok: false, status: 503, error: "unavailable", message: "Reading reports isn\u2019t set up on this server." };
+  const client = new Anthropic({ apiKey, maxRetries: 1, timeout: DEADLINE_MS2 });
+  const file = input.mimeType === "application/pdf" ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: input.fileBase64 } } : { type: "image", source: { type: "base64", media_type: input.mimeType, data: input.fileBase64 } };
+  try {
+    const response = await client.beta.messages.create({
+      model: reportModel(),
+      max_tokens: 16e3,
+      system: SYSTEM,
+      messages: [{ role: "user", content: [file, { type: "text", text: "Read the markers on this report." }] }],
+      // Reading numbers right matters more than speed here.
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+      // If the model declines for policy reasons, the API retries on its own substitute.
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default"
+    });
+    if (response.stop_reason === "refusal") return { ok: false, status: 422, error: "declined", message: "That file couldn\u2019t be read. Try a clear photo of the results page." };
+    const text2 = response.content.find((block) => block.type === "text");
+    const parsed = text2 && text2.type === "text" ? replySchema.safeParse(safeJson(text2.text)) : null;
+    if (!parsed?.success) return { ok: false, status: 502, error: "unreadable", message: "The report couldn\u2019t be read this time. Try again, or send a clearer photo." };
+    const { is_lab_report, taken_on, markers } = parsed.data;
+    return {
+      ok: true,
+      report: {
+        isLabReport: is_lab_report,
+        takenOn: taken_on,
+        // A line that isn't one of FLEX's markers, or doesn't read cleanly, is left out rather than failing the report.
+        markers: is_lab_report ? markers.map((item) => markerSchema.safeParse(item)).flatMap((result) => result.success ? [result.data] : []).map((item) => ({ marker: item.marker, value: item.value, unit: item.unit, refLow: item.ref_low, refHigh: item.ref_high, flag: item.flag })) : []
+      }
+    };
+  } catch (error) {
+    console.warn("[report] anthropic error", error instanceof Anthropic.APIError ? error.status : error instanceof Error ? error.name : "unknown");
+    return { ok: false, status: 502, error: "unavailable", message: "The report couldn\u2019t be read right now. Try again in a minute." };
+  }
+}
+function safeJson(text2) {
+  try {
+    return JSON.parse(text2);
+  } catch {
+    return null;
+  }
+}
+
 // src/mealVision.ts
-var SYSTEM = `You estimate plated foods for a fitness app.
+var SYSTEM2 = `You estimate plated foods for a fitness app.
 Return ONLY JSON: {"items":[{"foodId":"...","grams":number,"confidence":"low"|"medium"|"high"}]}
 Rules:
 - foodId MUST be one of: {{ALLOWED}}
@@ -87128,7 +87316,7 @@ async function analyzeMealPhoto(body) {
     return fallbackPlate(source === "sample" ? "sample" : "camera");
   }
   const allowed = catalogFoodIdList();
-  const system = SYSTEM.replace("{{ALLOWED}}", allowed.join(", "));
+  const system = SYSTEM2.replace("{{ALLOWED}}", allowed.join(", "));
   const mime = body.mimeType?.startsWith("image/") ? body.mimeType : "image/jpeg";
   const anthropic = await tryAnthropicVision(body.imageBase64, mime, system);
   if (anthropic) return anthropic;
@@ -87262,7 +87450,7 @@ function extractJson(text2) {
 }
 
 // src/snapVision.ts
-var SYSTEM2 = `You are FLEX Snap, a vision system for a fitness and health coach app.
+var SYSTEM3 = `You are FLEX Snap, a vision system for a fitness and health coach app.
 Analyze the photo and return ONLY JSON with this shape:
 {
   "kind":"meal|drink|packaged_product|nutrition_label|menu|grocery_shelf|not_food|unclear",
@@ -87390,7 +87578,7 @@ async function tryAnthropicSnap(imageBase64, mime, profile) {
         // These models think before answering, and that counts toward max_tokens.
         max_tokens: 4e3,
         output_config: { effort: "low" },
-        system: SYSTEM2,
+        system: SYSTEM3,
         messages: [
           {
             role: "user",
@@ -87439,7 +87627,7 @@ async function tryOpenAiSnap(imageBase64, mime, profile) {
         max_tokens: 1200,
         response_format: { type: "json_object" },
         messages: [
-          { role: "system", content: SYSTEM2 },
+          { role: "system", content: SYSTEM3 },
           {
             role: "user",
             content: [
@@ -87953,6 +88141,18 @@ function buildApp() {
       sources: written?.sources ?? []
     });
     return { ...answer2, provider: written?.provider ?? "local" };
+  });
+  app2.post("/v1/coach/report", async (request, reply) => {
+    const userId = await requireCaller(request, reply, "report");
+    if (!userId) return;
+    const parsed = labReportRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      const tooLarge = parsed.error.issues.some((issue) => issue.code === "too_big");
+      return reply.code(tooLarge ? 413 : 400).send(tooLarge ? { error: "too_large", message: "That file is too large. Send a photo of the results page instead." } : { error: "invalid_request", message: "Send a photo or PDF of the report." });
+    }
+    const outcome = await readLabReport(parsed.data);
+    if (!outcome.ok) return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    return outcome.report;
   });
   app2.post("/v1/meals/vision", async (request, reply) => {
     const userId = await requireCaller(request, reply, "snap");
