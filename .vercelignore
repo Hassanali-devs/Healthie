@@ -15,3 +15,7 @@ apps/mobile/assets/flex
 *.ipa
 *.xcarchive
 pnpm-lock.yaml
+.env
+.env.*
+**/.env
+**/.env.*
