@@ -7,7 +7,7 @@ import {
   Beat,
   MarqueeChoice,
   NumeralChoice,
-  PosterChoice,
+  PhotoListChoice,
   Stage,
   StageCTA,
   intake,
@@ -18,18 +18,17 @@ import {
   type ChoiceOption,
   type IntakeBeat,
   type Kit,
-  type PosterOption,
+  type PhotoListOption,
 } from '@/src/ui/cinematic';
-import { GoalGlyph } from '@/src/ui/media';
-import { equipmentPhotoKey } from '@/src/ui/photos';
+import { hasExercisePhoto } from '@/src/ui/photos';
 
 const BEATS: readonly IntakeBeat[] = ['equipment', 'days', 'minutes', 'experience'];
 
-const EQUIPMENT: (PosterOption<Kit> & { equipment: Equipment[] })[] = [
-  { value: 'gym', equipment: ['dumbbells', 'barbell', 'kettlebell', 'machines'], label: 'Full gym', detail: 'Barbells, kettlebells, machines, and free weights', photo: equipmentPhotoKey('gym'), glyph: (color) => <GoalGlyph kind="gym" color={color} size={18} /> },
-  { value: 'dumbbells', equipment: ['dumbbells', 'kettlebell'], label: 'Dumbbells / KB', detail: 'Home or hotel-friendly loads', photo: equipmentPhotoKey('dumbbells'), glyph: (color) => <GoalGlyph kind="dumbbells" color={color} size={18} /> },
-  { value: 'bodyweight', equipment: [], label: 'Bodyweight', detail: 'No gear required', photo: equipmentPhotoKey('bodyweight'), glyph: (color) => <GoalGlyph kind="bodyweight" color={color} size={18} /> },
-  { value: 'bands', equipment: ['bands'], label: 'Bands', detail: 'Light resistance anywhere', photo: equipmentPhotoKey('bands'), glyph: (color) => <GoalGlyph kind="bands" color={color} size={18} /> },
+const EQUIPMENT: (PhotoListOption<Kit> & { equipment: Equipment[] })[] = [
+  { value: 'gym', equipment: ['dumbbells', 'barbell', 'kettlebell', 'machines'], label: 'Full gym', detail: 'Barbells, kettlebells, machines, and free weights', photo: 'row_gym' },
+  { value: 'dumbbells', equipment: ['dumbbells', 'kettlebell'], label: 'Dumbbells / KB', detail: 'Home or hotel-friendly loads', photo: 'row_dumbbells' },
+  { value: 'bodyweight', equipment: [], label: 'Bodyweight', detail: 'No gear required', photo: 'row_bodyweight' },
+  { value: 'bands', equipment: ['bands'], label: 'Bands', detail: 'Light resistance anywhere', photo: 'row_bands' },
 ];
 
 const DAYS: number[] = [2, 3, 4, 5, 6];
@@ -70,18 +69,22 @@ export default function Training() {
   return (
     <Stage
       photo={intake.backdrop(beat, story)}
+      poster={hasExercisePhoto(intake.backdrop(beat, story))}
+      posterLift={beat === 'equipment' ? 78 : beat === 'experience' ? 48 : 0}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}
       copy={intake.copy(beat, story)}
       echo={intake.echo(beat, story)}
       atStart={pager.atStart}
+      heroShare={beat === 'equipment' ? 0.56 : 0}
       onBack={pager.atStart ? leaveStage : pager.back}
       chapterCard={!profile?.onboardingComplete}
       footer={<StageCTA id={beat} {...intake.cta(beat, story)} onPress={advance} />}
     >
       <Beat id={beat} direction={pager.direction}>
-        {beat === 'equipment' ? <PosterChoice label="Equipment" options={EQUIPMENT} value={kit} onChange={setKit} /> : null}
+        {beat === 'equipment' ? <PhotoListChoice label="Equipment" options={EQUIPMENT} value={kit} onChange={setKit} sex={story.sex} /> : null}
         {beat === 'days' ? (
           <NumeralChoice label="Training days per week" options={DAYS} value={days} onChange={setDays} caption="days a week" describe={(value) => `${value} days a week`} />
         ) : null}

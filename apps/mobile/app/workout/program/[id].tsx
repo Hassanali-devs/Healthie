@@ -1,44 +1,47 @@
-import { exerciseById, programById } from '@flex/fitness-engine';
+import { exerciseById, lowImpactProgram, programById } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
-import { getActiveSession, startSession } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
+import { useBodyCare } from '@/src/state/useBodyCare';
 import { HeroCard } from '@/src/ui/HeroCard';
 import { Button, Icon, Screen, Section, StackHeader, Title } from '@/src/ui/kit';
 import { StaggerItem } from '@/src/ui/motion';
 import { programStill } from '@/src/ui/photos';
 import { useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
-import { ExercisePreviewCard, openSession } from '@/src/ui/workout';
+import { ExercisePreviewCard, startWorkout } from '@/src/ui/workout';
 
 export default function ProgramDetail() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, account, profile } = useApp();
-  const program = id ? programById(id) : undefined;
+  const care = useBodyCare();
+  const base = id ? programById(id) : undefined;
+  // Steer, don't lock: for a gentle start, jumping moves open already swapped for low-impact ones.
+  const fitted = base && care?.lowImpact ? lowImpactProgram(base, profile?.limitationTags ?? []) : null;
+  const program = fitted?.program ?? base;
+  const lowImpact = fitted?.swapped ?? false;
 
   async function start() {
     if (!db || !account || !program || program.exerciseIds.length === 0) return;
-    const active = await getActiveSession(db, account.id);
-    const session = active ?? (await startSession(db, account.id, program.title, program.exerciseIds, todayISO()));
-    openSession(session.id);
+    await startWorkout(db, account.id, { label: program.title, exerciseIds: program.exerciseIds, localDate: todayISO() });
   }
 
   if (!program) {
     return (
       <Screen>
-        <StackHeader title="Program" />
-        <Title>That program was not found.</Title>
-        <Button label="Browse programs" onPress={() => router.replace('/(tabs)/train')} />
+        <StackHeader title="Workout" />
+        <Title>That workout was not found.</Title>
+        <Button label="See all workouts" onPress={() => router.replace('/(tabs)/train')} />
       </Screen>
     );
   }
 
   return (
     <Screen footer={<Button label={program.exerciseIds.length ? 'Start workout' : 'No exercises yet'} onPress={start} disabled={!program.exerciseIds.length} />}>
-      <StackHeader title="Program" />
+      <StackHeader title="Workout" />
 
       <StaggerItem index={0}>
         <HeroCard
@@ -51,12 +54,17 @@ export default function ProgramDetail() {
       </StaggerItem>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 8, width: '100%' }}>
-        <MetricTile accent icon={<Icon name="bolt" color={theme.onPrimary} />} value={`${program.estimatedKcal}kcal`} label="Est. calories" />
-        <MetricTile icon={<Icon name="clock" color={theme.ink} />} value={`${program.minutes}min`} label="Duration" />
+        <MetricTile accent icon={<Icon name="bolt" color={theme.onPrimary} />} value={`${program.estimatedKcal} kcal`} label="About this much burned" />
+        <MetricTile icon={<Icon name="clock" color={theme.ink} />} value={`${program.minutes} min`} label="How long" />
       </View>
 
       <StaggerItem index={2}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 10, width: '100%' }}>
+          {lowImpact ? (
+            <View style={{ backgroundColor: theme.primary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 }}>
+              <Text style={{ color: theme.onPrimary, fontWeight: '800', fontSize: 12 }}>Low-impact version</Text>
+            </View>
+          ) : null}
           {[program.intensity, program.focus, ...program.equipment].map((tag) => (
             <View key={tag} style={{ backgroundColor: theme.card, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 }}>
               <Text style={{ color: theme.ink, fontWeight: '600', fontSize: 12 }}>{tag}</Text>

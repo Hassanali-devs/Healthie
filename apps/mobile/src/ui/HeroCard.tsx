@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { Icon } from './kit';
 import { LivingPhoto } from './media';
+import { stillFocus } from '@/src/ui/stillFocus';
 import { PressScale } from './motion';
 import { useResponsive } from './responsive';
 import { useTheme } from './theme';
@@ -11,7 +12,8 @@ type HeroCardProps = {
   subtitle: string;
   minutes: number;
   level?: string;
-  image: ImageSourcePropType;
+  /** Leave out when no photo shows what the title says; the copy then takes the full width. */
+  image?: ImageSourcePropType;
   onPress?: () => void;
   accent?: boolean;
 };
@@ -48,7 +50,7 @@ export function HeroCard({ title, subtitle, minutes, level, image, onPress, acce
         style={{
           flex: 1.35,
           minWidth: 0,
-          maxWidth: '62%',
+          maxWidth: image ? '62%' : '100%',
           paddingTop: 14,
           paddingBottom: 14,
           paddingLeft: 16,
@@ -101,18 +103,20 @@ export function HeroCard({ title, subtitle, minutes, level, image, onPress, acce
         )}
       </View>
 
-      <View
-        style={{
-          flex: 1,
-          minWidth: 110,
-          maxWidth: '40%',
-          height: '100%',
-          overflow: 'hidden',
-          backgroundColor: accent ? 'rgba(0,0,0,0.08)' : theme.cardMuted,
-        }}
-      >
-        <LivingPhoto source={image} style={{ width: '100%', height: '100%' }} intensity={0.85} />
-      </View>
+      {image ? (
+        <View
+          style={{
+            flex: 1,
+            minWidth: 110,
+            maxWidth: '40%',
+            height: '100%',
+            overflow: 'hidden',
+            backgroundColor: accent ? 'rgba(0,0,0,0.08)' : theme.cardMuted,
+          }}
+        >
+          <LivingPhoto source={image} style={{ width: '100%', height: '100%' }} intensity={0.85} focusY={stillFocus(image)} />
+        </View>
+      ) : null}
     </View>
   );
 
@@ -197,7 +201,7 @@ export function RowProgramCard({
             backgroundColor: light ? '#D0D0D0' : theme.cardMuted,
           }}
         >
-          <LivingPhoto source={image} style={StyleSheet.absoluteFill} intensity={0.55} />
+          <LivingPhoto source={image} style={StyleSheet.absoluteFill} intensity={0.55} focusY={stillFocus(image)} />
         </View>
       </View>
     </PressScale>

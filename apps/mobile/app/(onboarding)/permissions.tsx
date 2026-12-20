@@ -16,7 +16,7 @@ export default function Permissions() {
 
   async function connectHealth() {
     if (!db || !account) {
-      router.push('/(onboarding)/plan');
+      router.push('/(onboarding)/briefing');
       return;
     }
     if (busy) return;
@@ -28,18 +28,19 @@ export default function Permissions() {
       await connectAndSync(db, account.id);
     } finally {
       setBusy(false);
-      router.push('/(onboarding)/plan');
+      router.push('/(onboarding)/briefing');
     }
   }
 
   function skip() {
     if (busy) return;
-    router.push('/(onboarding)/plan');
+    router.push('/(onboarding)/briefing');
   }
 
   return (
     <Stage
       photo={intake.backdrop('connections', story)}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}

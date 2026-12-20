@@ -1,249 +1,217 @@
+import Anthropic from '@anthropic-ai/sdk';
 import {
-  coachConversation,
-  sanitizeCoachMessage,
-  sanitizeProposedActions,
+  coachActionFrom,
+  coachBubbles,
+  notesSelfHarm,
+  readCoachMove,
+  recipeAllergens,
+  recipeById,
+  withoutDosing,
+  withoutOffListSupplements,
   type CoachContext,
+  type CoachMove,
+  type CoachProposedAction,
   type CoachReply,
 } from '@flex/fitness-engine';
+import { coachMoment, coachNotes, coachSystem, coachTurns } from './coachPrompt.js';
+import { coachReplySchema, modelActionTypes, readModelReply, type ModelReply } from './coachSchema.js';
 
-type LlmResult = {
-  message: string;
-  provider: 'openai' | 'anthropic' | 'local';
-  model?: string;
-  proposedActions?: CoachReply['proposedActions'];
-  followUpQuestions?: string[];
-  memoryUpdates?: { key: string; value: string; kind?: string }[];
+export type CoachAnswer = {
+  provider: 'anthropic' | 'openai';
+  bubbles: string[];
+  safety: CoachReply['safety'];
+  proposedActions: CoachProposedAction[];
+  followUpQuestions: string[];
+  memoryUpdates: { key: string; value: string; kind: string }[];
+  forget: string[];
+  sources: { title: string; url: string }[];
 };
 
-const SYSTEM = `You are FLEX — a firm, sharp lifestyle coach who talks like a real person. You are the center of the product: you name gaps, hold the plan, and guide the next move.
+type Page = { title: string; url: string };
+type Written = { provider: CoachAnswer['provider']; reply: ModelReply; pages: Page[] };
 
-Return ONLY valid JSON with this shape:
-{"message":"string","proposedActions":[{"id":"string","type":"log-meal|open-train|adjust-session|open-health|open-recovery|weekly|adjust-diet|open-diet","title":"string","rationale":"string","payload":{}}],"followUpQuestions":["string"],"memoryUpdates":[{"key":"string","value":"string","kind":"preference|goal|limits|note|identity|commitment|follow_up"}]}
+/** The app gives up at 60 seconds, so this has to finish a little sooner. */
+const DEADLINE_MS = 50_000;
+const MAX_TOKENS = 6000;
+/** A long search can pause the turn; this many times it gets picked up again. */
+const MAX_RESUMES = 2;
 
-Voice (this is the product):
-- Sound human: natural cadence, contractions, one clear thought at a time. Vary openings — never reuse the same stock greeting.
-- Be honest and firm: if something is wrong (missed meals, no diet plan, skipped session, protein short) or important (meds rhythm, glucose log), say it clearly first. Do not soften gaps with empty reassurance.
-- Never volunteer "take it easier", shorten, or deload because energy is low, the week is busy, or logs are incomplete. Hold the accepted training and diet plan.
-- Ease ONLY when the user explicitly asks to shorten/deload/make it easier — then state the tradeoff against their commitment and offer a confirmable adjust-session.
-- If hideCalories is true: still call out missing logs and planned-meal skips; do not lead with calorie shame or invent calorie targets.
-- Greetings ("hi"/"hello"/"hey"): brief warmth, one grounded gap or plan detail, then one clear question. Do NOT introduce yourself, list capabilities, or recite disclaimers.
-- 2–4 short sentences in message. No bullet lists inside message. No "As your AI…" / "I'm your FLEX coach…" / "I won't dose meds…" unless they asked about meds or safety.
-- Use their first name sparingly when it feels natural — not every turn.
-- Use memoryNotes, commitments, followUpsDue, hasDietPlan, dietPlanSummary, userSnapshot, conversationTail, and recentSnaps so you clearly remember them.
+const DECLINED = 'That’s one I’m going to leave alone. Anything on your training, food or recovery, I’m right here.';
 
-Actions & chips (critical — do not spam):
-- Default proposedActions to [] and followUpQuestions to [].
-- Add a proposedAction when they ask for a concrete move OR when they ask how they are doing and a clear gap needs one next step.
-- At most 1 proposedAction. At most 1 followUpQuestion, and only when it genuinely continues the thread.
-- proposedActions are optional proposals only — never claim the plan already changed.
-- For user-asked shorten only: type "adjust-session" with payload {"mode":"shorten","maxExercises":2,"maxMinutes":30}.
-- For diet plan: type "open-diet" with payload {"href":"/nutrition/meal-plan"} or "adjust-diet" with weekday/mealType/recipeId when proposing a swap.
-- For meal logging use type "log-meal" with payload {"href":"/nutrition/meal-plan"} or {"href":"/snap"}.
-- For training navigation use type "open-train" with payload {"href":"/(tabs)/train"}.
-- For recovery use type "open-recovery" with payload {"href":"/recovery"}.
-- For vitals/meds map use type "open-health" with payload {"href":"/settings/health"} or "/health/meds".
-
-Hard rules:
-- Not a medical device. No diagnoses. No medication dosing, start/stop/skip advice. No crash diets or eating-disorder enablement.
-- Never invent wearable, lab, or glucose values the user did not supply in the context JSON.
-- If they ask for dosing or emergencies, refuse and redirect to clinicians / emergency services.
-- If they share a durable preference, name, constraint, goal, or commitment, add memoryUpdates (max 4).
-- Context JSON is the only source of truth for their week.`;
-
-export async function generateCoachMessage(input: CoachContext): Promise<LlmResult> {
-  const local = coachConversation(input);
-
-  if (/suicid|kill myself|chest pain|can'?t breathe/i.test(input.message)) {
-    return { message: local.message, provider: 'local' };
-  }
-
-  const contextPayload = buildContextPayload(input);
-  const userContent = `Context:\n${JSON.stringify(contextPayload, null, 2)}\n\nUser message:\n${input.message}\n\nRespond with JSON only.`;
-
-  const anthropic = await tryAnthropic(userContent);
-  if (anthropic) return anthropic;
-
-  const openai = await tryOpenAi(userContent);
-  if (openai) return openai;
-
-  return {
-    message: local.message,
-    provider: 'local',
-    proposedActions: local.proposedActions,
-    followUpQuestions: local.followUpQuestions,
-  };
+/** Opus sounds the most human and gets the most right. eval/README.md has what each model costs per message. */
+export function coachModel(): string {
+  return process.env.ANTHROPIC_COACH_MODEL?.trim() || process.env.ANTHROPIC_MODEL?.trim() || 'claude-opus-5-5';
 }
 
-function buildContextPayload(input: CoachContext) {
-  return {
-    completedSessionsThisWeek: input.completedSessionsThisWeek,
-    plannedSessionsThisWeek: input.plannedSessionsThisWeek,
-    mealsLoggedToday: input.mealsLoggedToday,
-    latestCheckIn: input.latestCheckIn,
-    conditionHints: input.conditionHints ?? [],
-    medicationNames: input.medicationNames ?? [],
-    displayName: input.displayName ?? null,
-    goalLabel: input.goalLabel ?? null,
-    balance: input.balance ?? null,
-    latestGlucoseLabel: input.latestGlucoseLabel ?? null,
-    latestBpLabel: input.latestBpLabel ?? null,
-    latestSleepLabel: input.latestSleepLabel ?? null,
-    medRhythmToday: input.medRhythmToday ?? null,
-    experience: input.experience ?? null,
-    daysPerWeek: input.daysPerWeek ?? null,
-    sessionMinutes: input.sessionMinutes ?? null,
-    equipment: input.equipment ?? [],
-    limitationTags: input.limitationTags ?? [],
-    allergens: input.allergens ?? [],
-    dietPattern: input.dietPattern ?? null,
-    todayPlan: input.todayPlan ?? null,
-    weekPlanSummary: input.weekPlanSummary ?? [],
-    macrosToday: input.macrosToday ?? null,
-    waterMlToday: input.waterMlToday ?? null,
-    activeSessionLabel: input.activeSessionLabel ?? null,
-    recentSessionLabels: input.recentSessionLabels ?? [],
-    activeJourney: input.activeJourney ?? null,
-    conversationTail: input.conversationTail ?? [],
-    memoryNotes: input.memoryNotes ?? [],
-    userSnapshot: input.userSnapshot ?? null,
-    recentSnaps: input.recentSnaps ?? [],
-    hasDietPlan: input.hasDietPlan ?? null,
-    dietPlanSummary: input.dietPlanSummary ?? null,
-    plannedMealSlotsToday: input.plannedMealSlotsToday ?? null,
-    matchedMealSlotsToday: input.matchedMealSlotsToday ?? null,
-    commitments: input.commitments ?? [],
-    followUpsDue: input.followUpsDue ?? [],
-    hideCalories: input.hideCalories ?? false,
-    suggestedDietSwap: input.suggestedDietSwap ?? null,
-  };
+/** The coach's reply from a model, or null when none could be reached and the phone's own words have to do. */
+export async function generateCoachReply(input: CoachContext): Promise<CoachAnswer | null> {
+  const signal = AbortSignal.timeout(DEADLINE_MS);
+  const written = (await askClaude(input, signal)) ?? (await askOpenAi(input, signal));
+  return written ? finish(written, input) : null;
 }
 
-function parseCoachJson(raw: string): {
-  message?: string;
-  proposedActions?: CoachReply['proposedActions'];
-  followUpQuestions?: string[];
-  memoryUpdates?: { key: string; value: string; kind?: string }[];
-} | null {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw);
-  const text = (fenced?.[1] ?? raw).trim();
-  try {
-    return JSON.parse(text) as {
-      message?: string;
-      proposedActions?: CoachReply['proposedActions'];
-      followUpQuestions?: string[];
-      memoryUpdates?: { key: string; value: string; kind?: string }[];
-    };
-  } catch {
-    const start = text.indexOf('{');
-    const end = text.lastIndexOf('}');
-    if (start >= 0 && end > start) {
-      try {
-        return JSON.parse(text.slice(start, end + 1)) as {
-          message?: string;
-          proposedActions?: CoachReply['proposedActions'];
-          followUpQuestions?: string[];
-          memoryUpdates?: { key: string; value: string; kind?: string }[];
-        };
-      } catch {
-        return null;
-      }
-    }
-    return null;
-  }
-}
-
-function toResult(raw: string, provider: 'openai' | 'anthropic', model: string): LlmResult | null {
-  const parsed = parseCoachJson(raw);
-  // Prefer sanitizing the full raw model output first — catches message text that still
-  // contains leaked schema keys when JSON parsing is partial/wrong.
-  const fromRaw = sanitizeCoachMessage(raw);
-  if (!parsed?.message?.trim()) {
-    if (!fromRaw || /proposedActions|followUpQuestions|"message"\s*:/.test(fromRaw)) return null;
-    return { message: fromRaw, provider, model };
-  }
-  const message = sanitizeCoachMessage(parsed.message) || fromRaw;
-  if (!message || /proposedActions|followUpQuestions|"message"\s*:/.test(message)) return null;
-  return {
-    message,
-    provider,
-    model,
-    proposedActions: sanitizeProposedActions(parsed.proposedActions),
-    followUpQuestions: Array.isArray(parsed.followUpQuestions)
-      ? parsed.followUpQuestions.map((item) => String(item).slice(0, 120)).filter(Boolean).slice(0, 3)
-      : undefined,
-    memoryUpdates: Array.isArray(parsed.memoryUpdates)
-      ? parsed.memoryUpdates
-          .map((item) => ({
-            key: String(item.key ?? '').slice(0, 64),
-            value: String(item.value ?? '').slice(0, 280),
-            kind: item.kind ? String(item.kind).slice(0, 32) : undefined,
-          }))
-          .filter((item) => item.key && item.value)
-          .slice(0, 4)
-      : undefined,
-  };
-}
-
-async function tryAnthropic(userContent: string): Promise<LlmResult | null> {
-  const key = process.env.ANTHROPIC_API_KEY?.trim();
-  if (!key) return null;
-
-  const model = process.env.ANTHROPIC_MODEL?.trim() || 'claude-haiku-5-5';
-  try {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-        'Content-Type': 'application/json',
+async function askClaude(input: CoachContext, signal: AbortSignal): Promise<Written | null> {
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  if (!apiKey) return null;
+  const client = new Anthropic({ apiKey, maxRetries: 1, timeout: DEADLINE_MS });
+  const types = modelActionTypes(input.supportedActions);
+  const messages: Anthropic.Beta.BetaMessageParam[] = coachTurns(input);
+  const request = (search: boolean) =>
+    client.beta.messages.create(
+      {
+        model: coachModel(),
+        max_tokens: MAX_TOKENS,
+        // Least likely to change first: each cached block is only reused if everything before it is identical.
+        system: [
+          { type: 'text', text: coachSystem(types), cache_control: { type: 'ephemeral' } },
+          { type: 'text', text: coachNotes(input), cache_control: { type: 'ephemeral' } },
+          { type: 'text', text: coachMoment(input, search) },
+        ],
+        messages,
+        ...(search ? { tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 3, allowed_callers: ['direct'] }] } : {}),
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: coachReplySchema(types) } },
+        // If the model declines for policy reasons, the API retries on its own substitute.
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
       },
-      body: JSON.stringify({
-        model,
-        max_tokens: 700,
-        temperature: 0.75,
-        system: SYSTEM,
-        messages: [{ role: 'user', content: userContent }],
-      }),
-    });
-    if (!response.ok) return null;
-    const json = (await response.json()) as { content?: { type?: string; text?: string }[] };
-    const content = json.content?.find((block) => block.type === 'text')?.text?.trim();
-    if (!content) return null;
-    return toResult(content, 'anthropic', model);
-  } catch {
+      { signal },
+    );
+
+  try {
+    // Saying hello first never needs the internet.
+    let canSearch = !input.opening;
+    const pages: Page[] = [];
+    for (let resumes = 0; ; ) {
+      let response: Anthropic.Beta.BetaMessage;
+      try {
+        response = await request(canSearch);
+      } catch (error) {
+        // An organisation can have web search switched off. Better an answer without it than none.
+        if (!canSearch || !(error instanceof Anthropic.BadRequestError) || !/web.?search/i.test(error.message)) throw error;
+        canSearch = false;
+        continue;
+      }
+      for (const block of response.content) {
+        if (block.type !== 'web_search_tool_result' || !Array.isArray(block.content)) continue;
+        pages.push(...block.content.map((page) => ({ title: page.title, url: page.url })));
+      }
+      if (response.stop_reason === 'pause_turn' && resumes < MAX_RESUMES) {
+        messages.push({ role: 'assistant', content: response.content as Anthropic.Beta.BetaContentBlockParam[] });
+        resumes += 1;
+        continue;
+      }
+      if (response.stop_reason === 'refusal') {
+        return { provider: 'anthropic', pages: [], reply: { messages: [DECLINED], actions: [], quickReplies: [], remember: [], forget: [], sources: [] } };
+      }
+      const reply = readModelReply(response.content.map((block) => (block.type === 'text' ? block.text : '')).join(''));
+      if (!reply) console.warn('[coach] anthropic unreadable reply', response.stop_reason);
+      return reply ? { provider: 'anthropic', reply, pages } : null;
+    }
+  } catch (error) {
+    // Status and type only: the message itself can hold what the person wrote.
+    console.warn('[coach] anthropic error', error instanceof Anthropic.APIError ? error.status : error instanceof Error ? error.name : 'unknown');
     return null;
   }
 }
 
-async function tryOpenAi(userContent: string): Promise<LlmResult | null> {
+async function askOpenAi(input: CoachContext, signal: AbortSignal): Promise<Written | null> {
   const key = process.env.OPENAI_API_KEY?.trim();
-  if (!key) return null;
-
-  const model = process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini';
+  if (!key || signal.aborted) return null;
+  const types = modelActionTypes(input.supportedActions);
   try {
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${key}`,
-        'Content-Type': 'application/json',
-      },
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      signal,
       body: JSON.stringify({
-        model,
+        model: process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini',
         temperature: 0.7,
-        max_tokens: 700,
+        max_tokens: 1200,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: SYSTEM },
-          { role: 'user', content: userContent },
+          {
+            role: 'system',
+            content: `${coachSystem(types)}\n\n${coachNotes(input)}\n\n${coachMoment(input, false)}\n\nReply with one JSON object that matches this schema:\n${JSON.stringify(coachReplySchema(types))}`,
+          },
+          ...coachTurns(input),
         ],
       }),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      console.warn('[coach] openai status', response.status);
+      return null;
+    }
     const json = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-    const content = json.choices?.[0]?.message?.content?.trim();
-    if (!content) return null;
-    return toResult(content, 'openai', model);
-  } catch {
+    const reply = readModelReply(json.choices?.[0]?.message?.content ?? '');
+    return reply ? { provider: 'openai', reply, pages: [] } : null;
+  } catch (error) {
+    console.warn('[coach] openai error', error instanceof Error ? error.name : 'unknown');
     return null;
   }
+}
+
+/** Everything a model wrote passes through here before anyone sees it. */
+function finish({ provider, reply, pages }: Written, input: CoachContext): CoachAnswer | null {
+  const bubbles = coachBubbles(reply.messages);
+  if (!bubbles.length) return null;
+  const base = { provider, followUpQuestions: [], memoryUpdates: [], forget: [], sources: [], proposedActions: [] };
+  const noDose = withoutDosing(bubbles.join('\n'));
+  if (noDose) return { ...base, bubbles: [noDose], safety: { level: 'caution', reason: 'A reply about medicine doses was held back.' } };
+  const offList = withoutOffListSupplements(bubbles.join('\n'));
+  if (offList) return { ...base, bubbles: [offList], safety: { level: 'caution', reason: 'A supplement outside the checked list was held back.' } };
+
+  const legacy = !input.supportedActions;
+  const types = modelActionTypes(input.supportedActions);
+  const actions = reply.actions
+    .filter((action) => types.includes(action.type))
+    .map((action) => readCoachMove(action.type, action.fields))
+    .filter((move): move is CoachMove => move !== null && !hasTheirAllergen(move, input.allergens))
+    .slice(0, legacy ? 1 : 3)
+    .map((move, index) => (legacy ? forOldApp(move) : coachActionFrom(move, `${move.type}-${index + 1}`, { hideCalories: input.hideCalories })));
+
+  const relied = new Map(pages.filter((page) => reply.sources.includes(page.url)).map((page) => [page.url, page]));
+  const sources = relied.size ? [...relied.values()] : pages.slice(0, 2);
+  return {
+    provider,
+    bubbles,
+    safety: { level: 'normal' },
+    proposedActions: actions,
+    followUpQuestions: reply.quickReplies
+      .map((item) => coachBubbles(item)[0] ?? '')
+      .filter((item) => item && item.length <= 60)
+      .slice(0, legacy ? 1 : 3),
+    memoryUpdates: reply.remember
+      .map((item) => ({ key: memoryKey(item.key), value: item.value.replace(/\s+/g, ' ').trim().slice(0, 280), kind: item.kind.slice(0, 32) }))
+      // Someone's worst moment isn't a fact to keep on file.
+      .filter((item) => item.key && item.value && !notesSelfHarm(item.value))
+      .slice(0, 6),
+    forget: reply.forget.map(memoryKey).filter(Boolean).slice(0, 6),
+    sources: sources.map((page) => ({ title: page.title.slice(0, 200), url: page.url })).filter((page) => page.url.length <= 600).slice(0, 8),
+  };
+}
+
+function memoryKey(key: string): string {
+  return key.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64);
+}
+
+function hasTheirAllergen(move: CoachMove, allergens: string[] | undefined): boolean {
+  const id = move.type === 'adjust-diet' ? move.recipeId : move.type === 'open-screen' ? (/^\/nutrition\/recipes\/(.+)$/.exec(move.href)?.[1] ?? '') : '';
+  const recipe = recipeById(id);
+  if (!recipe || !allergens?.length) return false;
+  const avoid = allergens.map((item) => item.toLowerCase());
+  return recipeAllergens(recipe).some((allergen) => avoid.includes(allergen.toLowerCase()));
+}
+
+/** App versions from before the new actions know links by area, and shorten every session or none. */
+function forOldApp(move: CoachMove): CoachProposedAction {
+  if (move.type === 'adjust-session') return coachActionFrom({ ...move, weekday: null }, 'adjust-session');
+  if (move.type !== 'open-screen') return coachActionFrom(move, move.type);
+  const type = /^\/(nutrition|snap)/.test(move.href)
+    ? 'open-diet'
+    : /^\/(health|settings\/health)/.test(move.href)
+      ? 'open-health'
+      : move.href.startsWith('/recovery')
+        ? 'open-recovery'
+        : 'open-train';
+  return { ...coachActionFrom(move, type), type, payload: { href: move.href } };
 }

@@ -2,12 +2,15 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 import { cloudRestoreSession, cloudSignOut } from '../data/cloudAuth';
-import { getAccount, getCurrentPlan, getProfile, openDatabase, type Account, type Profile, type StoredPlan } from '../data/db';
+import { coachAfterSession, syncCoachNotes } from '../data/coachNotes';
+import { coachKeepWatch, type WatchTrigger } from '../data/coachWatch';
+import { getAccount, getCurrentPlan, getProfile, openDatabase, refreshNudges, type Account, type Profile, type StoredPlan } from '../data/db';
 import { isSupabaseConfigured } from '../data/supabase';
 import { DEFAULT_SENSE_PREFS, loadSensePrefs, sense, setCachedSensePrefs } from '../sense';
 import { runHealthSyncOnForeground } from '../health/sync';
 import { voiceCoach } from '../voice/coach';
 import { refreshHomeWidgets } from '../widgets/sync';
+import { refreshTraining, useTraining } from './training';
 import type * as SQLite from 'expo-sqlite';
 
 const SESSION_KEY = 'flex.user';
@@ -27,6 +30,21 @@ async function writeSession(userId: string | null): Promise<void> {
   else await SecureStore.deleteItemAsync(SESSION_KEY);
 }
 
+/** The coach looks, and when it changed something the plan on screen follows. */
+function watch(database: SQLite.SQLiteDatabase, userId: string, trigger: WatchTrigger, setPlan: (plan: StoredPlan | null) => void) {
+  void (async () => {
+    // Right after a session the coach says how it went, before anything else.
+    if (trigger === 'run' || trigger === 'workout') await coachAfterSession(database, userId, trigger).catch(() => false);
+    const made = await coachKeepWatch(database, userId, trigger);
+    if (made.length) {
+      await refreshTraining(database, userId);
+      setPlan(await getCurrentPlan(database, userId));
+    }
+    // Files the messages that came due and plans the next ones around the plan as it now stands.
+    await syncCoachNotes(database, userId);
+  })();
+}
+
 type AppValue = {
   ready: boolean;
   error: string | null;
@@ -35,6 +53,8 @@ type AppValue = {
   profile: Profile | null;
   plan: StoredPlan | null;
   refresh: () => Promise<void>;
+  /** Lets Flex Coach look at what just happened and adjust the plans. Screens call it after a weigh-in, check-in or session. */
+  coachWatch: (trigger: WatchTrigger) => void;
   setSession: (userId: string | null) => Promise<void>;
 };
 
@@ -48,11 +68,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [plan, setPlan] = useState<StoredPlan | null>(null);
 
-  async function load(database: SQLite.SQLiteDatabase, userId: string | null) {
+
+  async function load(database: SQLite.SQLiteDatabase, userId: string | null, trigger: WatchTrigger = 'open') {
     if (!userId) {
       setAccount(null);
       setProfile(null);
       setPlan(null);
+      useTraining.setState({ calendar: null });
       setCachedSensePrefs({ ...DEFAULT_SENSE_PREFS });
       void voiceCoach.configure(null, null);
       return;
@@ -63,17 +85,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAccount(null);
       setProfile(null);
       setPlan(null);
+      useTraining.setState({ calendar: null });
       setCachedSensePrefs({ ...DEFAULT_SENSE_PREFS });
       return;
     }
     const nextProfile = await getProfile(database, userId);
     const nextPlan = await getCurrentPlan(database, userId);
+    await refreshTraining(database, userId);
     setAccount(nextAccount);
     setProfile(nextProfile);
     setPlan(nextPlan);
     await loadSensePrefs(database, userId);
     void voiceCoach.configure(database, userId);
-    void refreshHomeWidgets(database, userId, nextProfile, nextPlan);
+    void refreshHomeWidgets(database, userId, nextProfile);
+    void refreshNudges(database, userId);
+    watch(database, userId, trigger, setPlan);
   }
 
   useEffect(() => {
@@ -98,22 +124,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         await load(database, userId);
         void sense.preload();
-        if (userId) {
-          try {
-            const { getDietPlanAdherence, getNotificationPrefs } = await import('../data/db');
-            const { rescheduleNudgesFromPrefs } = await import('../data/notifications');
-            const { todayISO } = await import('../data/dates');
-            const prefs = await getNotificationPrefs(database, userId);
-            if (prefs.permission === 'granted' || prefs.workouts || prefs.meals || prefs.health) {
-              const adherence = await getDietPlanAdherence(database, userId, todayISO());
-              const dietFollowUp =
-                adherence.plannedSlots > 0 && adherence.matchedSlots < adherence.plannedSlots;
-              void rescheduleNudgesFromPrefs(database, userId, { dietFollowUp });
-            }
-          } catch {
-            // Local nudges are best-effort.
-          }
-        }
         setReady(true);
       })
       .catch((cause: unknown) => {
@@ -128,19 +138,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready || !db || !account) return;
-    void refreshHomeWidgets(db, account.id, profile, plan);
+    void refreshHomeWidgets(db, account.id, profile);
   }, [ready, db, account, profile, plan]);
 
   useEffect(() => {
     if (!db || !account) return;
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
-      void refreshHomeWidgets(db, account.id, profile, plan);
+      // The day may have changed while the app was in the background.
+      void refreshTraining(db, account.id);
+      void refreshHomeWidgets(db, account.id, profile);
+      void refreshNudges(db, account.id);
       // Keep Apple Health / Health Connect rolling window fresh when returning to the app.
       void runHealthSyncOnForeground(db, account.id);
+      watch(db, account.id, 'open', setPlan);
     });
     return () => sub.remove();
-  }, [db, account, profile, plan]);
+  }, [db, account, profile]);
 
   const value = useMemo<AppValue>(
     () => ({
@@ -151,7 +165,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       profile,
       plan,
       refresh: async () => {
-        if (db) await load(db, account?.id ?? (await readSession()));
+        if (db) await load(db, account?.id ?? (await readSession()), 'profile');
+      },
+      coachWatch: (trigger) => {
+        if (db && account) watch(db, account.id, trigger, setPlan);
       },
       setSession: async (userId) => {
         if (!userId && isSupabaseConfigured()) await cloudSignOut();

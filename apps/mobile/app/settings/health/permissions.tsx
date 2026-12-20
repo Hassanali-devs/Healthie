@@ -1,15 +1,14 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Platform, Text } from 'react-native';
+import { Platform } from 'react-native';
 import { getHealthPrefs, setHealthPref } from '@/src/data/db';
 import { HEALTH_METRICS, SYNC_METRICS } from '@/src/health/provider';
 import { useApp } from '@/src/state/app';
 import { Button, Note, Screen, StackHeader, Title } from '@/src/ui/kit';
+import { CheckLine } from '@/src/ui/CheckLine';
 import { PressScale } from '@/src/ui/motion';
-import { useTheme } from '@/src/ui/theme';
 
 export default function HealthPermissions() {
-  const theme = useTheme();
   const { db, account } = useApp();
   const [prefs, setPrefs] = useState<Record<string, boolean>>({});
   const load = useCallback(() => {
@@ -22,10 +21,10 @@ export default function HealthPermissions() {
   return (
     <Screen footer={<Button label="Open system connection" variant="soft" onPress={() => router.push(connectHref as never)} />}>
       <StackHeader title="Data controls" />
-      <Title>Per type</Title>
+      <Title>What FLEX syncs</Title>
       <Note
-        title="App preferences vs system grants"
-        body="Toggles below mark what FLEX should sync. They do not grant HealthKit or Health Connect access — use Connect on the Apple Health / Health Connect screen for OS permissions."
+        title="Your phone decides access"
+        body="Choose what FLEX should sync here. To allow or remove access itself, open the system connection below."
       />
       {HEALTH_METRICS.map((metric) => {
         const syncable = (SYNC_METRICS as readonly string[]).includes(metric.id);
@@ -42,10 +41,7 @@ export default function HealthPermissions() {
             }}
             style={{ minHeight: 48, justifyContent: 'center', opacity: syncable ? 1 : 0.45 }}
           >
-            <Text style={{ color: theme.ink }}>
-              {prefs[metric.id] ? '●' : '○'} {metric.label}
-              {!syncable ? ' (later)' : ''}
-            </Text>
+            <CheckLine checked={!!prefs[metric.id]} label={metric.label} detail={syncable ? undefined : 'Coming later'} />
           </PressScale>
         );
       })}

@@ -12,10 +12,13 @@ import {
   type CheckInRow,
   type DailyMetricRow,
 } from '@/src/data/db';
+import { listSessionCounts } from '@/src/data/calendar';
 import { currentWeek, todayISO } from '@/src/data/dates';
 import { hasRequestedHealthAccess, runHealthSync } from '@/src/health/sync';
 import { useConnectHealth } from '@/src/health/useConnectHealth';
 import { useApp } from '@/src/state/app';
+import { displayGlucose, glucoseUnitLabel, unitsOf, type DistanceUnit, type GlucoseUnit } from '@/src/units/prefs';
+import { FillSvg } from '@/src/ui/FillSvg';
 import { Icon, Screen } from '@/src/ui/kit';
 import { PressScale } from '@/src/ui/motion';
 import {
@@ -111,16 +114,24 @@ function rowsOn(rows: DailyMetricRow[], dates: string[]): DailyMetricRow[] {
   return rows.filter((row) => allowed.has(row.localDate));
 }
 
-function formatMetricValue(metric: MetricKey, value: number | null): string {
+function formatMetricValue(
+  metric: MetricKey,
+  value: number | null,
+  units: { distanceUnit: DistanceUnit; glucoseUnit: GlucoseUnit } = { distanceUnit: 'km', glucoseUnit: 'mgdl' },
+): string {
   if (value == null || Number.isNaN(value)) return 'No sample';
   if (metric === 'steps') return Math.round(value).toLocaleString('en-US');
   if (metric === 'energy') return `${Math.round(value).toLocaleString('en-US')} kcal`;
   if (metric === 'sleep') return value > 0 ? formatSleep(value) : 'No sample';
   if (metric === 'rhr' || metric === 'heart') return value > 0 ? `${Math.round(value)} bpm` : 'No sample';
   if (metric === 'hrv') return value > 0 ? `${Math.round(value)} ms` : 'No sample';
-  if (metric === 'distance') return value > 0 ? `${value.toFixed(value >= 10 ? 1 : 2)} km` : 'No sample';
+  if (metric === 'distance') {
+    if (!(value > 0)) return 'No sample';
+    const shown = units.distanceUnit === 'mi' ? value / 1.609344 : value;
+    return `${shown.toFixed(shown >= 10 ? 1 : 2)} ${units.distanceUnit}`;
+  }
   if (metric === 'exercise') return value > 0 ? `${Math.round(value)} session${Math.round(value) === 1 ? '' : 's'}` : 'No sessions';
-  return value > 0 ? `${Math.round(value)} mg/dL` : 'No sample';
+  return value > 0 ? `${displayGlucose(value, units.glucoseUnit)} ${glucoseUnitLabel(units.glucoseUnit)}` : 'No sample';
 }
 
 const METRIC_TONE: Record<MetricKey, MetricTone> = {
@@ -149,16 +160,23 @@ const EMPTY_HINT: Record<MetricKey, string> = {
   glucose: 'Manual logs still work from Health → Glucose.',
 };
 
-function metricParts(metric: MetricKey, value: number | null): { value: string; unit?: string } {
+function metricParts(
+  metric: MetricKey,
+  value: number | null,
+  units: { distanceUnit: DistanceUnit; glucoseUnit: GlucoseUnit } = { distanceUnit: 'km', glucoseUnit: 'mgdl' },
+): { value: string; unit?: string } {
   if (value == null || Number.isNaN(value) || value <= 0) return { value: '—' };
   if (metric === 'steps') return { value: Math.round(value).toLocaleString('en-US'), unit: 'steps' };
   if (metric === 'energy') return { value: Math.round(value).toLocaleString('en-US'), unit: 'kcal' };
   if (metric === 'sleep') return { value: formatSleep(value) };
   if (metric === 'rhr' || metric === 'heart') return { value: String(Math.round(value)), unit: 'bpm' };
   if (metric === 'hrv') return { value: String(Math.round(value)), unit: 'ms' };
-  if (metric === 'distance') return { value: value.toFixed(value >= 10 ? 1 : 2), unit: 'km' };
+  if (metric === 'distance') {
+    const shown = units.distanceUnit === 'mi' ? value / 1.609344 : value;
+    return { value: shown.toFixed(shown >= 10 ? 1 : 2), unit: units.distanceUnit };
+  }
   if (metric === 'exercise') return { value: String(Math.round(value)), unit: Math.round(value) === 1 ? 'session' : 'sessions' };
-  return { value: String(Math.round(value)), unit: 'mg/dL' };
+  return { value: String(displayGlucose(value, units.glucoseUnit)), unit: glucoseUnitLabel(units.glucoseUnit) };
 }
 
 /** Full-width day chart: bars for totals, area line for rates. Every day is tappable. */
@@ -276,16 +294,18 @@ function MetricTile({
   value,
   values,
   onPress,
+  units,
 }: {
   metric: MetricKey;
   label: string;
   value: number | null;
   values: number[];
   onPress: () => void;
+  units: { distanceUnit: DistanceUnit; glucoseUnit: GlucoseUnit };
 }) {
   const tone = METRIC_TONE[metric];
   const color = metricTone[tone].color;
-  const parts = metricParts(metric, value);
+  const parts = metricParts(metric, value, units);
   const hasData = values.some((v) => v > 0) || (value != null && value > 0);
   return (
     <PressScale
@@ -308,7 +328,8 @@ function MetricTile({
 
 export default function Activity() {
   const insets = useSafeAreaInsets();
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
+  const units = unitsOf(profile);
   const health = useConnectHealth();
   const params = useLocalSearchParams<{ date?: string }>();
   const today = todayISO();
@@ -391,7 +412,7 @@ export default function Activity() {
       listDailyAggregates(db, account.id, monthFrom, today, 'steps'),
       listDailyAggregates(db, account.id, monthFrom, today, 'active_energy'),
       listDailyAggregates(db, account.id, monthFrom, today, 'sleep'),
-      listDailyAggregates(db, account.id, monthFrom, today, 'workouts'),
+      listSessionCounts(db, account.id, monthFrom, today),
       listDailyAggregates(db, account.id, monthFrom, today, 'resting_heart_rate'),
       listDailyAggregates(db, account.id, monthFrom, today, 'hrv'),
       listDailyAggregates(db, account.id, monthFrom, today, 'distance'),
@@ -552,7 +573,7 @@ export default function Activity() {
       }
       if (dayRow && dayRow.value > 0) {
         const from = sourceName(dayRow.provider);
-        lines.push(from ? `From ${from}. ${formatSync(dayRow.updatedAt)}.` : formatSync(dayRow.updatedAt));
+        lines.push(from === 'FLEX' ? 'Logged in FLEX.' : from ? `From ${from}. ${formatSync(dayRow.updatedAt)}.` : formatSync(dayRow.updatedAt));
       }
     } else {
       const summed = detail.metric === 'steps' || detail.metric === 'energy' || detail.metric === 'distance' || detail.metric === 'exercise';
@@ -571,7 +592,7 @@ export default function Activity() {
       );
       if (recorded.length > 1 && detail.metric !== 'glucose') {
         const best = recorded.reduce((top, row) => (row.value > top.value ? row : top));
-        lines.push(`Highest day is ${weekdayLabel(best.localDate)} · ${formatMetricValue(detail.metric, best.value)}.`);
+        lines.push(`Highest day is ${weekdayLabel(best.localDate)} · ${formatMetricValue(detail.metric, best.value, units)}.`);
       }
       if (detail.metric === 'steps' && value != null) {
         lines.push('Total across recorded days. Daily goal is 10,000.');
@@ -724,7 +745,7 @@ export default function Activity() {
 
       <View style={styles.grid}>
         {tiles.map((tile) => (
-          <MetricTile key={tile.metric} {...tile} onPress={() => openSummary(tile.metric)} />
+          <MetricTile key={tile.metric} {...tile} units={units} onPress={() => openSummary(tile.metric)} />
         ))}
       </View>
 
@@ -761,7 +782,7 @@ export default function Activity() {
           <Pressable accessibilityRole="button" accessibilityLabel="Close details" onPress={() => setDetail(null)} style={StyleSheet.absoluteFill} />
           {detail && detailCopy && detailTone ? (
             <View accessibilityViewIsModal style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 4 }]}>
-              <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <FillSvg>
                 <Defs>
                   <RadialGradient id="sheetGlow" cx="0.15" cy="0" rx="0.8" ry="0.6">
                     <Stop offset="0" stopColor={detailTone.color} stopOpacity={0.16} />
@@ -769,7 +790,7 @@ export default function Activity() {
                   </RadialGradient>
                 </Defs>
                 <Rect x="0" y="0" width="100%" height="100%" fill="url(#sheetGlow)" />
-              </Svg>
+              </FillSvg>
               <View style={styles.sheetHandle} />
               <View style={styles.sheetHead}>
                 <MetricGlyph tone={METRIC_TONE[detail.metric]} size={36} />
@@ -785,7 +806,7 @@ export default function Activity() {
               </View>
 
               {(() => {
-                const parts = metricParts(detail.metric, detailCopy.raw);
+                const parts = metricParts(detail.metric, detailCopy.raw, units);
                 return (
                   <Text style={styles.sheetValue} numberOfLines={1} adjustsFontSizeToFit>
                     {parts.value}

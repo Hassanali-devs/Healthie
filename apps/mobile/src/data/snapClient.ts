@@ -2,7 +2,7 @@ import type { SnapAnalyzeRequest, SnapProfileContext, SnapResult } from '@flex/c
 import { EncodingType, readAsStringAsync } from 'expo-file-system/legacy';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
-import { getSupabase } from './supabase';
+import { apiHeaders } from './apiAuth';
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://127.0.0.1:8787').replace(/\/$/, '');
 
@@ -57,20 +57,6 @@ export async function prepareSnapImage(uri: string): Promise<{ uri: string; base
   }
 }
 
-async function authHeaders(): Promise<Record<string, string>> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  try {
-    const supabase = getSupabase();
-    const session = supabase ? (await supabase.auth.getSession()).data.session : null;
-    if (session?.access_token) {
-      headers.Authorization = `Bearer ${session.access_token}`;
-    }
-  } catch {
-    // Anon LAN testing is allowed by the API.
-  }
-  return headers;
-}
-
 export async function analyzeSnapPhoto(input: {
   uri?: string | null;
   source: 'camera' | 'library' | 'sample' | 'barcode';
@@ -123,7 +109,7 @@ async function postAnalyze(body: SnapAnalyzeRequest, externalSignal?: AbortSigna
     if (externalSignal?.aborted) controller.abort();
     const response = await fetch(`${API_URL}/v1/snap/analyze`, {
       method: 'POST',
-      headers: await authHeaders(),
+      headers: await apiHeaders(),
       body: JSON.stringify(body),
       signal: controller.signal,
     });
@@ -137,7 +123,8 @@ async function postAnalyze(body: SnapAnalyzeRequest, externalSignal?: AbortSigna
       return { ok: false, error: { error: 'unauthorized', message: 'Sign in to use Snap.' } };
     }
     if (response.status === 429) {
-      return { ok: false, error: { error: 'rate_limited', message: 'Too many snaps. Wait a minute.' } };
+      const json = (await response.json().catch(() => null)) as { message?: string } | null;
+      return { ok: false, error: { error: 'rate_limited', message: json?.message || 'That’s a lot of Snaps for now. Try again in a little while.' } };
     }
     if (!response.ok) {
       const json = (await response.json().catch(() => null)) as SnapClientError | null;
@@ -188,7 +175,7 @@ export async function lookupProductBarcode(barcode: string, profile?: SnapProfil
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20_000);
     const response = await fetch(`${API_URL}/v1/products/${encodeURIComponent(barcode)}`, {
-      headers: await authHeaders(),
+      headers: await apiHeaders(),
       signal: controller.signal,
     });
     clearTimeout(timer);

@@ -1,11 +1,11 @@
-import { nutrientsForGrams } from '@flex/fitness-engine';
+import { displayMass, massToGrams, nutrientsForGrams } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { addMeal, getFood, type FoodRow } from '@/src/data/db';
-import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
+import { useLogDate } from '@/src/state/useLogDate';
 import {
   FinePrint,
   MarqueeChoice,
@@ -16,7 +16,11 @@ import {
   leaveStage,
   type ChoiceOption,
 } from '@/src/ui/cinematic';
+import { foodNoteText, mealForNow } from '@/src/ui/food/foodText';
+import { foodPhotoKey } from '@/src/ui/food/foodPhoto';
 import { mealPhotoKey } from '@/src/ui/photos';
+import { UnitSwitch } from '@/src/units/UnitSwitch';
+import { useUnits } from '@/src/units/useUnits';
 
 const MEALS: ChoiceOption<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>[] = [
   { value: 'Breakfast', label: 'Breakfast', detail: 'Morning' },
@@ -28,9 +32,13 @@ const MEALS: ChoiceOption<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>[] = [
 export default function FoodServing() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, account } = useApp();
+  const { past, logDate, dated } = useLogDate();
+  const units = useUnits();
+  const massUnit = units.massUnit;
+  const ounces = massUnit === 'oz';
   const [food, setFood] = useState<FoodRow | null>(null);
   const [grams, setGrams] = useState<number | null>(100);
-  const [meal, setMeal] = useState<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>('Breakfast');
+  const [meal, setMeal] = useState<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>(() => mealForNow());
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -39,16 +47,26 @@ export default function FoodServing() {
 
   const amount = grams ?? 0;
   const nutrients = food && amount > 0 ? nutrientsForGrams(food.per100g, amount) : null;
-  const photo = food ? mealPhotoKey(food.name) : 'meal_bowl';
+  const photo = food ? (foodPhotoKey(food.name) ?? mealPhotoKey(food.name)) : 'meal_bowl';
 
   async function save() {
     if (!db || !account || !food || !nutrients || amount <= 0) {
-      return setError('Enter grams greater than zero.');
+      return setError(ounces ? 'Enter ounces greater than zero.' : 'Enter grams greater than zero.');
     }
-    await addMeal(db, account.id, { localDate: todayISO(), mealType: meal, food, grams: amount, nutrients });
+    await addMeal(db, account.id, { localDate: logDate(), mealType: meal, food, grams: amount, nutrients });
     void sense.play('success');
-    router.replace('/(tabs)/fuel');
+    if (past) router.dismissTo({ pathname: '/nutrition/diary', params: { date: past } });
+    else router.replace('/(tabs)/fuel');
   }
+
+  const unitSwitch = (
+    <UnitSwitch
+      label="Food unit"
+      value={massUnit}
+      options={[{ value: 'g', label: 'g' }, { value: 'oz', label: 'oz' }]}
+      onChange={(next) => void units.patchUnits({ massUnit: next })}
+    />
+  );
 
   return (
     <Stage
@@ -60,11 +78,11 @@ export default function FoodServing() {
       active={1}
       copy={{
         key: `serve-${food?.id ?? 'x'}-${meal}-${amount}`,
-        eyebrow: 'Confirm serving',
+        eyebrow: dated('Confirm serving'),
         title: food ? `How much *${food.name}*?` : 'How much?',
         subtitle: nutrients
           ? `${nutrients.kcal} kcal · P ${nutrients.proteinG} · C ${nutrients.carbsG} · F ${nutrients.fatG}`
-          : 'Set grams, pick a meal, then log.',
+          : ounces ? 'Set ounces, pick a meal, then log.' : 'Set grams, pick a meal, then log.',
       }}
       onBack={leaveStage}
       footer={
@@ -80,17 +98,21 @@ export default function FoodServing() {
       }
     >
       <NumberDial
-        label="Grams"
-        value={grams}
+        card={{ title: 'Amount', unitSwitch }}
+        key={massUnit}
+        label={ounces ? 'Ounces' : 'Grams'}
+        value={grams === null ? null : ounces ? displayMass(grams, 'oz') : grams}
         onChange={(next) => {
           setError(null);
-          setGrams(next);
+          setGrams(massToGrams(next, massUnit));
         }}
-        min={10}
-        max={800}
-        placeholder={100}
-        unit="g"
-        spacing={12}
+        min={ounces ? 0.4 : 10}
+        max={ounces ? 28 : 800}
+        step={ounces ? 0.1 : 1}
+        placeholder={ounces ? 3.5 : 100}
+        unit={massUnit}
+        spacing={ounces ? 10 : 12}
+        clearInline
         onClear={() => setGrams(null)}
         clearLabel="Clear"
       />
@@ -103,7 +125,7 @@ export default function FoodServing() {
           <MacroCell label="Fat" value={`${nutrients.fatG} g`} />
         </View>
       ) : null}
-      {food?.note ? <FinePrint>{food.note}</FinePrint> : null}
+      {food?.note ? <FinePrint>{foodNoteText(food.note)}</FinePrint> : null}
     </Stage>
   );
 }

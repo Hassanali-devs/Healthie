@@ -118,7 +118,7 @@ export async function persistAndMaybeLogSnap(input: {
     }
   }
 
-  await addMessage(db, userId, 'user', `Snap: ${result.title} (${result.kind})`);
+  await addMessage(db, userId, 'user', `Just snapped this: ${result.title}`);
   await addMessage(db, userId, 'coach', result.coachRemark);
   await applyCoachMemoryUpdates(db, userId, result.memoryUpdates);
 

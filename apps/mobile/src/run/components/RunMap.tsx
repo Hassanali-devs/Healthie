@@ -1,4 +1,4 @@
-import { Component, useMemo, type ReactNode } from 'react';
+import { Component, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { GpsLock, RunPoint } from '../types';
@@ -39,6 +39,23 @@ export function GpsBadge({ lock }: { lock: GpsLock }) {
   );
 }
 
+/** The whole route with some air around it, and never closer than about 400 m. */
+function regionFor(points: RunPoint[]) {
+  const lats = points.map((p) => p.lat);
+  const lngs = points.map((p) => p.lng);
+  const [south, north, west, east] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
+  const latitude = (south + north) / 2;
+  const squash = Math.max(0.2, Math.cos((latitude * Math.PI) / 180));
+  return {
+    latitude,
+    longitude: (west + east) / 2,
+    latitudeDelta: Math.max((north - south) * 1.5, 0.004),
+    longitudeDelta: Math.max((east - west) * 1.5, 0.004 / squash),
+    /** How much shorter a degree of longitude is here. */
+    squash,
+  };
+}
+
 function FallbackMap({
   points,
   height,
@@ -54,23 +71,19 @@ function FallbackMap({
   paused: boolean;
   bleed: boolean;
 }) {
-  const path = useMemo(() => {
-    if (points.length < 2) return null;
-    const lats = points.map((p) => p.lat);
-    const lngs = points.map((p) => p.lng);
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs);
-    const maxLng = Math.max(...lngs);
-    const w = Math.max(maxLng - minLng, 0.0001);
-    const h = Math.max(maxLat - minLat, 0.0001);
-    return points
-      .map((p, i) => {
-        const x = ((p.lng - minLng) / w) * 280 + 20;
-        const y = 200 - ((p.lat - minLat) / h) * 160 - 20;
-        return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
-      })
-      .join(' ');
+  const route = useMemo(() => {
+    if (!points.length) return null;
+    const region = regionFor(points);
+    // Same scale both ways, so a straight road stays straight.
+    const scale = 1 / Math.max(region.latitudeDelta, region.longitudeDelta * region.squash);
+    const xy = points.map((p) => ({
+      x: 160 + (p.lng - region.longitude) * region.squash * scale * 220,
+      y: 120 - (p.lat - region.latitude) * scale * 220,
+    }));
+    return {
+      path: xy.length > 1 ? xy.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ') : null,
+      here: xy[xy.length - 1]!,
+    };
   }, [points]);
 
   return (
@@ -78,13 +91,15 @@ function FallbackMap({
       <Svg width="100%" height="100%" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">
         <Path d="M0 0 H320 V240 H0 Z" fill="#121212" />
         <Path d="M20 40 H300 M20 90 H300 M20 140 H300 M20 190 H300" stroke="#1F1F1F" strokeWidth={1} />
-        {showRoute && path ? (
+      </Svg>
+      <Svg width="100%" height="100%" viewBox="0 0 320 240" style={StyleSheet.absoluteFill}>
+        {showRoute && route?.path ? (
           <>
-            <Path d={path} stroke="#C7FF32" strokeOpacity={0.22} strokeWidth={12} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-            <Path d={path} stroke="#C7FF32" strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <Path d={route.path} stroke="#C7FF32" strokeOpacity={0.22} strokeWidth={12} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <Path d={route.path} stroke="#C7FF32" strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
           </>
         ) : null}
-        <Circle cx={160} cy={120} r={8} fill="#FFFFFF" stroke="#C7FF32" strokeWidth={4} />
+        <Circle cx={route?.here.x ?? 160} cy={route?.here.y ?? 120} r={8} fill="#FFFFFF" stroke="#C7FF32" strokeWidth={4} />
       </Svg>
       {bleed ? null : (
         <View style={styles.overlayTop}>
@@ -137,19 +152,20 @@ export function RunMap({
     [points],
   );
   const last = coords[coords.length - 1];
-  const initialRegion = last
-    ? {
-        latitude: last.latitude,
-        longitude: last.longitude,
-        latitudeDelta: 0.01,
-        longitudeDelta: 0.01,
-      }
-    : {
-        latitude: 37.78825,
-        longitude: -122.4324,
-        latitudeDelta: 0.04,
-        longitudeDelta: 0.04,
-      };
+  const region = useMemo(() => {
+    if (!points.length) return { latitude: 37.78825, longitude: -122.4324, latitudeDelta: 0.04, longitudeDelta: 0.04 };
+    const { latitude, longitude, latitudeDelta, longitudeDelta } = regionFor(points);
+    return { latitude, longitude, latitudeDelta, longitudeDelta };
+  }, [points]);
+  const map = useRef<{ animateToRegion: (next: typeof region, ms?: number) => void } | null>(null);
+  const shown = useRef(region);
+
+  // The map keeps the region it opened with, so a live run would walk off its edge.
+  useEffect(() => {
+    if (shown.current === region) return;
+    shown.current = region;
+    map.current?.animateToRegion(region, 500);
+  }, [region]);
 
   if (!maps) return fallback;
 
@@ -159,9 +175,12 @@ export function RunMap({
     <MapErrorBoundary fallback={fallback}>
       <View style={[styles.frame, bleed ? styles.bleed : null, { height }]}>
         <MapView
+          ref={(view) => {
+            map.current = view;
+          }}
           style={StyleSheet.absoluteFill}
           provider={PROVIDER_DEFAULT}
-          initialRegion={initialRegion}
+          initialRegion={region}
           customMapStyle={Platform.OS === 'android' ? DARK_MAP : undefined}
           userInterfaceStyle="dark"
           mapType={Platform.OS === 'ios' ? 'mutedStandard' : 'standard'}

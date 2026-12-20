@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Share, Text } from 'react-native';
+import { cloudDeleteAccount } from '@/src/data/cloudAuth';
 import { clearImportedHealth, deleteAccount, exportAccount } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
 import { Button, Field, Screen, StackHeader, Title } from '@/src/ui/kit';
@@ -22,9 +23,12 @@ export default function Privacy() {
   function remove() {
     if (!db || !account) return;
     if (confirm !== 'DELETE') return setStatus('Type DELETE to confirm.');
-    Alert.alert('Delete account?', 'Workouts, meals, and your profile will be removed.', [
+    Alert.alert('Delete account?', 'Your account, workouts, meals, coach chat and profile will be removed, on this phone and in the cloud.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: async () => {
+        setStatus('Deleting…');
+        const cloud = await cloudDeleteAccount(db, account.id);
+        if (!cloud.ok) return setStatus(cloud.message);
         await deleteAccount(db, account.id);
         await setSession(null);
         router.replace('/(auth)/welcome');

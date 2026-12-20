@@ -61,6 +61,10 @@ const LEAD_IN_MS = 3000;
 /** A set clock older than this means the athlete walked away; ask for a fresh start instead of showing it. */
 const STALE_MS = 10 * 60_000;
 const MAX_RAIL = 8;
+/** Longer ago than any workout lasts: it is being written down for an earlier day, without clocks, rests or the voice. */
+const EARLIER_MS = 20 * 60 * 60_000;
+
+const beganEarlier = (session: SessionRecord, now: number) => now - Date.parse(session.startedAt) > EARLIER_MS;
 
 type Phase = 'loading' | 'ready' | 'countdown' | 'work' | 'confirm' | 'rest' | 'done';
 
@@ -69,7 +73,7 @@ export default function ActiveWorkout() {
   const insets = useSafeAreaInsets();
   const { width, dual, gutter, column, titleSize } = useStageMetrics();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, profile } = useApp();
+  const { db, profile, coachWatch } = useApp();
   const draftWeight = useUiStore((state) => state.draftWeight);
   const draftReps = useUiStore((state) => state.draftReps);
   const setDraft = useUiStore((state) => state.setDraft);
@@ -84,7 +88,7 @@ export default function ActiveWorkout() {
   const scroller = useRef<ScrollViewInstance>(null);
   const announced = useRef<string | undefined>(undefined);
   const dim = useSharedValue(0);
-  const unit = profile?.unitSystem ?? 'metric';
+  const unit = (profile?.weightUnit ?? (profile?.unitSystem === 'imperial' ? 'lb' : 'kg')) === 'lb' ? 'imperial' : 'metric';
 
   const load = useCallback(() => {
     if (!db || !id) return;
@@ -98,7 +102,7 @@ export default function ActiveWorkout() {
         // Only a session that was just started gets the 3-2-1; resuming one waits for "Start set".
         if (first && untouched && at - Date.parse(row.startedAt) < 60_000) setStartedSet({ id: first.id, at: at + LEAD_IN_MS });
       }
-      if (row) syncWorkoutLiveActivity(row, 0);
+      if (row && !beganEarlier(row, wallClockMs())) syncWorkoutLiveActivity(row, 0);
     });
   }, [db, id]);
   useFocusEffect(
@@ -117,16 +121,17 @@ export default function ActiveWorkout() {
     };
   }, []);
 
+  const earlier = !!session && beganEarlier(session, now);
   const block = currentBlock(session);
   const nextSet = block?.sets.find((set) => !set.completedAt);
   const index = session ? session.exercises.findIndex((exercise) => exercise.id === block?.id) + 1 : 0;
-  const remaining = session?.restDeadline ? restRemaining(session.restDeadline, now) : 0;
+  const remaining = session?.restDeadline && !earlier ? restRemaining(session.restDeadline, now) : 0;
   const resting = remaining > 0;
 
   useEffect(() => {
-    if (!session) return;
+    if (!session || earlier) return;
     syncWorkoutLiveActivity(session, resting ? 1_000 : 15_000);
-  }, [session, now, resting]);
+  }, [session, now, resting, earlier]);
   const restTotal = lastCompleted(session)?.block.restSeconds ?? block?.restSeconds ?? 0;
   const totalLogged = session?.exercises.reduce((sum, exercise) => sum + exercise.sets.filter((set) => set.completedAt).length, 0) ?? 0;
   // A set's clock starts when its rest runs out, so the next set is already live the moment "Go." lands.
@@ -144,7 +149,7 @@ export default function ActiveWorkout() {
       ? 'loading'
       : !nextSet
         ? 'done'
-        : confirming === nextSet.id
+        : earlier || confirming === nextSet.id
           ? 'confirm'
           : resting
             ? 'rest'
@@ -162,7 +167,7 @@ export default function ActiveWorkout() {
   const chapters = session?.exercises.map((exercise) => ({ id: exercise.id, label: blockMuscle(exercise) ?? exercise.name })) ?? [];
   const volume = block ? volumeLine(block.sets, unit) : null;
   const voice = useWorkoutVoice({
-    session,
+    session: earlier ? null : session,
     phase,
     block,
     nextSet,
@@ -221,10 +226,10 @@ export default function ActiveWorkout() {
       sessionId: session.id,
       weightKg,
       reps,
-      restDeadline: restDeadline(wallClockMs(), block.restSeconds),
+      restDeadline: earlier ? null : restDeadline(wallClockMs(), block.restSeconds),
     });
     void sense.play('success');
-    voice.logged(reps, weightKg);
+    if (!earlier) voice.logged(reps, weightKg);
     setError(null);
     setConfirming(null);
     Keyboard.dismiss();
@@ -270,6 +275,7 @@ export default function ActiveWorkout() {
         text: 'Finish',
         onPress: async () => {
           await finishSession(db, session.id);
+          coachWatch('workout');
           voice.finished();
           endWorkoutLiveActivity(false);
           void sense.play('success');
@@ -332,7 +338,7 @@ export default function ActiveWorkout() {
 
   return (
     <View style={styles.root}>
-      {block ? <Backdrop full photo={blockPhoto(block)} video={video} playing={focused && phase !== 'done'} /> : null}
+      {block ? <Backdrop full photo={blockPhoto(block)} sex={profile?.sex} video={video} playing={focused && phase !== 'done'} /> : null}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dim, dimStyle]} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
         <View style={{ paddingTop: insets.top + 6, paddingHorizontal: gutter }}>
@@ -430,7 +436,7 @@ export default function ActiveWorkout() {
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={styles.sheetTitle} numberOfLines={1}>
-                          Set {nextSet.setIndex} done{setElapsed ? ` · ${formatClock(hold ? Math.min(setElapsed, hold) : setElapsed)}` : ''}
+                          Set {nextSet.setIndex} {earlier ? `of ${block.sets.length}` : 'done'}{setElapsed && !earlier ? ` · ${formatClock(hold ? Math.min(setElapsed, hold) : setElapsed)}` : ''}
                         </Text>
                         <Text style={styles.sheetSub} numberOfLines={1}>
                           {block.name} · {bodyweight ? `how many ${block.measure}?` : 'confirm your numbers'}
@@ -463,6 +469,7 @@ export default function ActiveWorkout() {
                         </Text>
                       </PressScale>
                     ) : null}
+                    {earlier ? track : null}
                   </View>
                 ) : phase === 'rest' && session.restDeadline ? (
                   <>
@@ -512,7 +519,9 @@ export default function ActiveWorkout() {
                             ? 'End hold early'
                             : `Done · log set ${nextSet.setIndex}`
                           : phase === 'confirm'
-                            ? `Save · rest ${block?.restSeconds ?? 0}s`
+                            ? earlier
+                              ? 'Save set'
+                              : `Save · rest ${block?.restSeconds ?? 0}s`
                             : `Skip rest · start set ${nextSet.setIndex}`
                   }
                   onPress={
@@ -525,11 +534,11 @@ export default function ActiveWorkout() {
                           : skipRest
                   }
                 />
-                {phase === 'confirm' ? <StageLink label={hold ? 'Redo the hold' : 'Back to the clock'} onPress={keepGoing} /> : null}
+                {phase === 'confirm' && !earlier ? <StageLink label={hold ? 'Redo the hold' : 'Back to the clock'} onPress={keepGoing} /> : null}
               </>
             ) : null}
             {session && phase === 'done' ? <StageCTA id="summary" label="Review summary" onPress={finish} /> : null}
-            {session === null ? <StageCTA id="missing" label="Back to Train" tone="skip" onPress={() => router.replace('/(tabs)/train')} /> : null}
+            {session === null ? <StageCTA id="missing" label="Back to your plan" tone="skip" onPress={() => router.replace('/(tabs)/train')} /> : null}
           </View>
         </View>
       </KeyboardAvoidingView>

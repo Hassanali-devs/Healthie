@@ -1,121 +1,53 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { WATER_GOAL_ML } from '@/src/data/calendar';
 import { addWater, deleteWater, waterTotal } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
-import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
-import { Stage, StageCTA, StageLink, leaveStage } from '@/src/ui/cinematic';
-import { useTheme } from '@/src/ui/theme';
+import { useLogDate } from '@/src/state/useLogDate';
+import { GLASS_ML, HydrationStage } from '@/src/ui/water/HydrationStage';
+import { useUnits } from '@/src/units/useUnits';
 import { refreshHomeWidgets } from '@/src/widgets/sync';
 
 export default function Water() {
-  const theme = useTheme();
-  const { db, account, profile, plan } = useApp();
-  const [total, setTotal] = useState(0);
-  const [lastId, setLastId] = useState<string | null>(null);
-  const load = useCallback(() => {
+  const { db, account, profile } = useApp();
+  const { past, logDate } = useLogDate();
+  const units = useUnits();
+  const [log, setLog] = useState<{ total: number; lastId: string | null } | null>(null);
+  const load = useCallback(async () => {
     if (!db || !account) return;
-    waterTotal(db, account.id, todayISO()).then((row) => {
-      setTotal(row.total);
-      setLastId(row.lastId);
-    });
-  }, [db, account]);
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+    setLog(await waterTotal(db, account.id, past ?? todayISO()));
+  }, [db, account, past]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  const liters = (total / 1000).toFixed(2);
-  const pct = Math.min(100, (total / 3000) * 100);
+  // Wait for today's total, so the tank fills once to the right level instead of starting from zero.
+  if (!log) return <View style={styles.loading} />;
 
   return (
-    <Stage
-      photo="smoothie"
-      chapters={[
-        { id: 'hydrate', label: 'Hydrate' },
-        { id: 'fuel', label: 'Fuel' },
-      ]}
-      active={0}
-      copy={{
-        key: `water-${total}`,
-        eyebrow: 'Water',
-        title: `*${liters}* L today`,
+    <HydrationStage
+      ml={log.total}
+      goalMl={WATER_GOAL_ML}
+      canUndo={!!log.lastId}
+      day={past}
+      volumeUnit={units.volumeUnit}
+      onVolumeUnit={(volumeUnit) => void units.patchUnits({ volumeUnit })}
+      onAdd={async () => {
+        if (!db || !account) return;
+        await addWater(db, account.id, logDate(), GLASS_ML);
+        await load();
+        void refreshHomeWidgets(db, account.id, profile);
       }}
-      onBack={leaveStage}
-      footer={
-        <>
-          <StageCTA
-            id="add"
-            label="Add 250 ml"
-            onPress={async () => {
-              if (!db || !account) return;
-              await addWater(db, account.id, todayISO(), 250);
-              void sense.play('success');
-              load();
-              void refreshHomeWidgets(db, account.id, profile, plan);
-            }}
-          />
-          <StageLink
-            label={lastId ? 'Undo last pour' : 'Nothing to undo'}
-            onPress={async () => {
-              if (!db || !account || !lastId) return;
-              await deleteWater(db, account.id, lastId);
-              load();
-              void refreshHomeWidgets(db, account.id, profile, plan);
-            }}
-          />
-        </>
-      }
-    >
-      <View style={styles.card}>
-        <View style={styles.stats}>
-          <View>
-            <Text style={styles.statLabel}>Logged</Text>
-            <Text style={styles.statValue}>{total} ml</Text>
-          </View>
-          <View style={styles.statDivider} />
-          <View>
-            <Text style={styles.statLabel}>Reference</Text>
-            <Text style={styles.statValue}>3.0 L</Text>
-          </View>
-        </View>
-        <View style={[styles.track, { backgroundColor: 'rgba(255,255,255,0.12)' }]}>
-          <View style={[styles.fill, { backgroundColor: theme.primary, width: `${pct}%` }]} />
-        </View>
-      </View>
-    </Stage>
+      onUndo={async () => {
+        if (!db || !account || !log.lastId) return;
+        await deleteWater(db, account.id, log.lastId);
+        await load();
+        void refreshHomeWidgets(db, account.id, profile);
+      }}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 28,
-    padding: 18,
-    marginBottom: 12,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  stats: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
-  statLabel: {
-    color: 'rgba(255,255,255,0.5)',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  statValue: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '800',
-    marginTop: 4,
-    fontVariant: ['tabular-nums'],
-    letterSpacing: -0.4,
-  },
-  statDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 36,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    marginHorizontal: 20,
-  },
-  track: { height: 8, borderRadius: 999, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 999 },
+  loading: { flex: 1, backgroundColor: '#06101A' },
 });

@@ -1,11 +1,14 @@
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { athleteSex, pairedPhotos, type AthleteSex } from '@/src/ui/photos';
 
 /** Controlled presentation. Navigation and health sync stay with the caller. */
 export type HealthStatus = 'connected' | 'disconnected' | 'syncing' | 'unavailable' | 'error';
 
 export type HeroProps = {
   firstName?: string;
+  /** Whose portrait stands behind the greeting. */
+  sex?: AthleteSex | null;
   /** Localized by the caller from local time, e.g. "Good morning," */
   greeting: string;
   subtitle?: string;
@@ -53,7 +56,11 @@ export default function FlexHomeHero(p: HeroProps) {
     <View style={s.root}>
       <View style={s.scene}>
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
-          <Image source={A.photo} resizeMode="cover" style={s.photo} accessible={false} />
+          {athleteSex(p.sex) === 'female' ? (
+            <Image source={pairedPhotos.stage_age.female} resizeMode="cover" style={[s.photo, s.photoPortrait]} accessible={false} />
+          ) : (
+            <Image source={A.photo} resizeMode="cover" style={s.photo} accessible={false} />
+          )}
           <Image source={A.scrim} resizeMode="stretch" style={s.scrim} accessible={false} />
         </View>
         <View style={[s.content, { paddingTop: top + 8 }]}>
@@ -119,6 +126,8 @@ const s = StyleSheet.create({
   root: { backgroundColor: '#000', paddingBottom: 4 },
   scene: { minHeight: 206, overflow: 'hidden', backgroundColor: '#080808' },
   photo: { width: '100%', height: '100%', position: 'absolute' },
+  // An upright portrait: give it the right side, so the face clears the greeting.
+  photoPortrait: { width: '62%', right: 0 },
   scrim: { width: '100%', height: '100%', position: 'absolute' },
   content: { paddingHorizontal: 18, paddingBottom: 14 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 },

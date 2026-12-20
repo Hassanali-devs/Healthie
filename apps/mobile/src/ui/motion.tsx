@@ -200,3 +200,10 @@ export function AnimatedBar({
   );
 }
 
+
+/** The moving part of a progress track: it fills on arrival and glides when the value changes. */
+export function ProgressFill({ ratio, color, height }: { ratio: number; color: string; height: number }) {
+  const progress = useProgress(Math.max(0, Math.min(1, ratio)), 120);
+  const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
+  return <Animated.View style={[{ height, borderRadius: height / 2, backgroundColor: color }, fill]} />;
+}

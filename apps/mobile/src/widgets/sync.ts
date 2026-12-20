@@ -1,16 +1,10 @@
-import { sumNutrients } from '@flex/fitness-engine';
+import { nextTrainingDay, plannedRunOn, runCount, runLabel, scheduledDay, sumNutrients, trainingTally, weekOf } from '@flex/fitness-engine';
 import { Platform } from 'react-native';
 import type * as SQLite from 'expo-sqlite';
-import {
-  countCompletedSessions,
-  getActiveSession,
-  getTargets,
-  listMeals,
-  waterTotal,
-  type Profile,
-  type StoredPlan,
-} from '@/src/data/db';
-import { currentWeek, greeting, todayISO, weekdayIndex } from '@/src/data/dates';
+import { loadTrainingCalendar, workoutHref } from '@/src/data/calendar';
+import { getTargets, listMeals, waterTotal, type Profile } from '@/src/data/db';
+import { greeting, relativeDay, todayISO } from '@/src/data/dates';
+import { formatWater, unitsOf } from '@/src/units/prefs';
 import { getStreakSnapshot } from '@/src/gamification';
 
 type Db = SQLite.SQLiteDatabase;
@@ -72,7 +66,6 @@ export async function refreshHomeWidgets(
   db: Db,
   userId: string,
   profile: Profile | null,
-  plan: StoredPlan | null,
 ): Promise<void> {
   if (!widgetsSupported()) return;
 
@@ -81,14 +74,11 @@ export async function refreshHomeWidgets(
     if (!widgets) return;
 
     const today = todayISO();
-    const week = currentWeek();
-    const day = plan?.plan.days[weekdayIndex(today)];
-    const [meals, targets, active, streak, completed, water] = await Promise.all([
+    const [calendar, meals, targets, streak, water] = await Promise.all([
+      loadTrainingCalendar(db, userId),
       listMeals(db, userId, today, today),
       getTargets(db, userId),
-      getActiveSession(db, userId),
       getStreakSnapshot(db, userId),
-      countCompletedSessions(db, userId, week.from, week.to),
       waterTotal(db, userId, today),
     ]);
 
@@ -101,9 +91,11 @@ export async function refreshHomeWidgets(
       })),
     );
     const hideCalories = !!(profile?.hideCalorieTargets || targets?.hideCalories);
-    const planned = plan?.plan.days.filter((item) => item.kind === 'training').length ?? 0;
-    const weekProgress = planned > 0 ? `${completed}/${planned} this week` : `${completed} sessions this week`;
-    const waterLiters = (water.total / 1000).toFixed(1);
+    const { planned, workouts, runs } = trainingTally(calendar, weekOf(today));
+    const weekProgress = [planned > 0 ? `${workouts}/${planned} this week` : `${workouts} sessions this week`, runs ? runCount(runs) : null]
+      .filter(Boolean)
+      .join(' · ');
+    const waterShown = formatWater(water.total, unitsOf(profile).volumeUnit);
     const kcalTarget = targets?.kcal ?? 0;
     const progress = hideCalories
       ? Math.min(1, meals.length / 3)
@@ -116,20 +108,35 @@ export async function refreshHomeWidgets(
     let detail = 'Your plan will show here after setup.';
     let deepLink = 'flex:///';
 
-    if (active) {
+    const day = scheduledDay(calendar, today);
+    const done = calendar.workouts.find((workout) => workout.date === today);
+    const next = nextTrainingDay(calendar);
+    const run = plannedRunOn(calendar, today);
+    const nextUp = next ? `Next up: ${next.label} · ${relativeDay(next.date, today)}` : 'Stretch, walk, or browse workouts.';
+    if (calendar.live) {
       mode = 'resume';
-      title = active.label || 'Resume workout';
+      title = calendar.live.label || 'Resume workout';
       detail = 'Pick up where you left off.';
-      deepLink = `flex:///workout/active/${active.id}`;
+      deepLink = `flex:///workout/active/${calendar.live.id}`;
+    } else if (done) {
+      mode = 'training';
+      title = `${done.label} done`;
+      detail = nextUp;
+      deepLink = `flex:///workout/history/${done.id}`;
     } else if (day?.kind === 'training') {
       mode = 'training';
       title = day.label;
-      detail = `${day.exerciseIds.length} exercises · ${day.minutes} min`;
-      deepLink = `flex:///workout/template/plan-${day.weekday}`;
+      detail = [`${day.exerciseIds.length} exercises`, `${day.minutes} min`, run && runLabel(run)].filter(Boolean).join(' · ');
+      deepLink = `flex://${workoutHref(day)}`;
+    } else if (run) {
+      mode = 'training';
+      title = runLabel(run);
+      detail = 'On your plan for today.';
+      deepLink = 'flex:///run';
     } else if (day) {
       mode = 'rest';
       title = 'Recovery day';
-      detail = 'Stretch, walk, or browse workouts.';
+      detail = nextUp;
       deepLink = 'flex:///train';
     }
 
@@ -142,7 +149,7 @@ export async function refreshHomeWidgets(
       proteinLabel: formatMacro(totals.proteinG, targets?.proteinG, 'P'),
       carbsLabel: formatMacro(totals.carbsG, targets?.carbsG, 'C'),
       fatLabel: formatMacro(totals.fatG, targets?.fatG, 'F'),
-      waterLabel: `${waterLiters} L water`,
+      waterLabel: `${waterShown} water`,
       progress,
       hideCalories,
       mealsLogged: meals.length,

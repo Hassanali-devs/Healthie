@@ -13,11 +13,11 @@ import { currentWeek } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
 import { FinePrint, Stage, StageCTA, intake, leaveStage, storyOf } from '@/src/ui/cinematic';
 import { LivingPhoto } from '@/src/ui/media';
-import { journeyStill } from '@/src/ui/photos';
+import { hasExercisePhoto, journeyStill } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
 
 /**
- * Soft handoff after the weekly plan — offers a recommended multi-week journey.
+ * Soft handoff after the weekly plan — offers a recommended multi-week program.
  * Does not replace the adaptive weekly plan; Skip goes straight to Today.
  */
 export default function JourneyOfferScreen() {
@@ -74,7 +74,7 @@ export default function JourneyOfferScreen() {
           db,
           account.id,
           diet,
-          `Diet plan refreshed for journey “${pick.title}”. Coach will hold the new fuel focus.`,
+          `Your meal plan now matches “${pick.title}”.`,
         );
       }
       await refresh();
@@ -93,14 +93,16 @@ export default function JourneyOfferScreen() {
   return (
     <Stage
       photo={intake.backdrop('week', story)}
+      poster={hasExercisePhoto(intake.backdrop('week', story))}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}
       copy={{
         key: 'journey-offer',
-        eyebrow: 'Optional · Journey',
-        title: 'Want a featured track?',
-        subtitle: 'Browse later in Train anytime.',
+        eyebrow: 'Optional · Program',
+        title: 'Want to follow a program?',
+        subtitle: 'You can also pick one later on the Plan tab.',
       }}
       onBack={leaveStage}
       chapterCard={false}

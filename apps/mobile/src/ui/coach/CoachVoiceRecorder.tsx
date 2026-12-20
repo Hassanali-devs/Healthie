@@ -27,14 +27,21 @@ function formatSec(sec: number): string {
   return `${m}:${r.toString().padStart(2, '0')}`;
 }
 
-/** Hold-to-record control. Release sends; cancel stops without sending. */
+/**
+ * Hold-to-record control. Release sends; cancel stops without sending.
+ * While `blocked`, touching it records nothing and calls `onBlocked`, so the screen can ask permission first.
+ */
 export function HoldToTalkMic({
   disabled,
+  blocked,
+  onBlocked,
   recording,
   onRecordingChange,
   onRecorded,
 }: {
   disabled?: boolean;
+  blocked?: boolean;
+  onBlocked?: () => void;
   recording: boolean;
   onRecordingChange: (active: boolean) => void;
   onRecorded: (draft: VoiceDraft) => void;
@@ -156,9 +163,14 @@ export function HoldToTalkMic({
       sense="none"
       delayLongPress={0}
       onPressIn={() => {
+        if (blocked) {
+          onBlocked?.();
+          return;
+        }
         void begin();
       }}
       onPressOut={() => {
+        if (blocked) return;
         void finish(true);
       }}
       style={{

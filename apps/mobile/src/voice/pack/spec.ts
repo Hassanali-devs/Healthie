@@ -59,7 +59,7 @@ function pool(key: string, rows: Raw[]): Template[] {
   return rows.map((row, index) => {
     const id = `${key}.${index}`;
     if (typeof row === 'string') return { id, t: row };
-    return { id, t: row[0], if: row[1].length ? row[1] : undefined, not: row[2] };
+    return { id, t: row[0], if: row[1]?.length ? row[1] : undefined, not: row[2] };
   });
 }
 
@@ -369,7 +369,8 @@ export const POOLS: Record<VoiceEvent, Template[]> = {
     'Run started! Settle into your pace.',
     "We're off! Relax the shoulders, light feet.",
     "Let's run! Find your rhythm first.",
-    "And we're moving! Easy first kilometer.",
+    ["And we're moving! Easy first kilometer.", [], ['mi']],
+    ["And we're moving! Easy first mile.", ['mi']],
     'Here we go! Smooth and steady.',
     "Run's on! Breathe easy, build into it.",
     'Go! Start comfortable, finish strong.',
@@ -468,6 +469,99 @@ export const POOLS: Record<VoiceEvent, Template[]> = {
     'What a run!',
     'Done. Hydrate and celebrate.',
   ]),
+  runPhase: pool('runPhase', [
+    ['Warm up. Nice and easy.', ['phase:warmup']],
+    ["Let's warm up. Keep it relaxed.", ['phase:warmup']],
+    ['Walk. Catch your breath.', ['phase:walk']],
+    ['Walking now. Shoulders loose.', ['phase:walk']],
+    ['Start jogging. Slow is fine.', ['phase:jog']],
+    ['Jog time! Easy steps.', ['phase:jog']],
+    ['Easy pace. You should be able to talk.', ['phase:easy']],
+    ['Ease in. Relaxed and light.', ['phase:easy']],
+    ['Pick it up to a steady pace.', ['phase:steady']],
+    ['Steady now. Hold this rhythm.', ['phase:steady']],
+    ['Tempo pace. Comfortably hard.', ['phase:tempo']],
+    ['Tempo! Strong and controlled.', ['phase:tempo']],
+    ['Push now! Run hard.', ['phase:hard']],
+    ['Go fast! Quick feet.', ['phase:hard']],
+    ['Sprint! Everything you have!', ['phase:sprint']],
+    ['Sprint now! Go, go, go!', ['phase:sprint']],
+    ['Uphill! Drive your knees.', ['phase:uphill']],
+    ['Climb! Short, strong steps.', ['phase:uphill']],
+    ['Walk back down. Breathe.', ['phase:downhill']],
+    ['Top work. Walk it down.', ['phase:downhill']],
+    ['Slow down. Recover.', ['phase:recover']],
+    ['Back off now. Let your breathing settle.', ['phase:recover']],
+    ['Stride! Fast and relaxed.', ['phase:stride']],
+    ['Quick feet now! Stay smooth.', ['phase:stride']],
+    ['Last push! Finish strong.', ['phase:strong']],
+    ['Bring it home! Strong finish.', ['phase:strong']],
+    ['Incline up. Lean in a little.', ['phase:incline']],
+    ['Time to climb. Short steps.', ['phase:incline']],
+    ['Cool down. You earned it.', ['phase:cooldown']],
+    ['Hard part done. Walk it out.', ['phase:cooldown']],
+    ['Easy.', ['phase:easy', 'brief']],
+    ['Steady.', ['phase:steady', 'brief']],
+    ['Fast!', ['phase:sprint', 'brief']],
+  ]),
+  runPaceFast: pool('runPaceFast', [
+    'A touch fast for this part. Ease off a little.',
+    "Bit quick. Let it settle, you'll need it later.",
+    'Slow it down a notch. This one is about control.',
+    'Easy does it. Back off slightly.',
+  ]),
+  runPaceSlow: pool('runPaceSlow', [
+    'Pick it up a little.',
+    'A little more pace here. Quick feet.',
+    "You've got more. Lift it a touch.",
+    'Push a bit. Drive the arms.',
+  ]),
+  runPaceOn: pool('runPaceOn', [
+    'Right on pace.',
+    "That's the pace. Hold it there.",
+    'Spot on. Keep it right there.',
+  ]),
+  runHrHigh: pool('runHrHigh', [
+    'Your heart rate is high. Ease off and walk for a minute.',
+    "Heart rate's up there. Slow to a walk and let it come down.",
+    "Let's bring the heart rate down. Walk for a minute.",
+  ]),
+  runWalking: pool('runWalking', [
+    "Ease back into a jog when you're ready.",
+    "Take your time. Jog again when you've got your breath.",
+    "When you're ready, back to an easy jog.",
+  ]),
+  runWalkNow: pool('runWalkNow', [
+    'Walk now. The recovery counts.',
+    'This part is a walk. Save it for the next one.',
+    'Walk it out. Recovery is part of the plan.',
+  ]),
+  runAutoPause: pool('runAutoPause', [
+    "Looks like you've stopped. I've paused your run.",
+    "You've stopped, so I paused the clock.",
+    "Paused while you're stopped.",
+  ]),
+  runAutoResume: pool('runAutoResume', [
+    'Moving again. Run resumed.',
+    "And you're off. Run resumed.",
+    "Back on the move. I've resumed your run.",
+  ]),
+  runVehicle: pool('runVehicle', [
+    "Looks like you're in a vehicle. Your run is paused. Finish it when you're ready.",
+    "That's too fast for running. I've paused your run.",
+  ]),
+  runStillThere: pool('runStillThere', [
+    'Still running? Finish your run when you are done.',
+    "Your run is still open. Finish it when you're done.",
+  ]),
+  runSafety: pool('runSafety', [
+    'If you feel chest pain, dizziness or unusual breathlessness, stop and walk.',
+  ]),
+  runWorkoutDone: pool('runWorkoutDone', [
+    "That's the whole workout! Finish when you're ready.",
+    'Workout done! Keep moving or call it.',
+    'Every part, done. Brilliant running.',
+  ]),
 };
 
 /* ---------- Event behaviour ---------- */
@@ -517,6 +611,19 @@ export const EVENTS: Record<VoiceEvent, EventSpec> = {
   runPause: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
   runResumed: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential', tails: true },
   runFinish: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runPhase: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runWorkoutDone: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runPaceFast: { kind: 'essential', priority: 'normal', order: 'poolFirst', pool: 'essential' },
+  runPaceSlow: { kind: 'essential', priority: 'normal', order: 'poolFirst', pool: 'essential' },
+  runPaceOn: { kind: 'hype', priority: 'hype', order: 'poolFirst', pool: 'essential' },
+  runHrHigh: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runWalking: { kind: 'essential', priority: 'normal', order: 'poolFirst', pool: 'essential' },
+  runWalkNow: { kind: 'essential', priority: 'normal', order: 'poolFirst', pool: 'essential' },
+  runAutoPause: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runAutoResume: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runVehicle: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runStillThere: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runSafety: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
 };
 
 /* ---------- Fact clips: whole phrases for common values, building blocks for the rest ---------- */
@@ -583,6 +690,9 @@ export const WORDS: Record<string, string> = {
   'w.kilometer': 'kilometer.',
   'w.kilometers': 'kilometers.',
   'w.kilometerWord': 'Kilometer',
+  'w.mile': 'mile.',
+  'w.miles': 'miles.',
+  'w.mileWord': 'Mile',
   'w.thisExercise': 'This exercise.',
   'w.nextExercise': 'Next exercise.',
   'w.firstUp': 'First up,',
@@ -590,6 +700,8 @@ export const WORDS: Record<string, string> = {
   'w.in': 'in',
   'w.soFar': 'so far.',
   'w.goal': "Today's goal:",
+  'w.speed': 'Speed',
+  'w.incline': 'Incline',
   'w.setsInBooks': 'sets in the books.',
   'w.sets': 'sets.',
   'w.holdFor': 'Hold for',
@@ -619,6 +731,7 @@ function buildFactClips(): Record<string, string> {
   for (let s = LIMITS.holdMin; s <= LIMITS.holdMax; s += 5) clips[`hold.${s}`] = `Hold for ${s} seconds.`;
   for (let s = LIMITS.restMin; s <= LIMITS.restMax; s += 15) clips[`rest.${s}`] = restPhrase(s);
   for (let km = 1; km <= LIMITS.kmClips; km += 1) clips[`km.${km}`] = `Kilometer ${km}.`;
+  for (let mi = 1; mi <= LIMITS.kmClips; mi += 1) clips[`mi.${mi}`] = `Mile ${mi}.`;
   for (let n = 1; n <= LIMITS.repsClips; n += 1) clips[`reps.${n}`] = `${n} ${n === 1 ? 'rep' : 'reps'}!`;
   for (let s = 5; s <= LIMITS.holdMax; s += 5) clips[`secs.${s}`] = `${s} seconds!`;
   for (let n = 1; n <= 10; n += 1) clips[`more.${n}`] = `That's ${n} more than last set!`;

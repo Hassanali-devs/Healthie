@@ -14,7 +14,7 @@ const CHAPTERS = [{ id: 'rest', label: 'Rest' }];
 const LIVE = [{ id: 'live', label: 'Live' }];
 
 export default function Rest() {
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
   const { width, gutter, compact, dual } = useStageMetrics();
   const [session, setSession] = useState<SessionRecord | null | undefined>(undefined);
   const [live, setLive] = useState(false);
@@ -55,7 +55,7 @@ export default function Rest() {
   function backToWorkout() {
     if (router.canGoBack()) router.back();
     else if (sessionId) router.replace(`/workout/active/${sessionId}`);
-    else router.replace('/(tabs)/today');
+    else router.replace('/(tabs)/train');
   }
 
   // A rest that runs out here hands straight back to the player, where the next set's clock is already going.
@@ -72,7 +72,8 @@ export default function Rest() {
 
   return (
     <Stage
-      photo={blockPhoto(block, 'yoga_mat')}
+      photo={block ? blockPhoto(block) : 'stage_rest'}
+      sex={profile?.sex}
       chapters={running ? LIVE : CHAPTERS}
       active={0}
       copy={{
@@ -91,14 +92,14 @@ export default function Rest() {
       footer={
         <StageCTA
           id={running ? 'start' : 'back'}
-          label={running && nextSet ? `Start set ${nextSet.setIndex}` : 'Back to workout'}
+          label={running && nextSet ? `Start set ${nextSet.setIndex}` : session ? 'Back to workout' : 'Back to your plan'}
           onPress={backToWorkout}
         />
       }
     >
       {running ? (
         <SessionRing elapsed={elapsed} logged={logged} total={sets.length} size={ring} />
-      ) : (
+      ) : !session ? null : (
         <RestRing deadline={deadline} remaining={remaining} total={total} size={ring} />
       )}
       <StageLink label="Sound & haptics" onPress={() => router.push('/settings/sense')} />

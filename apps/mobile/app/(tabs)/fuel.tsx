@@ -3,6 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
+  addWater,
   getCurrentDietPlan,
   getDietPlanAdherence,
   getTargets,
@@ -11,21 +12,26 @@ import {
   type MealItem,
   type Targets,
 } from '@/src/data/db';
-import { currentWeek, formatLongDate, todayISO } from '@/src/data/dates';
+import { currentWeek, formatLongDate, formatShortDate, todayISO } from '@/src/data/dates';
+import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
+import { formatFoodMass, formatWater, unitsOf } from '@/src/units/prefs';
 import { BalanceHero } from '@/src/ui/BalanceHero';
 import { Icon, MacroBar, Ring, Segment, TabScreen } from '@/src/ui/kit';
-import { LivingPhoto } from '@/src/ui/media';
-import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { mealPhoto, photos } from '@/src/ui/photos';
+import { PressScale, ProgressFill, StaggerItem } from '@/src/ui/motion';
+import { FoodThumb } from '@/src/ui/food/FoodThumb';
+import { FuelShortcuts } from '@/src/ui/food/FuelShortcuts';
+import { SnapHero } from '@/src/ui/food/SnapHero';
 import { useTheme } from '@/src/ui/theme';
 import { refreshHomeWidgets } from '@/src/widgets/sync';
 
+const WATER_GOAL_ML = 3000;
+const WATER_STEP_ML = 250;
 const MEAL_ORDER = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'snap'] as const;
 
 export default function Fuel() {
   const theme = useTheme();
-  const { db, account, profile, plan } = useApp();
+  const { db, account, profile } = useApp();
   const [segment, setSegment] = useState('Today');
   const [meals, setMeals] = useState<MealItem[]>([]);
   const [targets, setTargets] = useState<Targets | null>(null);
@@ -50,14 +56,15 @@ export default function Fuel() {
   useFocusEffect(
     useCallback(() => {
       load();
-      if (db && account) void refreshHomeWidgets(db, account.id, profile, plan);
-    }, [load, db, account, profile, plan]),
+      if (db && account) void refreshHomeWidgets(db, account.id, profile);
+    }, [load, db, account, profile]),
   );
 
   const totals = sumNutrients(meals.map((meal) => ({ kcal: meal.kcal, proteinG: meal.proteinG, carbsG: meal.carbsG, fatG: meal.fatG })));
   const hide = profile?.hideCalorieTargets || targets?.hideCalories;
-  const dayCount = segment === 'Week' ? 7 : 1;
-  const avgKcal = dayCount > 1 ? totals.kcal / dayCount : totals.kcal;
+  // A week is shown per day that has food logged, so the days still to come do not drag the average down.
+  const loggedDays = segment === 'Week' ? Math.max(1, new Set(meals.map((meal) => meal.localDate)).size) : 1;
+  const avgKcal = Math.round(totals.kcal / loggedDays);
   const balance = useMemo(
     () =>
       energyBalance({
@@ -83,8 +90,18 @@ export default function Fuel() {
     return [...ordered, ...extras].map((key) => ({ key, items: buckets.get(key) ?? [] }));
   }, [meals]);
 
-  const waterLiters = (water / 1000).toFixed(1);
-  const waterPct = Math.min(1, water / 3000);
+  const volumeUnit = unitsOf(profile).volumeUnit;
+  const massUnit = unitsOf(profile).massUnit;
+  const waterShown = formatWater(water, volumeUnit);
+  const waterPct = Math.min(1, water / WATER_GOAL_ML);
+
+  async function quickAddWater() {
+    if (!db || !account) return;
+    void sense.play(water < WATER_GOAL_ML && water + WATER_STEP_ML >= WATER_GOAL_ML ? 'success' : 'commit');
+    await addWater(db, account.id, today, WATER_STEP_ML);
+    setWater((await waterTotal(db, account.id, today)).total);
+    void refreshHomeWidgets(db, account.id, profile);
+  }
 
   return (
     <TabScreen>
@@ -96,26 +113,7 @@ export default function Fuel() {
       </StaggerItem>
 
       <StaggerItem index={1}>
-        <PressScale
-          accessibilityRole="button"
-          accessibilityLabel="Log a meal with camera"
-          onPress={() => router.push('/snap')}
-          style={styles.hero}
-        >
-          <View style={[styles.heroCopy, { backgroundColor: theme.primary }]}>
-            <Text style={[styles.heroKicker, { color: theme.onPrimary }]}>Snap</Text>
-            <Text style={[styles.heroTitle, { color: theme.onPrimary }]}>Log anything</Text>
-            <Text style={[styles.heroBody, { color: 'rgba(10,10,10,0.68)' }]}>
-              Plate, product, or label.
-            </Text>
-            <View style={styles.heroCta}>
-              <Text style={[styles.heroCtaText, { color: theme.primary }]}>Open Snap</Text>
-            </View>
-          </View>
-          <View style={styles.heroMedia}>
-            <LivingPhoto source={photos.meal_scan} style={StyleSheet.absoluteFill} intensity={0.45} />
-          </View>
-        </PressScale>
+        <SnapHero meatFree={/vegetarian|vegan/i.test(profile?.dietPattern ?? '')} onPress={() => router.push('/snap')} />
       </StaggerItem>
 
       <StaggerItem index={2}>
@@ -127,20 +125,16 @@ export default function Fuel() {
           <Text style={[styles.kicker, { color: theme.muted }]}>Diet plan</Text>
           <Text style={[styles.surfaceTitle, { color: theme.ink }]}>
             {!hasDietPlan
-              ? 'No diet plan accepted'
+              ? 'No diet plan yet'
               : dietMatch.planned === 0
                 ? 'Diet plan active'
-                : `${dietMatch.matched}/${dietMatch.planned} planned slots matched today`}
+                : `${dietMatch.matched} of ${dietMatch.planned} planned meals logged today`}
           </Text>
           <Text style={[styles.link, { color: theme.primary }]}>
             {!hasDietPlan ? 'Build diet plan' : 'Open diet plan'}
           </Text>
         </PressScale>
-        <View style={styles.actions}>
-          <Action icon="explore" label="Search" onPress={() => router.push('/nutrition/search')} />
-          <Action icon="bolt" label="Snaps" onPress={() => router.push('/snaps')} />
-          <Action icon="fuel" label="Custom" onPress={() => router.push('/nutrition/custom-food')} />
-        </View>
+        <FuelShortcuts />
       </StaggerItem>
 
       <StaggerItem index={3}>
@@ -184,11 +178,11 @@ export default function Fuel() {
           <StaggerItem index={5}>
             <View style={[styles.surface, { backgroundColor: theme.card }]}>
               <View style={styles.macroRow}>
-                <Ring value={totals.kcal} target={hide ? null : targets?.kcal ?? null} caption={segment === 'Week' ? 'kcal sum' : 'kcal'} />
+                <Ring value={hide ? meals.length : totals.kcal / loggedDays} target={hide ? null : targets?.kcal ?? null} caption={hide ? 'logged' : segment === 'Week' ? 'kcal / day' : 'kcal'} />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <MacroBar label="Protein" value={totals.proteinG} target={targets?.proteinG ?? null} color={theme.protein} />
-                  <MacroBar label="Carbs" value={totals.carbsG} target={targets?.carbsG ?? null} color={theme.carbs} />
-                  <MacroBar label="Fat" value={totals.fatG} target={targets?.fatG ?? null} color={theme.fat} />
+                  <MacroBar label="Protein" value={totals.proteinG / loggedDays} target={targets?.proteinG ?? null} color={theme.protein} />
+                  <MacroBar label="Carbs" value={totals.carbsG / loggedDays} target={targets?.carbsG ?? null} color={theme.carbs} />
+                  <MacroBar label="Fat" value={totals.fatG / loggedDays} target={targets?.fatG ?? null} color={theme.fat} />
                 </View>
               </View>
               {diabetesAware ? (
@@ -203,7 +197,7 @@ export default function Fuel() {
 
       <StaggerItem index={6}>
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: theme.ink }]}>Today’s meals</Text>
+          <Text style={[styles.sectionTitle, { color: theme.ink }]}>{segment === 'Week' ? 'This week’s meals' : 'Today’s meals'}</Text>
           <PressScale accessibilityRole="button" onPress={() => router.push('/nutrition/diary')}>
             <Text style={[styles.linkInline, { color: theme.primary }]}>Diary</Text>
           </PressScale>
@@ -246,13 +240,13 @@ export default function Fuel() {
                       : null,
                   ]}
                 >
-                  <LivingPhoto source={mealPhoto(meal.foodName)} style={styles.thumb} intensity={0.25} />
+                  <FoodThumb name={meal.foodName} size={52} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ color: theme.ink, fontWeight: '700', fontSize: 15.5 }} numberOfLines={1}>
                       {meal.foodName}
                     </Text>
                     <Text style={{ color: theme.muted, marginTop: 3, fontSize: 13, fontVariant: ['tabular-nums'] }}>
-                      {meal.grams} g · {meal.kcal} kcal
+                      {segment === 'Week' ? `${formatShortDate(meal.localDate)} · ` : ''}{formatFoodMass(meal.grams, massUnit)}{hide ? '' : ` · ${meal.kcal} kcal`}
                     </Text>
                   </View>
                   <View style={[styles.proteinPill, { backgroundColor: theme.primarySoft }]}>
@@ -268,103 +262,37 @@ export default function Fuel() {
       )}
 
       <StaggerItem index={16}>
-        <PressScale
-          accessibilityRole="button"
-          onPress={() => router.push('/nutrition/water')}
-          style={[styles.surface, styles.water, { backgroundColor: theme.card }]}
-        >
-          <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={[styles.surface, styles.water, { backgroundColor: theme.card }]}>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={`Water, ${waterShown} today. Open hydration`}
+            onPress={() => router.push('/nutrition/water')}
+            style={{ flex: 1, minWidth: 0 }}
+          >
             <Text style={[styles.kicker, { color: theme.muted }]}>Water</Text>
-            <Text style={[styles.waterValue, { color: theme.ink }]}>{waterLiters} L</Text>
+            <Text style={[styles.waterValue, { color: theme.ink }]}>{waterShown}</Text>
             <View style={[styles.waterTrack, { backgroundColor: theme.input }]}>
-              <View style={[styles.waterFill, { backgroundColor: theme.primary, width: `${waterPct * 100}%` }]} />
+              <ProgressFill ratio={waterPct} color={theme.primary} height={6} />
             </View>
-            <Text style={[styles.surfaceBody, { color: theme.muted, marginTop: 8 }]}>Tap to add 250 ml</Text>
-          </View>
-          <View style={[styles.waterMark, { backgroundColor: theme.primary }]}>
-            <Text style={{ color: theme.onPrimary, fontWeight: '800', fontSize: 14 }}>+250</Text>
-          </View>
-        </PressScale>
+            <Text style={[styles.surfaceBody, { color: theme.muted, marginTop: 8 }]}>of {formatWater(WATER_GOAL_ML, volumeUnit)} today</Text>
+          </PressScale>
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={`Add ${formatWater(WATER_STEP_ML, volumeUnit)}`}
+            onPress={quickAddWater}
+            style={[styles.waterMark, { backgroundColor: theme.primary }]}
+          >
+            <Text style={{ color: theme.onPrimary, fontWeight: '800', fontSize: 13 }}>+ {formatWater(WATER_STEP_ML, volumeUnit)}</Text>
+          </PressScale>
+        </View>
       </StaggerItem>
     </TabScreen>
-  );
-}
-
-function Action({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: 'explore' | 'bolt' | 'fuel';
-  label: string;
-  onPress: () => void;
-}) {
-  const theme = useTheme();
-  return (
-    <PressScale
-      accessibilityRole="button"
-      onPress={onPress}
-      style={[styles.action, { backgroundColor: theme.card }]}
-    >
-      <View style={[styles.actionIcon, { backgroundColor: theme.primarySoft }]}>
-        <Icon name={icon} color={theme.primary} size={18} />
-      </View>
-      <Text style={{ color: theme.ink, fontWeight: '700', fontSize: 13.5 }}>{label}</Text>
-    </PressScale>
   );
 }
 
 const styles = StyleSheet.create({
   date: { fontSize: 13, fontWeight: '600', marginBottom: 4 },
   title: { fontSize: 34, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1.2, marginBottom: 18 },
-  hero: {
-    height: 196,
-    borderRadius: 32,
-    overflow: 'hidden',
-    marginBottom: 14,
-    flexDirection: 'row',
-    width: '100%',
-  },
-  heroCopy: {
-    flex: 1.25,
-    minWidth: 0,
-    maxWidth: '58%',
-    paddingTop: 16,
-    paddingBottom: 16,
-    paddingLeft: 18,
-    paddingRight: 12,
-    justifyContent: 'space-between',
-  },
-  heroMedia: { flex: 1, minWidth: 0, overflow: 'hidden' },
-  heroKicker: { fontSize: 12, fontWeight: '800', letterSpacing: 0.2 },
-  heroTitle: { fontSize: 24, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.7, lineHeight: 28 },
-  heroBody: { fontSize: 13, lineHeight: 18, marginTop: 4 },
-  heroCta: {
-    alignSelf: 'flex-start',
-    marginTop: 10,
-    backgroundColor: 'rgba(0,0,0,0.88)',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-  },
-  heroCtaText: { fontWeight: '800', fontSize: 13 },
-  actions: { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  action: {
-    flex: 1,
-    minHeight: 76,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
-  },
-  actionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   surface: {
     borderRadius: 28,
     padding: 18,
@@ -402,7 +330,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     minHeight: 76,
   },
-  thumb: { width: 52, height: 52, borderRadius: 16, overflow: 'hidden' },
   proteinPill: {
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -430,10 +357,9 @@ const styles = StyleSheet.create({
   water: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 4, marginBottom: 8 },
   waterValue: { fontSize: 28, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.8, marginTop: 2 },
   waterTrack: { height: 6, borderRadius: 999, overflow: 'hidden', marginTop: 12 },
-  waterFill: { height: 6, borderRadius: 999 },
   waterMark: {
-    width: 56,
-    height: 56,
+    minHeight: 48,
+    paddingHorizontal: 14,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',

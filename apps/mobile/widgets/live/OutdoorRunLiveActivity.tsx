@@ -27,6 +27,8 @@ export type OutdoorRunLiveProps = {
   timerPausedMs: number;
   distanceValue: string;
   distanceLabel: string;
+  distanceUnit?: string;
+  paceUnit?: string;
   paceValue: string;
   avgPaceValue: string;
   caloriesValue: string;
@@ -37,6 +39,7 @@ export type OutdoorRunLiveProps = {
   wordmarkUri?: string;
   detail: string;
   kindLabel?: string;
+  heartValue?: string;
 };
 
 const OutdoorRunLiveActivity = (props: OutdoorRunLiveProps, environment: LiveActivityEnvironment) => {
@@ -155,7 +158,7 @@ const OutdoorRunLiveActivity = (props: OutdoorRunLiveProps, environment: LiveAct
       >
         {props.distanceValue}
       </Text>
-      <Text modifiers={[font({ weight: 'heavy', size: Math.round(size * 0.3) }), kerning(1), foregroundStyle(accent)]}>KM</Text>
+      <Text modifiers={[font({ weight: 'heavy', size: Math.round(size * 0.3) }), kerning(1), foregroundStyle(accent)]}>{(props.distanceUnit ?? 'KM')}</Text>
     </HStack>
   );
 
@@ -183,11 +186,11 @@ const OutdoorRunLiveActivity = (props: OutdoorRunLiveProps, environment: LiveAct
         <GoalBar />
 
         <HStack spacing={0}>
-          <Stat value={props.paceValue} unit="/km" />
+          <Stat value={props.paceValue} unit={props.paceUnit ?? '/km'} />
           <Spacer />
           <Stat value={props.avgPaceValue} unit="avg" />
           <Spacer />
-          <Stat value={props.caloriesValue} unit="kcal" />
+          {props.heartValue ? <Stat value={props.heartValue} unit="bpm" /> : <Stat value={props.caloriesValue} unit="kcal" />}
         </HStack>
       </VStack>
     ),
@@ -246,12 +249,12 @@ const OutdoorRunLiveActivity = (props: OutdoorRunLiveProps, environment: LiveAct
             <HStack alignment="lastTextBaseline" spacing={3}>
               <Image systemName="speedometer" color={cyan} size={11} />
               <Text modifiers={[font({ weight: 'bold', size: 15, design: 'rounded' }), monospacedDigit(), foregroundStyle(ink)]}>{props.paceValue}</Text>
-              <Text modifiers={[font({ weight: 'semibold', size: 10 }), foregroundStyle(muted)]}>/km</Text>
+              <Text modifiers={[font({ weight: 'semibold', size: 10 }), foregroundStyle(muted)]}>{props.paceUnit ?? '/km'}</Text>
             </HStack>
             <HStack alignment="lastTextBaseline" spacing={3}>
-              <Image systemName="flame.fill" color={amber} size={11} />
-              <Text modifiers={[font({ weight: 'bold', size: 15, design: 'rounded' }), monospacedDigit(), foregroundStyle(ink)]}>{props.caloriesValue}</Text>
-              <Text modifiers={[font({ weight: 'semibold', size: 10 }), foregroundStyle(muted)]}>kcal</Text>
+              <Image systemName={props.heartValue ? 'heart.fill' : 'flame.fill'} color={props.heartValue ? '#FF5A5F' : amber} size={11} />
+              <Text modifiers={[font({ weight: 'bold', size: 15, design: 'rounded' }), monospacedDigit(), foregroundStyle(ink)]}>{props.heartValue ?? props.caloriesValue}</Text>
+              <Text modifiers={[font({ weight: 'semibold', size: 10 }), foregroundStyle(muted)]}>{props.heartValue ? 'bpm' : 'kcal'}</Text>
             </HStack>
           </VStack>
         </HStack>
@@ -264,7 +267,7 @@ const OutdoorRunLiveActivity = (props: OutdoorRunLiveProps, environment: LiveAct
         ) : (
           <HStack spacing={6}>
             <Capsule modifiers={[foregroundStyle(accent), frame({ width: 18, height: 3 })]} />
-            <Text modifiers={[font({ weight: 'bold', size: 9 }), kerning(1.4), foregroundStyle(faint)]}>{`AVG ${props.avgPaceValue} /KM`}</Text>
+            <Text modifiers={[font({ weight: 'bold', size: 9 }), kerning(1.4), foregroundStyle(faint)]}>{`AVG ${props.avgPaceValue} ${(props.paceUnit ?? '/km').toUpperCase()}`}</Text>
           </HStack>
         )}
       </VStack>

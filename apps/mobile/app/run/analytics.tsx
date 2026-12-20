@@ -14,7 +14,8 @@ import { RunChrome } from '@/src/run/components/RunChrome';
 import { RecentRunRow } from '@/src/run/components/RecentRunRow';
 import { DeviceStrip, HubStat } from '@/src/run/components/RunStats';
 import { listRunPoints, listRuns, listRunsBetween } from '@/src/run/db';
-import { formatKm, formatPace, paceSecPerKm } from '@/src/run/metrics';
+import { formatDistance, formatPaceFor, paceSecPerKm, paceUnit } from '@/src/run/metrics';
+import { unitsOf } from '@/src/units/prefs';
 import type { RunPoint, RunSession } from '@/src/run/types';
 import { useApp } from '@/src/state/app';
 import { Screen } from '@/src/ui/kit';
@@ -33,7 +34,8 @@ function shiftISO(iso: string, days: number): string {
 
 export default function RunAnalytics() {
   const theme = useTheme();
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
+  const unit = unitsOf(profile).distanceUnit;
   const health = useConnectHealth();
   const today = todayISO();
   const week = currentWeek();
@@ -126,14 +128,14 @@ export default function RunAnalytics() {
 
       <View style={[styles.card, { backgroundColor: theme.card }]}>
         <Text style={{ color: theme.muted, fontWeight: '700' }}>{range === 'week' ? 'Weekly Distance' : 'Distance'}</Text>
-        <Text style={{ color: theme.ink, fontSize: 36, fontWeight: '900', fontStyle: 'italic', marginTop: 4 }}>{formatKm(totalDistance, 1)} km</Text>
+        <Text style={{ color: theme.ink, fontSize: 36, fontWeight: '900', fontStyle: 'italic', marginTop: 4 }}>{formatDistance(totalDistance, unit, 1)} {unit}</Text>
         <Text style={{ color: theme.primary, marginTop: 4, fontWeight: '700' }}>{runs.length} runs</Text>
         {range === 'week' ? (
           <View style={styles.bars}>
             {weekBars.map((bar) => (
               <View key={bar.iso} style={styles.barCol}>
                 <Text style={{ color: theme.muted, fontSize: 10, marginBottom: 4 }}>
-                  {bar.value > 0 ? formatKm(bar.value, 1) : ''}
+                  {bar.value > 0 ? formatDistance(bar.value, unit, 1) : ''}
                 </Text>
                 <View
                   style={{
@@ -152,7 +154,7 @@ export default function RunAnalytics() {
 
       <View style={styles.grid}>
         <HubStat label="Total Runs" value={`${runs.length} runs`} />
-        <HubStat label="Average Pace" value={`${formatPace(avgPace)} /km`} />
+        <HubStat label="Average Pace" value={`${formatPaceFor(avgPace, unit)} ${paceUnit(unit)}`} />
       </View>
 
       <View style={[styles.card, { backgroundColor: theme.card }]}>

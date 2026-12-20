@@ -30,6 +30,15 @@ export async function confirmRestDay(db: Db, userId: string, localDate = todayIS
   });
 }
 
+export async function isRestDayConfirmed(db: Db, userId: string, localDate = todayISO()): Promise<boolean> {
+  const row = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM gamification_events WHERE user_id = ? AND kind = 'rest_day_confirmed' AND local_date = ?",
+    userId,
+    localDate,
+  );
+  return (row?.count ?? 0) > 0;
+}
+
 export async function logMovementDay(db: Db, userId: string, localDate = todayISO()): Promise<UnlockResult[]> {
   return trackGamificationEvent(db, userId, 'movement_logged', {
     localDate,
@@ -49,6 +58,15 @@ export async function completeBehaviorGoal(db: Db, userId: string, goalId: strin
     sourceId: `goal:${goalId}`,
     payload: { goalId },
   });
+}
+
+export async function isBehaviorGoalDone(db: Db, userId: string, goalId: string): Promise<boolean> {
+  const row = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM gamification_events WHERE user_id = ? AND kind = 'behavior_goal_completed' AND source_id = ?",
+    userId,
+    `goal:${goalId}`,
+  );
+  return (row?.count ?? 0) > 0;
 }
 
 export async function confirmMealPlanWeek(db: Db, userId: string, weekKey: string): Promise<UnlockResult[]> {

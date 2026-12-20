@@ -87,6 +87,34 @@ export async function cloudSignOut(): Promise<void> {
   await supabase.auth.signOut();
 }
 
+/**
+ * Deletes their account from the cloud; everything synced to it goes too, since each table cascades from the account.
+ * A phone-only account has nothing there. A cloud account needs a live session, so it is never left behind
+ * while the phone forgets it: on failure nothing is deleted and they can try again.
+ */
+export async function cloudDeleteAccount(
+  db: Pick<SQLite.SQLiteDatabase, 'getFirstAsync'>,
+  accountId: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const row = await db.getFirstAsync<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', accountId);
+  if (row?.password_hash !== 'supabase') return { ok: true };
+  const supabase = getSupabase();
+  if (!supabase) return { ok: false, message: 'Connect to the internet and sign in again to delete your account.' };
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.user.id !== accountId) {
+      return { ok: false, message: 'Sign in again to delete your account, so it’s removed from the cloud too.' };
+    }
+    const { error } = await supabase.rpc('delete_my_account');
+    if (error) return { ok: false, message: 'Couldn’t delete your account from the cloud. Check your connection and try again.' };
+    // The account is gone, so this only clears the session kept on the phone.
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    return { ok: true };
+  } catch {
+    return { ok: false, message: 'Couldn’t delete your account from the cloud. Check your connection and try again.' };
+  }
+}
+
 export async function cloudRestoreSession(db: SQLite.SQLiteDatabase): Promise<string | null> {
   const supabase = getSupabase();
   if (!supabase) return null;

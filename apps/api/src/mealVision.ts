@@ -68,7 +68,9 @@ async function tryAnthropicVision(
       },
       body: JSON.stringify({
         model,
-        max_tokens: 500,
+        // These models think before answering, and that counts toward max_tokens.
+        max_tokens: 3000,
+        output_config: { effort: 'low' },
         system,
         messages: [
           {
@@ -92,6 +94,7 @@ async function tryAnthropicVision(
       content?: { type?: string; text?: string }[];
     };
     const content = json.content?.find((block) => block.type === 'text')?.text?.trim() ?? '';
+    if (!content) return null;
     return mapVisionContent(content, 'anthropic');
   } catch (error) {
     console.warn('[mealVision] anthropic error', error);

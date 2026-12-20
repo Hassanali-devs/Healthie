@@ -1,14 +1,16 @@
 import type { CoachBrief, CoachBriefItem } from '@flex/fitness-engine';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { FLEX_IDENTITY } from '@/src/brand';
+import { FillSvg } from '@/src/ui/FillSvg';
 import { PressScale } from '@/src/ui/motion';
+import { readableWeekKeys } from '@/src/data/dates';
 import { photos } from '@/src/ui/photos';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useTheme } from '@/src/ui/theme';
 
 const AVATAR = 52;
 
-function CoachPortrait({ ring }: { ring: boolean }) {
+export function CoachPortrait({ ring }: { ring: boolean }) {
   const theme = useTheme();
   const outer = ring ? AVATAR + 8 : AVATAR;
   return (
@@ -75,7 +77,7 @@ function BriefRow({
           {item.title}
         </Text>
         <Text style={styles.rowDetail} numberOfLines={2}>
-          {item.detail}
+          {readableWeekKeys(item.detail)}
         </Text>
       </View>
       {interactive ? <Text style={styles.rowChevron}>›</Text> : null}
@@ -97,10 +99,13 @@ function BriefRow({
 
 export function CoachBriefCard({
   brief,
+  inChat = false,
   onOpenAction,
   onOpenItem,
 }: {
   brief: CoachBrief;
+  /** The chat already has the coach's photo and name at the top. */
+  inChat?: boolean;
   onOpenAction?: () => void;
   onOpenItem?: (item: CoachBriefItem) => void;
 }) {
@@ -110,7 +115,7 @@ export function CoachBriefCard({
 
   return (
     <View style={styles.card}>
-      <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <FillSvg>
         <Defs>
           <RadialGradient id="briefGlow" cx="0.05" cy="0" rx="0.9" ry="0.7">
             <Stop offset="0" stopColor={LIME} stopOpacity={0.12} />
@@ -118,16 +123,18 @@ export function CoachBriefCard({
           </RadialGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#briefGlow)" />
-      </Svg>
-      <View style={styles.header}>
-        <CoachPortrait ring={hasPressure || Boolean(brief.nextAction)} />
-        <View style={styles.headerCopy}>
-          <Text style={styles.kicker}>COACH BRIEF</Text>
-          <Text style={styles.coachName}>{FLEX_IDENTITY.products.ai}</Text>
+      </FillSvg>
+      {inChat ? null : (
+        <View style={styles.header}>
+          <CoachPortrait ring={hasPressure || Boolean(brief.nextAction)} />
+          <View style={styles.headerCopy}>
+            <Text style={styles.kicker}>COACH BRIEF</Text>
+            <Text style={styles.coachName}>{FLEX_IDENTITY.products.ai}</Text>
+          </View>
         </View>
-      </View>
+      )}
 
-      <Text style={styles.headline}>{brief.headline}</Text>
+      <Text style={[styles.headline, inChat && styles.headlineFirst]}>{brief.headline}</Text>
 
       {focusItems.length ? (
         <View style={styles.list}>
@@ -181,6 +188,7 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     letterSpacing: -0.6,
   },
+  headlineFirst: { marginTop: 0 },
   list: {
     marginTop: 14,
     borderRadius: 18,

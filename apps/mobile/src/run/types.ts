@@ -1,3 +1,5 @@
+import type { RunTypeId, RunWorkout } from './workouts/types';
+
 export type RunGoalKind = 'open' | 'distance' | 'time';
 export type RunStatus = 'active' | 'paused' | 'finished' | 'discarded';
 export type RunSyncState = 'pending' | 'success' | 'failed' | 'skipped';
@@ -57,9 +59,16 @@ export type RunSession = {
   calories: number;
   steps: number;
   avgHr: number | null;
+  maxHr: number | null;
+  /** `watch`: live from the FLEX Watch app. `health`: read from Apple Health after the run. */
+  hrSource: 'watch' | 'health' | null;
   elevGainM: number;
   syncState: RunSyncState;
   title: string;
+  /** Guided run type; null for free and manual runs. */
+  runType: RunTypeId | null;
+  /** The guided phases as actually run (skips shorten a phase). */
+  workout: RunWorkout | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -76,6 +85,23 @@ export type RunSetupOptions = {
   routeVisible: boolean;
   kind?: RunKind;
   indoor?: IndoorSetup | null;
+  distanceUnit?: 'km' | 'mi';
+  lengthUnit?: 'cm' | 'in';
+  workout?: RunWorkout | null;
+  /** Pause when you stop, resume when you move again. Defaults to on. */
+  autoPause?: boolean;
+  /** Personal numbers the live coach uses for pace and heart-rate cues. */
+  coach?: RunCoaching | null;
+};
+
+export type RunCoaching = {
+  /** Easy pace in seconds per km; null until there's history or an easy treadmill speed. */
+  easyPaceSecPerKm: number | null;
+  maxHr: number;
+  /** Share of max heart rate above which the coach says to ease off. */
+  hrCapPct: number;
+  /** Say the "stop if you feel chest pain" line once on a hard run. */
+  safetyLine: boolean;
 };
 
 export type RunPrefs = {
@@ -84,4 +110,6 @@ export type RunPrefs = {
   treadmillKmh: number;
   inclinePct: number;
   indoorSource: IndoorSource;
+  /** Easy jogging speed that guided treadmill runs scale from; null until chosen. */
+  easyKmh: number | null;
 };

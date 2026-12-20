@@ -1,9 +1,8 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { saveCheckIn } from '@/src/data/db';
-import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
+import { useLogDate } from '@/src/state/useLogDate';
 import {
   Beat,
   BigInput,
@@ -21,7 +20,8 @@ import {
 const BEATS: readonly CheckInBeat[] = ['energy', 'soreness', 'stress', 'note'];
 
 export default function CheckIn() {
-  const { db, account, profile } = useApp();
+  const { db, account, profile, coachWatch } = useApp();
+  const { past, logDate, dated } = useLogDate();
   const pager = useBeats(BEATS);
   const [energy, setEnergy] = useState(3);
   const [soreness, setSoreness] = useState(2);
@@ -30,11 +30,14 @@ export default function CheckIn() {
   const { beat } = pager;
   const draft = { name: profile?.displayName, energy, soreness, stress, note };
 
+  const copy = checkIn.copy(beat, draft);
+
   async function save() {
     if (!db || !account) return;
-    await saveCheckIn(db, account.id, { localDate: todayISO(), energy, soreness, stress, note });
+    await saveCheckIn(db, account.id, { localDate: logDate(), energy, soreness, stress, note });
+    coachWatch('check-in');
     void sense.play('success');
-    router.back();
+    leaveStage();
   }
 
   function advance() {
@@ -45,9 +48,10 @@ export default function CheckIn() {
   return (
     <Stage
       photo={checkIn.backdrop(beat, draft)}
+      sex={profile?.sex}
       chapters={checkIn.chapters}
       active={pager.index}
-      copy={checkIn.copy(beat, draft)}
+      copy={{ ...copy, eyebrow: past ? dated('Check-in') : copy.eyebrow }}
       atStart={pager.atStart}
       onBack={pager.atStart ? leaveStage : pager.back}
       footer={<StageCTA id={beat} {...checkIn.cta(beat)} onPress={advance} />}

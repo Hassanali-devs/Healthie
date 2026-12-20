@@ -3,6 +3,11 @@
  * Pure TypeScript (no React Native imports) so the generator script and Vitest can load it.
  */
 
+import type { PhaseCue } from '../run/workouts/types';
+
+/** One per guided-run cue (`PhaseCue`), so each phase gets its own lines. */
+export type PhaseFlag = `phase:${PhaseCue}`;
+
 export type VoiceFlag =
   | 'firstSet'
   | 'lastSet'
@@ -20,7 +25,12 @@ export type VoiceFlag =
   | 'firstKm'
   | 'goalDistance'
   | 'goalTime'
-  | 'indoor';
+  | 'indoor'
+  | 'km'
+  | 'mi'
+  | PhaseFlag
+  /** Phase too short for a sentence. */
+  | 'brief';
 
 export type VoiceEvent =
   | 'sessionStart'
@@ -52,7 +62,20 @@ export type VoiceEvent =
   | 'goalReached'
   | 'runPause'
   | 'runResumed'
-  | 'runFinish';
+  | 'runFinish'
+  | 'runPhase'
+  | 'runWorkoutDone'
+  | 'runPaceFast'
+  | 'runPaceSlow'
+  | 'runPaceOn'
+  | 'runHrHigh'
+  | 'runWalking'
+  | 'runWalkNow'
+  | 'runAutoPause'
+  | 'runAutoResume'
+  | 'runVehicle'
+  | 'runStillThere'
+  | 'runSafety';
 
 export type VoicePriority = 'critical' | 'normal' | 'hype';
 
@@ -74,6 +97,7 @@ export type VoiceVars = {
   /** Weight in the athlete's display unit. */
   weight?: number;
   unit?: 'metric' | 'imperial';
+  distanceUnit?: 'km' | 'mi';
   /** Total sets logged in the session. */
   sets?: number;
   elapsedMs?: number;
@@ -87,6 +111,11 @@ export type VoiceVars = {
   goalValue?: number;
   leftM?: number;
   leftMs?: number;
+  /** Guided phase length in seconds. */
+  phaseSec?: number;
+  /** Treadmill settings in the athlete's display unit. */
+  beltSpeed?: number;
+  beltIncline?: number;
 };
 
 export type VoiceContext = { vars?: VoiceVars; flags?: VoiceFlag[] };

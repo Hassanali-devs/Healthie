@@ -1,3 +1,4 @@
+import { displayDistance, displaySpeed, paceSecForUnit, splitMeters, type DistanceUnit, type LengthUnit } from '@flex/fitness-engine';
 import type { RunLap, RunPoint } from './types';
 
 const EARTH_M = 6_371_000;
@@ -61,10 +62,10 @@ export function elevationGainM(points: RunPoint[]): number {
   return gain;
 }
 
-/** Running estimate ≈ 1.036 kcal per kg per km. */
-export function estimateCalories(distanceM: number, weightKg: number | null): number {
+/** Running ≈ 1.036 kcal per kg per km; brisk walking ≈ 0.7 (ACSM walking equation at 5-6 km/h). */
+export function estimateCalories(distanceM: number, weightKg: number | null, walking = false): number {
   const kg = weightKg && weightKg > 30 ? weightKg : 70;
-  return Math.max(0, (distanceM / 1000) * kg * 1.036);
+  return Math.max(0, (distanceM / 1000) * kg * (walking ? 0.7 : 1.036));
 }
 
 export function estimateSteps(distanceM: number): number {
@@ -141,56 +142,96 @@ export function formatKm(meters: number, digits = 2): string {
   return (meters / 1000).toFixed(digits);
 }
 
-export function buildAutoLaps(points: RunPoint[], durationMs: number): RunLap[] {
+export function formatDistance(meters: number, unit: DistanceUnit, digits = 2): string {
+  return displayDistance(meters, unit, digits);
+}
+
+export function formatPaceFor(secPerKm: number | null, unit: DistanceUnit): string {
+  if (secPerKm == null) return formatPace(null);
+  return formatPace(paceSecForUnit(secPerKm, unit));
+}
+
+export function formatSpeed(kmh: number, unit: DistanceUnit): string {
+  return displaySpeed(kmh, unit).toFixed(1);
+}
+
+export function speedUnit(unit: DistanceUnit): string {
+  return unit === 'mi' ? 'mph' : 'km/h';
+}
+
+export function paceUnit(unit: DistanceUnit): string {
+  return `/${unit}`;
+}
+
+export function formatElevationGain(meters: number, length: LengthUnit): string {
+  if (meters <= 0) return '—';
+  return length === 'in' ? `+${Math.round(meters * 3.28084)} ft` : `+${Math.round(meters)} m`;
+}
+
+/** Gaps between fixes longer than this were pauses or stops, not running time. */
+const LAP_GAP_MS = 15_000;
+
+/**
+ * Splits from the route itself: each split's own time, from point timestamps, with pauses left out.
+ * Used when a run has no split times from the live clock (older runs, restored runs).
+ */
+export function buildAutoLaps(points: RunPoint[], durationMs: number, splitM = 1000): RunLap[] {
   if (points.length < 2 || durationMs <= 0) return [];
   const laps: RunLap[] = [];
-  let lapStartIdx = 0;
-  let lapStartDist = 0;
   let cumulative = 0;
-  const totalDist = pathDistanceM(points);
+  let activeMs = 0;
+  let lapStartDist = 0;
+  let lapStartMs = 0;
   for (let i = 1; i < points.length; i += 1) {
-    cumulative += haversineM(points[i - 1]!, points[i]!);
-    while (cumulative - lapStartDist >= 1000) {
-      const lapEndDist = lapStartDist + 1000;
-      const fraction = totalDist > 0 ? lapEndDist / totalDist : 0;
-      const elapsed = Math.round(durationMs * fraction);
-      const prevElapsed = laps.length ? laps[laps.length - 1]!.durationMs : 0;
-      const lapMs = Math.max(0, elapsed - prevElapsed);
-      laps.push({
-        index: laps.length + 1,
-        distanceM: 1000,
-        durationMs: lapMs,
-        paceSecPerKm: lapMs > 0 ? lapMs / 1000 : null,
-        recordedAt: points[i]!.recordedAt,
-      });
-      lapStartDist = lapEndDist;
-      lapStartIdx = i;
+    const prev = points[i - 1]!;
+    const point = points[i]!;
+    const step = haversineM(prev, point);
+    const gap = Date.parse(point.recordedAt) - Date.parse(prev.recordedAt);
+    const stepMs = Number.isFinite(gap) && gap > 0 && gap <= LAP_GAP_MS ? gap : 0;
+    while (step > 0 && cumulative + step - lapStartDist >= splitM) {
+      const need = lapStartDist + splitM - cumulative;
+      const crossMs = activeMs + stepMs * (need / step);
+      const lapMs = Math.max(0, Math.round(crossMs - lapStartMs));
+      laps.push({ index: laps.length + 1, distanceM: splitM, durationMs: lapMs, paceSecPerKm: lapMs > 0 ? lapMs / splitM : null, recordedAt: point.recordedAt });
+      lapStartDist += splitM;
+      lapStartMs = crossMs;
     }
+    cumulative += step;
+    activeMs += stepMs;
   }
-  void lapStartIdx;
   return laps;
 }
 
-export function goalLabel(kind: 'open' | 'distance' | 'time', value: number | null): string {
+/** Splits from the elapsed run time (pause-free) at which each one was completed. */
+export function lapsFromSplitTimes(splitTimesMs: readonly number[], splitM = 1000, finishedAt = new Date().toISOString()): RunLap[] {
+  return splitTimesMs.map((at, index) => {
+    const lapMs = Math.max(0, at - (index ? splitTimesMs[index - 1]! : 0));
+    return { index: index + 1, distanceM: splitM, durationMs: lapMs, paceSecPerKm: lapMs > 0 ? lapMs / splitM : null, recordedAt: finishedAt };
+  });
+}
+
+export function goalLabel(kind: 'open' | 'distance' | 'time', value: number | null, unit: DistanceUnit = 'km'): string {
   if (kind === 'open' || value == null) return 'Open run';
-  if (kind === 'distance') return `${value} km`;
+  if (kind === 'distance') {
+    const shown = unit === 'mi' ? Number((value / 1.609344).toFixed(2)) : value;
+    return `${shown} ${unit}`;
+  }
   return `${Math.round(value)} min`;
 }
 
+export { splitMeters };
+
+/** Free runs only: distance says nothing about effort, so the title never claims a run type. */
 export function runTitleFrom(distanceM: number, localDate: string): string {
   const km = distanceM / 1000;
   if (km >= 10) return 'Long run';
-  if (km >= 5) return 'Tempo run';
-  if (km >= 2) return 'Easy run';
-  if (km > 0.2) return 'Short run';
+  if (km > 0.2) return 'Outdoor run';
   return `Run · ${localDate}`;
 }
 
 export function indoorTitleFrom(distanceM: number): string {
   const km = distanceM / 1000;
   if (km >= 10) return 'Indoor long run';
-  if (km >= 5) return 'Indoor tempo run';
-  if (km >= 2) return 'Indoor easy run';
   return 'Indoor run';
 }
 

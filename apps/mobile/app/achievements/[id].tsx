@@ -5,18 +5,19 @@ import { AchievementBadge, type AchievementId } from '@/src/brand';
 import { getAchievementView, type AchievementView } from '@/src/gamification';
 import { useApp } from '@/src/state/app';
 import { Card, Screen, StackHeader } from '@/src/ui/kit';
+import { ProgressFill } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
 
 export default function AchievementDetail() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, account } = useApp();
-  const [row, setRow] = useState<AchievementView | null>(null);
+  const [row, setRow] = useState<AchievementView | null | undefined>(undefined);
 
   useFocusEffect(
     useCallback(() => {
       if (!db || !account || !id) return;
-      getAchievementView(db, account.id, String(id) as AchievementId).then(setRow);
+      getAchievementView(db, account.id, String(id) as AchievementId).then((view) => setRow(view ?? null));
     }, [db, account, id]),
   );
 
@@ -24,7 +25,7 @@ export default function AchievementDetail() {
     return (
       <Screen>
         <StackHeader title="Achievement" />
-        <Text style={{ color: theme.muted }}>Loading…</Text>
+        <Text style={{ color: theme.muted }}>{row === null ? 'This achievement does not exist.' : 'Loading…'}</Text>
       </Screen>
     );
   }
@@ -46,7 +47,7 @@ export default function AchievementDetail() {
       <Card>
         <Text style={{ color: theme.ink, fontWeight: '700' }}>{row.progressLabel}</Text>
         <View style={{ height: 10, borderRadius: 999, backgroundColor: theme.cardMuted, marginTop: 12, overflow: 'hidden' }}>
-          <View style={{ width: `${ratio * 100}%`, height: '100%', backgroundColor: theme.primary }} />
+          <ProgressFill ratio={ratio} color={theme.primary} height={10} />
         </View>
         {row.earnedAt ? (
           <Text style={{ color: theme.muted, marginTop: 12 }}>

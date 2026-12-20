@@ -1,7 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { addDays, weekOf } from '@flex/fitness-engine';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,7 +14,7 @@ import {
 import { todayISO } from '@/src/data/dates';
 import { PressScale } from '@/src/ui/motion';
 
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const PAST_WEEKS = 4;
 const FUTURE_WEEKS = 1;
 
@@ -25,45 +27,23 @@ export type WeekDayItem = {
   isFuture: boolean;
 };
 
-function addDaysISO(iso: string, days: number): string {
-  const [year, month, day] = iso.split('-').map(Number);
-  const date = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
-function sundayOfWeekContaining(iso: string): string {
-  const [year, month, day] = iso.split('-').map(Number);
-  const utc = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));
-  utc.setUTCDate(utc.getUTCDate() - utc.getUTCDay());
-  return utc.toISOString().slice(0, 10);
-}
-
 function buildWeeks(anchorToday: string, completedDates: ReadonlySet<string>): WeekDayItem[][] {
-  const currentSunday = sundayOfWeekContaining(anchorToday);
-  const firstSunday = addDaysISO(currentSunday, -PAST_WEEKS * 7);
-  const weekCount = PAST_WEEKS + 1 + FUTURE_WEEKS;
-
-  return Array.from({ length: weekCount }, (_, weekIndex) => {
-    const weekStart = addDaysISO(firstSunday, weekIndex * 7);
-    return DAY_LABELS.map((label, dayIndex) => {
-      const iso = addDaysISO(weekStart, dayIndex);
-      return {
-        iso,
-        label,
-        dayNumber: Number(iso.slice(8, 10)),
-        hasActivity: completedDates.has(iso),
-        isToday: iso === anchorToday,
-        isFuture: iso > anchorToday,
-      };
-    });
-  });
+  return Array.from({ length: PAST_WEEKS + 1 + FUTURE_WEEKS }, (_, weekIndex) =>
+    weekOf(addDays(anchorToday, (weekIndex - PAST_WEEKS) * 7)).map((iso, dayIndex) => ({
+      iso,
+      label: DAY_LABELS[dayIndex]!,
+      dayNumber: Number(iso.slice(8, 10)),
+      hasActivity: completedDates.has(iso),
+      isToday: iso === anchorToday,
+      isFuture: iso > anchorToday,
+    })),
+  );
 }
 
 type Props = {
   selectedDate: string;
   onSelectDate: (iso: string) => void;
-  /** ISO dates with a completed workout (or other activity mark). */
+  /** ISO dates with a finished workout or run. */
   completedDates: ReadonlySet<string>;
 };
 
@@ -91,6 +71,11 @@ export function YourWeekStrip({ selectedDate, onSelectDate, completedDates }: Pr
     const width = Math.round(event.nativeEvent.layout.width);
     if (width > 0 && width !== pageWidth) setPageWidth(width);
   }, [pageWidth]);
+
+  // Browsers ignore contentOffset, and opened the strip four weeks back.
+  useEffect(() => {
+    if (Platform.OS === 'web' && pageWidth) scroller.current?.scrollTo({ x: currentWeekIndex * pageWidth, animated: false });
+  }, [pageWidth, currentWeekIndex]);
 
   const onMomentumEnd = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -154,7 +139,7 @@ export function YourWeekStrip({ selectedDate, onSelectDate, completedDates }: Pr
                     key={day.iso}
                     accessibilityRole="button"
                     accessibilityState={{ selected }}
-                    accessibilityLabel={`${day.label} ${day.dayNumber}${day.hasActivity ? ', workout done' : ''}${day.isToday ? ', today' : ''}`}
+                    accessibilityLabel={`${day.label} ${day.dayNumber}${day.hasActivity ? ', trained' : ''}${day.isToday ? ', today' : ''}`}
                     onPress={() => onSelectDate(day.iso)}
                     style={styles.daySlot}
                   >

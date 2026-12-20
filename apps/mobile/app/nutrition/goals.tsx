@@ -81,6 +81,7 @@ export default function Goals() {
   return (
     <Stage
       photo={targets.backdrop(beat, draft)}
+      sex={profile?.sex}
       chapters={targets.chapters}
       active={pager.index}
       copy={targets.copy(beat, draft)}

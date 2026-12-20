@@ -4,14 +4,17 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { FlexHeaderLogo } from '@/src/brand';
-import { runPhotos } from '@/src/run/assets';
+import { runPhotosFor } from '@/src/run/assets';
 import { CinematicPhoto, cine, Eyebrow, Fade, Glow, Vignette } from '@/src/run/components/Cinematic';
 import { RunMark } from '@/src/run/components/RunMark';
 import { TerrainWave } from '@/src/run/components/TerrainWave';
+import { runCoaching } from '@/src/run/coaching';
 import { getRunPrefs } from '@/src/run/db';
 import { isGpsLocked, readCurrentPoint, requestRunLocationPermission } from '@/src/run/location';
-import { goalLabel } from '@/src/run/metrics';
+import { formatSpeed, goalLabel, speedUnit } from '@/src/run/metrics';
+import { unitsOf } from '@/src/units/prefs';
 import { useRunStore } from '@/src/run/store';
+import { clock, workoutSeconds } from '@/src/run/workouts/engine';
 import type { GpsLock } from '@/src/run/types';
 import { fireHaptic } from '@/src/sense/haptics';
 import { useApp } from '@/src/state/app';
@@ -22,6 +25,7 @@ export default function RunCountdown() {
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
   const { db, account, profile } = useApp();
+  const runPhotos = runPhotosFor(profile?.sex);
   const setup = useRunStore((s) => s.setup);
   const begin = useRunStore((s) => s.begin);
   const [count, setCount] = useState(3);
@@ -73,7 +77,13 @@ export default function RunCountdown() {
         }
         try {
           const prefs = indoor ? await getRunPrefs(db, account.id) : null;
-          await begin(db, account.id, profile?.weightKg ?? null, { heightCm: profile?.heightCm ?? null, strideM: prefs?.strideM ?? null });
+          const units = unitsOf(profile);
+          const current = useRunStore.getState().setup;
+          if (profile && current) {
+            const coach = await runCoaching(db, profile, current.workout?.typeId ?? null).catch(() => null);
+            useRunStore.getState().configure({ ...current, coach });
+          }
+          await begin(db, account.id, profile?.weightKg ?? null, { heightCm: profile?.heightCm ?? null, strideM: prefs?.strideM ?? null, distanceUnit: units.distanceUnit, lengthUnit: units.lengthUnit });
           router.replace('/run/active');
         } catch (err) {
           setError(err instanceof Error ? err.message : 'Could not start the run.');
@@ -85,9 +95,10 @@ export default function RunCountdown() {
     if (count === 3 && setup?.audioCues !== false) voiceCoach.cue('runCountdown');
     const id = setTimeout(() => setCount((value) => value - 1), 1000);
     return () => clearTimeout(id);
-  }, [ready, count, db, account, begin, profile?.weightKg, profile?.heightCm, indoor, setup?.audioCues]);
+  }, [ready, count, db, account, begin, profile, indoor, setup?.audioCues]);
 
   const goal = setup?.goal ?? { kind: 'open' as const, value: null };
+  const workout = setup?.workout ?? null;
   const progress = ready ? (4 - Math.max(count, 0)) / 3 : 0;
 
   return (
@@ -106,7 +117,7 @@ export default function RunCountdown() {
       <Glow id="cdGlow" color={indoor ? cine.cyan : cine.lime} cx={0.5} cy={0.46} r={0.5} opacity={ready ? 0.22 : 0.1} />
 
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
-        <PressScale accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.replace('/run/setup')} style={styles.back}>
+        <PressScale accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => (router.canGoBack() ? router.back() : router.replace('/run'))} style={styles.back}>
           <RunMark name="back" tone="white" size={20} />
         </PressScale>
         <FlexHeaderLogo height={28} flush />
@@ -149,7 +160,12 @@ export default function RunCountdown() {
         <View style={{ marginTop: 30, alignItems: 'center' }}>
           <Eyebrow color={cine.soft}>{indoor ? 'Indoor Run' : 'Outdoor Run'}</Eyebrow>
         </View>
-        <Text style={styles.goal}>{goalLabel(goal.kind, goal.value)}</Text>
+        <Text style={styles.goal}>{workout ? workout.name : goalLabel(goal.kind, goal.value, unitsOf(profile).distanceUnit)}</Text>
+        {workout ? (
+          <Text style={styles.first}>
+            {Math.round(workoutSeconds(workout) / 60)} min · starts with {workout.phases[0]!.label.toLowerCase()}, {clock(workout.phases[0]!.seconds)}
+          </Text>
+        ) : null}
         <View style={styles.gpsPill}>
           <View
             style={[
@@ -161,7 +177,7 @@ export default function RunCountdown() {
             {indoor
               ? setup?.indoor?.source === 'sensor'
                 ? 'Motion sensor · steps'
-                : `Treadmill · ${(setup?.indoor?.speedKmh ?? 9).toFixed(1)} km/h · ${(setup?.indoor?.inclinePct ?? 1).toFixed(1)}%`
+                : `Treadmill · ${formatSpeed(setup?.indoor?.speedKmh ?? 9, unitsOf(profile).distanceUnit)} ${speedUnit(unitsOf(profile).distanceUnit)} · ${(setup?.indoor?.inclinePct ?? 1).toFixed(1)}%`
               : gps === 'locked'
                 ? 'GPS locked'
                 : gps === 'denied'
@@ -218,6 +234,7 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     letterSpacing: -0.8,
   },
+  first: { color: cine.soft, fontSize: 14, fontWeight: '700', marginTop: 6 },
   gpsPill: {
     flexDirection: 'row',
     alignItems: 'center',

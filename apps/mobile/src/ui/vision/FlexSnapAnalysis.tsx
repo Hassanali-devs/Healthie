@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Image,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -31,6 +33,9 @@ type Props = {
   onRetry: () => void;
   onManual?: () => void;
   onCancel: () => void;
+  /** The header arrow. Leaving must never undo a meal that is already logged. */
+  onBack?: () => void;
+  logged?: boolean;
   canConfirm?: boolean;
   saving?: boolean;
   confirmLabel?: string;
@@ -54,6 +59,8 @@ export function FlexSnapAnalysis({
   onRetry,
   onManual,
   onCancel,
+  onBack,
+  logged = false,
   canConfirm = false,
   saving = false,
   confirmLabel,
@@ -130,7 +137,9 @@ export function FlexSnapAnalysis({
   const headline = busy
     ? 'Analyzing photo…'
     : phase === 'food'
-      ? title || 'Review your meal'
+      ? logged
+        ? 'Logged to your diary'
+        : 'Review your meal'
       : phase === 'not-food'
         ? 'No food detected'
         : 'Couldn’t analyze photo';
@@ -143,27 +152,33 @@ export function FlexSnapAnalysis({
       ? 'Nothing was added to your food diary.'
       : phase === 'error'
         ? errorMessage || 'Please retry or log your meal manually.'
-        : 'Check portions and estimates before logging.';
+        : logged
+          ? 'Check the portion. You can still change or undo it.'
+          : 'Check portions and estimates before logging.';
 
   const subtitle = busy
     ? 'Analyzing photo…'
     : phase === 'food'
-      ? 'Review and log your meal'
+      ? logged
+        ? 'Saved'
+        : 'Review and log your meal'
       : 'Review your snap';
 
   return (
     <View style={styles.root}>
       <FlexVisionHeader
         subtitle={subtitle}
-        onBack={busy ? onCancel : onRetake}
+        onBack={busy ? onCancel : (onBack ?? onRetake)}
         tone="solid"
         paddingTop={insets.top}
       />
 
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
       >
         <View style={[styles.photo, busy ? { aspectRatio: 0.87 } : { aspectRatio: 1.45 }]}>
           {photoUri ? (
@@ -301,6 +316,7 @@ export function FlexSnapAnalysis({
           </>
         )}
       </View>
+      </KeyboardAvoidingView>
     </View>
   );
 }

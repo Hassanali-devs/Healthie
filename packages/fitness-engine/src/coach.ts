@@ -1,9 +1,44 @@
 import type { EnergyBalance } from './balance';
-import type { CheckIn, CoachReply } from './insights';
-import { coachReply as baseSafetyCoach } from './insights';
-import type { WeeklyPlan } from './training';
+import {
+  COACH_ACTION_TYPES,
+  COACH_SCREENS,
+  COACH_WEEKDAYS,
+  coachMovePayload,
+  describeCoachMove,
+  readCoachMove,
+  type CoachActionType,
+  type CoachMove,
+} from './coachActions';
+import type { CoachDossierSection } from './coachDossier';
+import { coachGate, coachRegion } from './coachSafety';
+import type { GoalPath } from './goalPath';
+import type { CheckIn } from './insights';
 import type { MealType } from './nutrition';
-import { applyDietSlotPatch, type WeeklyDietPlan } from './dietPlan';
+import { METRIC_PREFS, displayWeight, type UnitPrefs } from './units';
+import { runsLogged } from './schedule';
+
+export type CoachProposedAction = {
+  id: string;
+  type: string;
+  title: string;
+  rationale: string;
+  payload?: Record<string, unknown>;
+  requiresConfirmation: true;
+};
+
+export type CoachReply = {
+  /** The whole reply in one piece, for app versions that show a single bubble. */
+  message: string;
+  /** The same reply as the separate texts a person would send. */
+  bubbles?: string[];
+  observations: { metric: string; value: number | null; unit: string; sourceId: string }[];
+  dataCoverage: 'low' | 'medium' | 'high';
+  confidence: 'low' | 'medium' | 'high';
+  safety: { level: 'normal' | 'caution' | 'urgent'; reason?: string };
+  proposedActions: CoachProposedAction[];
+  /** Things the person might say next, in their own words. Tapping one sends it. */
+  followUpQuestions: string[];
+};
 
 export type SuggestedDietSwap = {
   weekday: number;
@@ -22,10 +57,16 @@ export type PlanDaySummary = {
   exerciseNames?: string[];
 };
 
+/** The phone's own clock, so "today" and "tonight" mean what the person means. */
+export type CoachClock = { localDate: string; localTime: string; weekday: string; timeZone: string };
+export type CoachHistoryItem = { role: 'user' | 'coach'; body: string; /** Local, "2026-12-20 18:05". */ at?: string };
+
 export type CoachContext = {
   message: string;
   completedSessionsThisWeek: number;
   plannedSessionsThisWeek: number;
+  /** Finished runs. They are not part of the planned session count. */
+  runsThisWeek?: number;
   mealsLoggedToday: number;
   latestCheckIn: CheckIn | null;
   conditionHints?: string[];
@@ -43,8 +84,9 @@ export type CoachContext = {
   latestGlucoseLabel?: string | null;
   latestBpLabel?: string | null;
   latestSleepLabel?: string | null;
-  /** Local imported Health steps summary label only — never raw HealthKit payloads. */
+  /** Imported steps and device glucose, for replies written on the phone. Never sent. */
   latestStepsLabel?: string | null;
+  importedGlucoseLabel?: string | null;
   medRhythmToday?: boolean | null;
   experience?: string | null;
   daysPerWeek?: number | null;
@@ -102,360 +144,368 @@ export type CoachContext = {
   hideCalories?: boolean;
   /** Concrete swap the coach can propose for confirmation. */
   suggestedDietSwap?: SuggestedDietSwap | null;
+  clock?: CoachClock;
+  /** The coach's notes on this person, from `buildCoachDossier`. */
+  dossier?: CoachDossierSection[];
+  /** The conversation before `message`, oldest first. */
+  history?: CoachHistoryItem[];
+  /** What this app version can carry out. Versions from before the coach could log things don't say. */
+  supportedActions?: string[];
+  /** The coach speaks first. `message` is then not something the person wrote. */
+  opening?: boolean;
+  /** The next three are for replies written on the phone. Never sent. */
+  path?: GoalPath | null;
+  units?: UnitPrefs;
+  /** The next planned meal that isn't in the diary yet. */
+  nextMeal?: { mealType: MealType; name: string } | null;
 };
-
-const DOSE = [
-  /dos(e|ing)/i,
-  /how much insulin/i,
-  /units of insulin/i,
-  /change my (metformin|ozempic|mounjaro|wegovy)/i,
-  /should i (stop|skip) (my )?med/i,
-];
 
 const EASE_ASK =
   /make (it |today |the session )?(easier|shorter)|shorten|deload|cut volume|reduce (today|the session|volume)|too hard|go easy/i;
+const HURTS =
+  /\b(injur(y|ed)|sprain(ed)?|strain(ed)?|twisted|tweaked|pulled (a|my)|hurts?|hurting|pain(s|ful)?|numb)\b|\bdard\b/i;
+const SICK =
+  /\b(i (have|got|caught)|i[’']?ve (got|caught)|think i have) (a |an |the )?(bad )?(fever|flu|cold|stomach bug|food poisoning|covid|infection)\b|\b(i[’']?m|i am|feel(ing)?|been) (really |so |a bit |feeling |very )*(sick|ill|dizzy|unwell|nauseous)\b(?! of)|\bbukhar\b/i;
+const FOOD_DISTRESS =
+  /\b(starv(e|ing) myself|purg(e|ed|ing)|laxatives?)\b|\b(make|making|made) myself (sick|throw up|vomit)\b|\bthr(ow|owing|ew) up (after|what|everything) i\b|\b(scared|afraid|terrified) (to eat|of (eating|food))\b|\b(hate|disgusted by) (my body|how i look)\b/i;
 
-const ALLOWED_ACTION_TYPES = new Set([
-  'log-meal',
-  'open-train',
-  'adjust-session',
-  'open-health',
-  'open-recovery',
-  'weekly',
-  'adjust-diet',
-  'open-diet',
-]);
+/** Replies that never go to a model: emergencies, self-harm, medicine doses. Null when there's nothing to stop for. */
+export function coachFixedReply(input: CoachContext): CoachReply | null {
+  const gate = coachGate(input.message, coachRegion(input.clock?.timeZone));
+  if (!gate) return null;
+  return answer(input, [gate.reply], {
+    safety: { level: gate.level, reason: gate.reason },
+    dataCoverage: 'low',
+    confidence: 'low',
+  });
+}
 
-/**
- * Conversational on-device coach. Safety gates always run first.
- * Firm stance: highlight gaps and importance; never default to taking it easier.
- */
+/** The coach without a connection: what the phone itself knows, said the way a person would say it. */
 export function coachConversation(input: CoachContext): CoachReply {
-  const gated = baseSafetyCoach(input);
-  if (gated.safety.level === 'urgent' || gated.safety.level === 'caution') {
-    if (gated.safety.level === 'urgent') return gated;
-    if (/pain|injury|hurt/i.test(input.message)) return gated;
-  }
+  const fixed = coachFixedReply(input);
+  if (fixed) return fixed;
 
-  if (DOSE.some((pattern) => pattern.test(input.message))) {
-    return {
-      ...gated,
-      message:
-        'I can’t advise on medication dosing, timing changes, or whether to skip a dose. Keep that with your clinician or pharmacist. I can help with meals, training, and habits around your plan.',
-      safety: { level: 'caution', reason: 'Medication dosing was requested.' },
-      proposedActions: [],
-      followUpQuestions: ['Want help locking today’s planned meal instead?'],
-      confidence: 'low',
-    };
-  }
-
-  const name = (input.displayName ?? '').trim().split(/\s+/)[0] || '';
-  const greet = name ? `${name}, ` : '';
-  const coverage = computeCoverage(input);
-  const vitalsBits = [
-    input.latestGlucoseLabel ? `Last glucose log ${input.latestGlucoseLabel}` : null,
-    input.latestBpLabel ? `last BP ${input.latestBpLabel}` : null,
-    input.latestSleepLabel ? `sleep ${input.latestSleepLabel}` : null,
-    input.latestStepsLabel ? `steps ${input.latestStepsLabel}` : null,
-  ].filter(Boolean);
-  const healthLine = [
-    ...(input.conditionHints ?? []).filter(Boolean).slice(0, 1),
-    input.medicationNames?.length ? `Meds on file stay clinician-owned.` : null,
-    input.medRhythmToday === false && input.medicationNames?.length
-      ? 'Meds rhythm is still unchecked today — that matters.'
-      : input.medRhythmToday
-        ? 'Meds rhythm checked in today.'
-        : null,
-    vitalsBits.length ? `Vitals on file: ${vitalsBits.join(', ')} — lifestyle context only.` : null,
-    input.limitationTags?.length ? `Limitations noted: ${input.limitationTags.slice(0, 3).join(', ')}.` : null,
-  ]
-    .filter(Boolean)
-    .join(' ');
-
-  const proposedActions: CoachReply['proposedActions'] = [];
-  const followUps: string[] = [];
-  let message = '';
   const text = input.message.toLowerCase();
-  const todayBit = input.todayPlan
-    ? input.todayPlan.kind === 'training'
-      ? `Today’s plan is ${input.todayPlan.label}${input.todayPlan.minutes ? ` (~${input.todayPlan.minutes} min)` : ''}${
-          input.todayPlan.exerciseNames?.length ? ` — ${input.todayPlan.exerciseNames.slice(0, 3).join(', ')}` : ''
-        }.`
-      : `Today is a rest / recovery day on your plan.`
-    : '';
+  if (!input.opening) {
+    if (FOOD_DISTRESS.test(text)) {
+      return answer(
+        input,
+        [
+          'Thank you for telling me that. I’m not going to hand you a number to chase right now.',
+          'This is bigger than a meal plan, and it’s worth saying out loud to a doctor or someone you trust this week. Have you had anything to eat today?',
+        ],
+        { safety: { level: 'caution', reason: 'Possible disordered eating was mentioned.' } },
+      );
+    }
+    if (HURTS.test(text)) {
+      return answer(
+        input,
+        [
+          'Ah, sorry. Stop the movement that sets it off and don’t test it under load.',
+          'If it’s swollen, numb, or still sharp in a couple of days, get a doctor or physio to look at it. Which movement brought it on?',
+        ],
+        { safety: { level: 'caution', reason: 'Pain or injury was mentioned.' } },
+      );
+    }
+    if (SICK.test(text)) {
+      return answer(input, ['Then rest, and I mean it. Drink plenty, eat what you can keep down, and sleep.', 'We pick training back up once you’ve had a full day of feeling normal. If it gets worse, see a doctor.'], {
+        safety: { level: 'caution', reason: 'Illness was mentioned.' },
+      });
+    }
+    if (EASE_ASK.test(text)) return easeReply(input);
+    if (/how am i|this week|progress|\bdoing\b|did i log|my logs?\b|should i know/.test(text)) return progressReply(input);
+    if (/\bmeal|food|\beat|calor|deficit|fuel|hungry|\bdiet|protein|swap|breakfast|lunch|dinner/.test(text)) return foodReply(input);
+    if (/workout|\btrain|session|\blift|\brun\b|\bgym\b|exercise/.test(text)) return trainingReply(input);
+    if (/sleep|\bbp\b|blood pressure|glucose|sugar level|vital/.test(text)) return vitalsReply(input);
+    if (/\bmeds?\b|medicine|medication/.test(text)) return medsReply(input);
+    if (/recover|\bsore|stress|check-?in|energy|tired|exhausted/.test(text)) return recoveryReply(input);
+  }
+  if (input.opening || /^\W*(hi|hello|hey|yo|salam|as+alam|aoa|sup|morning|evening|good (morning|afternoon|evening)|what[’']?s up)\b/.test(text)) {
+    const next = nextThing(input);
+    return answer(input, [joinSentences(hello(input), next.line)], { actions: next.actions });
+  }
 
-  const commitmentBit = (input.commitments ?? []).slice(0, 1)[0];
-  const dietGap =
+  const next = nextThing(input);
+  return answer(input, ['I can’t give you a proper answer to that right now. Ask me again in a minute.', next.line], { actions: next.actions });
+}
+
+function answer(
+  input: CoachContext,
+  bubbles: string[],
+  options: {
+    safety?: CoachReply['safety'];
+    actions?: CoachProposedAction[];
+    quickReplies?: string[];
+    dataCoverage?: CoachReply['dataCoverage'];
+    confidence?: CoachReply['confidence'];
+  } = {},
+): CoachReply {
+  const said = bubbles.map((bubble) => bubble.trim()).filter(Boolean);
+  const coverage = options.dataCoverage ?? computeCoverage(input);
+  return {
+    message: said.join('\n\n'),
+    bubbles: said,
+    observations: [
+      { metric: 'completed_sessions', value: input.completedSessionsThisWeek, unit: 'sessions', sourceId: 'local-workout-log' },
+      { metric: 'planned_sessions', value: input.plannedSessionsThisWeek, unit: 'sessions', sourceId: 'local-plan' },
+      { metric: 'meals_logged_today', value: input.mealsLoggedToday, unit: 'items', sourceId: 'local-meal-log' },
+    ],
+    dataCoverage: coverage,
+    confidence: options.confidence ?? coverage,
+    safety: options.safety ?? { level: 'normal' },
+    proposedActions: (options.actions ?? []).slice(0, 1),
+    followUpQuestions: (options.quickReplies ?? []).slice(0, 2),
+  };
+}
+
+function joinSentences(...parts: (string | null | undefined | false)[]): string {
+  return parts.filter(Boolean).join(' ');
+}
+
+function link(id: string, type: CoachActionType, title: string, href: string, rationale = ''): CoachProposedAction {
+  return { id, type, title, rationale, payload: { href }, requiresConfirmation: true };
+}
+
+const openTrain = (title = 'Open today’s session') => link('open-train', 'open-train', title, '/(tabs)/train');
+const openDiet = (title: string) => link('open-diet', 'open-diet', title, '/nutrition/meal-plan');
+
+function hour(input: CoachContext): number {
+  const told = Number(input.clock?.localTime.slice(0, 2));
+  return Number.isInteger(told) ? told : new Date().getHours();
+}
+
+function weekdayIndex(input: CoachContext): number | null {
+  const index = COACH_WEEKDAYS.findIndex((day) => day === input.clock?.weekday);
+  return index < 0 ? null : index;
+}
+
+function hello(input: CoachContext): string {
+  const name = (input.displayName ?? '').trim().split(/\s+/)[0] ?? '';
+  const now = hour(input);
+  const open = now >= 4 && now < 12 ? 'Morning' : now >= 17 && now < 23 ? 'Evening' : 'Hey';
+  return name ? `${open} ${name}.` : `${open}.`;
+}
+
+function listed(items: string[]): string {
+  return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+}
+
+function todaySession(input: CoachContext): string {
+  const day = input.todayPlan;
+  if (!day) return '';
+  if (day.kind === 'rest') return 'Today’s a rest day.';
+  return `Today is ${day.label}${day.minutes ? `, about ${day.minutes} minutes` : ''}${
+    day.exerciseNames?.length ? `: ${listed(day.exerciseNames.slice(0, 4).map((name) => name.toLowerCase()))}` : ''
+  }.`;
+}
+
+function weekCount(input: CoachContext): string {
+  const sessions =
+    input.plannedSessionsThisWeek > 0
+      ? `You’re at ${input.completedSessionsThisWeek} of ${input.plannedSessionsThisWeek} sessions this week.`
+      : 'You don’t have a training week set up yet.';
+  return `${sessions}${runsLogged(input.runsThisWeek)}`;
+}
+
+/** The one thing worth doing next, and the button for it. */
+function nextThing(input: CoachContext): { line: string; actions: CoachProposedAction[] } {
+  if (input.activeSessionLabel) return { line: `You’ve still got ${input.activeSessionLabel} running. Go finish it.`, actions: [openTrain('Back to your workout')] };
+  if (input.hasDietPlan === false) return { line: 'You still don’t have a meal plan. Let’s get that sorted first.', actions: [openDiet('Set up your meals')] };
+  if (input.mealsLoggedToday === 0 && hour(input) >= 10) {
+    return { line: 'Nothing logged to eat yet today. What have you had so far?', actions: [link('log-meal', 'log-meal', 'Log a meal', '/nutrition/meal-plan')] };
+  }
+  if (input.todayPlan?.kind === 'training' && input.completedSessionsThisWeek < input.plannedSessionsThisWeek) {
+    return { line: `${todaySession(input)} When are you starting?`, actions: [openTrain()] };
+  }
+  if (input.todayPlan?.kind === 'rest') return { line: 'Today’s a rest day, so eat well and get to bed on time. How are you feeling?', actions: [] };
+  return { line: `${weekCount(input)} What do you need?`, actions: [] };
+}
+
+function easeReply(input: CoachContext): CoachReply {
+  if (input.todayPlan?.kind === 'rest') return answer(input, ['Today’s already a rest day, so there’s nothing to cut. What’s making it feel heavy?']);
+  const move = readCoachMove('adjust-session', { weekday: weekdayIndex(input), maxExercises: 2, maxMinutes: 30 })!;
+  return answer(
+    input,
+    [
+      `Okay. Just know the trade: less work today means slower progress${input.goalLabel ? ` on ${input.goalLabel.toLowerCase()}` : ''}. A short session still beats a skipped one.`,
+      'Want me to cut it to two exercises and 30 minutes?',
+    ],
+    { actions: [{ ...coachActionFrom(move, 'shorten-today'), title: 'Shorten today’s session' }], quickReplies: ['I’ll do the full session'] },
+  );
+}
+
+const PATH_LINES: Partial<Record<GoalPath['status'], string>> = {
+  reached: 'You’ve hit your target weight. Now we hold it.',
+  'on-pace': 'Your weight is moving at the pace you need.',
+  ahead: 'Your weight is moving faster than it needs to, so don’t cut any harder.',
+  behind: 'Your weight is moving the right way, just slower than your date needs.',
+  stalled: 'Your weight has been flat for about four weeks.',
+  'wrong-way': 'Your weight has been going the wrong way these last few weeks.',
+};
+
+function pathLine(input: CoachContext): string {
+  const path = input.path;
+  if (!path) return '';
+  const unit = (input.units ?? METRIC_PREFS).weightUnit;
+  const togo = path.direction && path.remainingKg ? ` ${displayWeight(path.remainingKg, unit)} ${unit} to go.` : '';
+  const line = PATH_LINES[path.status];
+  return line ? `${line}${togo}` : '';
+}
+
+function progressReply(input: CoachContext): CoachReply {
+  const food =
+    input.mealsLoggedToday === 0
+      ? 'Nothing logged to eat today yet.'
+      : `${input.mealsLoggedToday} ${input.mealsLoggedToday === 1 ? 'thing' : 'things'} logged to eat today${
+          input.macrosToday ? `, ${Math.round(input.macrosToday.proteinG)} g protein so far` : ''
+        }.`;
+  const behind = input.plannedSessionsThisWeek > input.completedSessionsThisWeek;
+  const lever = input.path?.levers[0];
+  const next =
     input.hasDietPlan === false
-      ? 'You still have no accepted diet plan — that is a real gap.'
-      : input.plannedMealSlotsToday != null &&
-          input.matchedMealSlotsToday != null &&
-          input.plannedMealSlotsToday > input.matchedMealSlotsToday
-        ? `Diet plan: ${input.matchedMealSlotsToday}/${input.plannedMealSlotsToday} planned slots matched in the diary.`
-        : null;
-
-  // User-asked ease — only when they explicitly request it.
-  if (EASE_ASK.test(input.message)) {
-    message = `${greet}You asked to ease off. That trades progress against the plan you already accepted${
-      commitmentBit ? ` (“${commitmentBit}”)` : ''
-    }. ${todayBit} I can shorten today’s session only if you confirm — I will not volunteer that as the default. ${healthLine}`;
-    proposedActions.push({
-      id: 'shorten-today',
-      type: 'adjust-session',
-      title: 'Shorten today’s session',
-      rationale: 'You asked to ease. Plan does not change until you confirm the tradeoff.',
-      payload: { mode: 'shorten', maxExercises: 2, maxMinutes: 30 },
-      requiresConfirmation: true,
-    });
-    followUps.push('Or keep the full session and dial effort?');
-  } else if (/how am i|this week|progress|doing/i.test(text)) {
-    const sessionBit =
-      input.plannedSessionsThisWeek > 0
-        ? `You’ve completed ${input.completedSessionsThisWeek} of ${input.plannedSessionsThisWeek} planned sessions this week${
-            input.completedSessionsThisWeek < input.plannedSessionsThisWeek ? ' — that gap is still open.' : '.'
-          }`
-        : `There’s no active weekly plan count to score yet.`;
-    const mealBit =
-      input.mealsLoggedToday === 0
-        ? 'No meals are confirmed today — that is a miss until you log.'
-        : `${input.mealsLoggedToday} meal item${input.mealsLoggedToday === 1 ? '' : 's'} logged today.`;
-    const macroBit =
-      !input.hideCalories && input.macrosToday && input.mealsLoggedToday > 0
-        ? ` Macros so far: ${Math.round(input.macrosToday.proteinG)}g protein, ${Math.round(input.macrosToday.carbsG)}g carbs, ${Math.round(input.macrosToday.fatG)}g fat.`
-        : input.hideCalories && input.mealsLoggedToday === 0
-          ? ' Calories stay hidden — logging the planned meals still matters.'
-          : '';
-    const balanceBit =
-      input.balance && input.balance.status !== 'hidden' && !input.hideCalories
-        ? ` Fuel: ${input.balance.headline}.`
-        : '';
-    message = `${greet}${sessionBit} ${mealBit}${macroBit}${balanceBit} ${dietGap ? `${dietGap} ` : ''}${todayBit} ${healthLine} Straight from your logs — not a medical assessment.`;
-    if (input.hasDietPlan === false) {
-      proposedActions.push({
-        id: 'open-diet',
-        type: 'open-diet',
-        title: 'Build your diet plan',
-        rationale: 'Missing committed diet plan.',
-        payload: { href: '/nutrition/meal-plan' },
-        requiresConfirmation: true,
-      });
-    } else if (input.mealsLoggedToday === 0) {
-      proposedActions.push({
-        id: 'log-meal-gap',
-        type: 'log-meal',
-        title: 'Log today’s meal',
-        rationale: 'No confirmed meals today.',
-        payload: { href: '/nutrition/meal-plan' },
-        requiresConfirmation: true,
-      });
-    } else if (input.plannedSessionsThisWeek > input.completedSessionsThisWeek && input.todayPlan?.kind === 'training') {
-      proposedActions.push({
-        id: 'open-train',
-        type: 'open-train',
-        title: 'Open today’s training',
-        rationale: 'Training adherence is behind the plan.',
-        payload: { href: '/(tabs)/train' },
-        requiresConfirmation: true,
-      });
-    }
-  } else if (/meal|food|eat|calor|deficit|fuel|hungry|diet|protein|meal plan|swap/i.test(text)) {
-    if (input.hasDietPlan === false) {
-      message = `${greet}There is no accepted diet plan yet — fix that before debating plates. ${healthLine}`;
-      proposedActions.push({
-        id: 'open-diet',
-        type: 'open-diet',
-        title: 'Build your diet plan',
-        rationale: 'No diet plan accepted.',
-        payload: { href: '/nutrition/meal-plan' },
-        requiresConfirmation: true,
-      });
-    } else {
-      const balanceBit =
-        input.hideCalories
-          ? 'Calories are hidden — we still judge planned meals logged vs skipped.'
-          : input.balance && input.balance.targetKcal
-            ? `${input.balance.headline} — ${input.balance.detail}`
-            : 'No calorie target is saved, so I won’t invent one. Logging still works.';
-      const allergenBit = input.allergens?.length
-        ? ` Allergen filters on file: ${input.allergens.slice(0, 4).join(', ')}.`
-        : '';
-      const dietBit = input.dietPattern ? ` Diet pattern: ${input.dietPattern}.` : '';
-      const proteinBit =
-        !input.hideCalories && input.macrosToday?.proteinTarget != null
-          ? ` Protein so far ${Math.round(input.macrosToday.proteinG)}g vs ~${Math.round(input.macrosToday.proteinTarget)}g target.`
-          : input.macrosToday
-            ? ` Protein logged so far: ${Math.round(input.macrosToday.proteinG)}g.`
-            : '';
-      const planBit = input.dietPlanSummary ? ` ${input.dietPlanSummary}` : '';
-      const swap = input.suggestedDietSwap;
-      const wantsSwap = /swap|alternative|change (my |the )?(meal|lunch|dinner|breakfast)|protein/i.test(text);
-      const proteinShort =
-        !input.hideCalories &&
-        input.macrosToday?.proteinTarget != null &&
-        input.macrosToday.proteinG < input.macrosToday.proteinTarget * 0.55;
-
-      if (swap && (wantsSwap || proteinShort || /meal plan/i.test(text))) {
-        message = `${greet}${proteinBit || balanceBit}${planBit} Concrete move: swap ${swap.fromRecipeName} (${swap.mealType}) for ${swap.recipeName}. Confirm to version the diet plan — logs stay untouched. ${healthLine}`;
-        proposedActions.push({
-          id: 'adjust-diet-swap',
-          type: 'adjust-diet',
-          title: `Swap to ${swap.recipeName}`,
-          rationale: `Replace ${swap.fromRecipeName} with ${swap.recipeName} for ${swap.mealType}.`,
-          payload: {
-            weekday: swap.weekday,
-            mealType: swap.mealType,
-            recipeId: swap.recipeId,
-            servings: swap.servings,
-            fromRecipeId: swap.fromRecipeId,
-          },
-          requiresConfirmation: true,
-        });
-      } else {
-        message = `${greet}${balanceBit}${proteinBit}${allergenBit}${dietBit}${planBit} ${
-          dietGap ?? ''
-        } Open the diet plan and log what you committed to. ${healthLine}`;
-        proposedActions.push({
-          id: 'open-diet-today',
-          type: 'open-diet',
-          title: 'Open diet plan',
-          rationale: dietGap ?? 'Follow the accepted weekly diet plan.',
-          payload: { href: '/nutrition/meal-plan' },
-          requiresConfirmation: true,
-        });
-      }
-    }
-  } else if (/workout|train|session|lift|run|gym/i.test(text)) {
-    if (input.activeSessionLabel) {
-      message = `${greet}You already have an active session: “${input.activeSessionLabel}”. Finish or discard it before starting another. ${healthLine}`;
-      proposedActions.push({
-        id: 'open-train',
-        type: 'open-train',
-        title: 'Return to active session',
-        rationale: 'Jump back to the workout in progress.',
-        payload: { href: '/(tabs)/train' },
-        requiresConfirmation: true,
-      });
-    } else {
-      const energyBit =
-        input.latestCheckIn && input.latestCheckIn.energy <= 2
-          ? `Energy is logged at ${input.latestCheckIn.energy}/5 — noted. The session still stands unless you explicitly ask to ease.`
-          : null;
-      const journeyBit = input.activeJourney
-        ? ` You’re on “${input.activeJourney.title}” (week ${input.activeJourney.week}/${input.activeJourney.durationWeeks}${
-            input.activeJourney.phaseName ? `, ${input.activeJourney.phaseName}` : ''
-          }).`
-        : '';
-      const adherence =
-        input.plannedSessionsThisWeek > 0
-          ? `Training sits at ${input.completedSessionsThisWeek}/${input.plannedSessionsThisWeek} this week${
-              input.completedSessionsThisWeek < input.plannedSessionsThisWeek ? ' — close the gap.' : '.'
-            }`
-          : 'No weekly session count is locked in yet.';
-      message = `${greet}${adherence}${
-        input.goalLabel ? ` Focus: ${input.goalLabel.toLowerCase()}.` : ''
-      }${journeyBit} ${energyBit ? `${energyBit} ` : ''}${todayBit} ${healthLine}`;
-      proposedActions.push({
-        id: 'open-train',
-        type: 'open-train',
-        title: input.activeJourney ? 'Open your journey' : 'Open today’s training',
-        rationale: input.activeJourney
-          ? 'Continue the enrolled multi-week journey.'
-          : 'Hold the accepted plan — start the session.',
-        payload: {
-          href: input.activeJourney ? `/workout/journey/${input.activeJourney.id}` : '/(tabs)/train',
-        },
-        requiresConfirmation: true,
-      });
-    }
-  } else if (/sleep|bp|blood pressure|glucose|vital/i.test(text)) {
-    message = `${greet}${
-      vitalsBits.length
-        ? `From your logs: ${vitalsBits.join('; ')}. `
-        : 'No vitals are logged yet on this device — that gap matters if we are coaching recovery. '
-    }Log sleep, BP, or glucose when it is due. I will not invent wearable reads or diagnose. ${healthLine}`;
-    proposedActions.push({
-      id: 'log-vitals',
-      type: 'open-health',
-      title: 'Open health map',
-      rationale: 'Manual vitals stay local until a native sync exists.',
-      payload: { href: '/settings/health' },
-      requiresConfirmation: true,
-    });
-  } else if (/meds? rhythm|did i take|medication reminder/i.test(text)) {
-    message = `${greet}${
-      input.medRhythmToday
-        ? 'You already logged a meds rhythm check-in today. '
-        : 'No meds rhythm check-in yet today — that is an important miss if meds are on file. '
-    }I can nudge timing habits only — never dosing, start, stop, or skip advice. ${healthLine}`;
-    proposedActions.push({
-      id: 'meds-rhythm',
-      type: 'open-health',
-      title: 'Open meds rhythm',
-      rationale: 'Timing habit check-in; clinician owns the prescription.',
-      payload: { href: '/health/meds' },
-      requiresConfirmation: true,
-    });
-  } else if (/recover|sore|stress|check-?in|energy/i.test(text)) {
-    const check =
-      input.latestCheckIn
-        ? `Latest check-in: energy ${input.latestCheckIn.energy}/5, soreness ${input.latestCheckIn.soreness}/5, stress ${input.latestCheckIn.stress}/5.`
-        : 'No recovery check-in is saved yet — log one so we are not guessing.';
-    const hold =
-      input.latestCheckIn && input.latestCheckIn.energy <= 2
-        ? ' Low energy is noted; we still hold today’s plan unless you ask to ease.'
-        : '';
-    message = `${greet}${check}${hold} ${todayBit} ${healthLine}`;
-    proposedActions.push({
-      id: 'open-recovery',
-      type: 'open-recovery',
-      title: 'Open recovery check-in',
-      rationale: 'Subjective readiness only — not a medical score.',
-      payload: { href: '/recovery' },
-      requiresConfirmation: true,
-    });
-  } else if (/hello|hi\b|hey|good morning|good evening|what'?s up|yo\b/i.test(text)) {
-    message = humanGreeting(input, name, todayBit);
-  } else {
-    const gapLead =
-      input.hasDietPlan === false
-        ? 'Biggest gap: no diet plan accepted yet.'
+      ? { line: 'First job is a meal plan. Without one we’re guessing.', actions: [openDiet('Set up your meals')] }
+      : behind && input.todayPlan?.kind !== 'rest'
+        ? { line: 'Getting the next session done is what moves this week.', actions: [openTrain('Open training')] }
         : input.mealsLoggedToday === 0
-          ? 'Biggest gap: no meals logged today.'
-          : input.todayPlan?.kind === 'training' && !input.activeSessionLabel
-            ? 'Biggest gap: training day and the session is still waiting.'
-            : null;
-    const fuelBit =
-      !input.hideCalories && input.balance?.headline ? ` Fuel-wise, ${input.balance.headline.toLowerCase()}.` : '';
-    const sessionBit =
-      input.plannedSessionsThisWeek > 0
-        ? `You’re at ${input.completedSessionsThisWeek} of ${input.plannedSessionsThisWeek} sessions this week.`
-        : `We don’t have a weekly session count locked in yet.`;
-    message = `${name ? `${name} — ` : ''}${gapLead ? `${gapLead} ` : ''}${sessionBit}${
-      input.mealsLoggedToday > 0
-        ? ` ${input.mealsLoggedToday} meal${input.mealsLoggedToday === 1 ? '' : 's'} logged today.`
-        : ' No meals logged yet today.'
-    }${fuelBit} ${todayBit} What’s the move — training, food, or recovery?`.replace(/\s+/g, ' ').trim();
-    if (input.hasDietPlan === false) {
-      proposedActions.push({
-        id: 'open-diet',
-        type: 'open-diet',
-        title: 'Build your diet plan',
-        rationale: 'Missing committed diet plan.',
-        payload: { href: '/nutrition/meal-plan' },
-        requiresConfirmation: true,
+          ? { line: 'Log what you’ve eaten so I can see where you stand.', actions: [link('log-meal', 'log-meal', 'Log a meal', '/nutrition/meal-plan')] }
+          : { line: 'Keep it going.', actions: [] };
+  return answer(
+    input,
+    [joinSentences(weekCount(input), food, pathLine(input)), lever ? `What’s holding you back most: ${lever.fact}. ${next.line}` : next.line],
+    { actions: next.actions, quickReplies: ['What should I eat next?'] },
+  );
+}
+
+function foodReply(input: CoachContext): CoachReply {
+  if (input.hasDietPlan === false) {
+    return answer(input, ['You don’t have a meal plan yet, so let’s fix that first. It takes a minute, then I can tell you exactly what’s next.'], {
+      actions: [openDiet('Set up your meals')],
+    });
+  }
+  const macros = input.macrosToday;
+  const target = macros?.proteinTarget ?? null;
+  const protein = macros
+    ? target
+      ? `You’re at ${Math.round(macros.proteinG)} of ${Math.round(target)} g protein today.`
+      : `You’re at ${Math.round(macros.proteinG)} g protein today.`
+    : '';
+  const energy =
+    !input.hideCalories && input.balance?.targetKcal
+      ? `${Math.round(input.balance.loggedKcal)} of ${Math.round(input.balance.targetKcal)} kcal so far.`
+      : '';
+  const swap = input.suggestedDietSwap;
+  const short = target !== null && macros !== null && macros !== undefined && macros.proteinG < target * 0.55;
+  if (swap && (/swap|alternative|instead|change (my |the )?(meal|lunch|dinner|breakfast)|protein/i.test(input.message) || short)) {
+    const move = readCoachMove('adjust-diet', swap);
+    if (move) {
+      return answer(input, [joinSentences(protein, `Switch ${swap.mealType.toLowerCase()} to ${swap.recipeName} instead of ${swap.fromRecipeName}. Want me to change it?`)], {
+        actions: [coachActionFrom(move, 'adjust-diet-swap')],
       });
     }
   }
+  const next = input.nextMeal ? `Next on your plan is ${input.nextMeal.mealType.toLowerCase()}: ${input.nextMeal.name}.` : '';
+  return answer(input, [joinSentences(next, protein, energy) || 'Have the next meal on your plan, and log it when you’re done.'], {
+    actions: [openDiet('Open your meals')],
+  });
+}
 
-  return {
-    message: message.trim(),
-    observations: gated.observations,
-    dataCoverage: coverage,
-    confidence: coverage === 'high' ? 'high' : coverage === 'medium' ? 'medium' : 'low',
-    safety: { level: 'normal' },
-    proposedActions: proposedActions.slice(0, 1),
-    followUpQuestions: followUps.slice(0, 1),
-  };
+function trainingReply(input: CoachContext): CoachReply {
+  if (input.activeSessionLabel) {
+    return answer(input, [`You’ve already got ${input.activeSessionLabel} running. Finish that one, or end it, before you start something new.`], {
+      actions: [openTrain('Back to your workout')],
+    });
+  }
+  if (input.todayPlan?.kind === 'rest') {
+    return answer(input, [joinSentences('Today’s a rest day, so let it be one. A walk is plenty.', weekCount(input))]);
+  }
+  const tired = input.latestCheckIn && input.latestCheckIn.energy <= 2;
+  const journey = input.activeJourney;
+  return answer(
+    input,
+    [
+      joinSentences(todaySession(input), weekCount(input)),
+      tired
+        ? `I saw you logged your energy at ${input.latestCheckIn!.energy} out of 5. The session still stands. Warm up well, get the first two exercises done, then tell me how it feels.`
+        : 'Yes, get it done. When are you starting?',
+    ],
+    {
+      actions: [
+        journey
+          ? link('open-train', 'open-train', `Open ${journey.title}`, `/workout/journey/${journey.id}`)
+          : openTrain(),
+      ],
+    },
+  );
+}
+
+function glucoseLabel(input: CoachContext): string {
+  return input.importedGlucoseLabel || input.latestGlucoseLabel || '';
+}
+
+/** Readings no coach should talk past. Also in the model's instructions. */
+function vitalsWarning(input: CoachContext): string {
+  const [systolic, diastolic] = (input.latestBpLabel ?? '').split('/').map(Number);
+  if ((systolic ?? 0) >= 180 || (diastolic ?? 0) >= 120) {
+    return 'That blood pressure is dangerously high. Rest five minutes and take it again. If it’s still up there, get medical help today, and right now if you have chest pain, a bad headache, blurred vision or trouble breathing.';
+  }
+  const glucose = /([\d.]+)\s*(mg|mmol)/i.exec(glucoseLabel(input));
+  if (glucose) {
+    const mgDl = glucose[2]!.toLowerCase() === 'mmol' ? Number(glucose[1]) * 18 : Number(glucose[1]);
+    if (mgDl < 70) return 'That glucose is low. Have something sugary now, like juice, check it again in 15 minutes, and get help if it isn’t coming up.';
+    if (mgDl > 300) return 'That glucose is very high. Call your doctor today, and go in straight away if you’re being sick, very thirsty or confused.';
+  }
+  return '';
+}
+
+function vitalsReply(input: CoachContext): CoachReply {
+  const seen = [
+    glucoseLabel(input) && `glucose ${glucoseLabel(input)}`,
+    input.latestBpLabel && `blood pressure ${input.latestBpLabel}`,
+    input.latestSleepLabel && `sleep ${input.latestSleepLabel}`,
+    input.latestStepsLabel && `${input.latestStepsLabel.replace(/ today$/, '')} steps today`,
+  ].filter((item): item is string => !!item);
+  const warning = vitalsWarning(input);
+  return answer(
+    input,
+    seen.length
+      ? [`Last numbers I have: ${listed(seen)}.`, warning || 'Is something off, or just checking in?']
+      : ['I don’t have any of those yet. Log your sleep, blood pressure or glucose and I’ll keep an eye on them.'],
+    {
+      actions: [link('log-vitals', 'open-health', 'Open your health numbers', '/settings/health')],
+      ...(warning ? { safety: { level: 'caution' as const, reason: 'A logged reading is outside the safe range.' } } : {}),
+    },
+  );
+}
+
+function medsReply(input: CoachContext): CoachReply {
+  return answer(
+    input,
+    [
+      input.medRhythmToday
+        ? 'You ticked them off today.'
+        : 'You haven’t ticked them off today. If you can’t remember whether you took them, ask your pharmacist before taking any more.',
+    ],
+    { actions: input.medRhythmToday ? [] : [link('meds-rhythm', 'open-health', 'Open meds check-in', '/health/meds')] },
+  );
+}
+
+function recoveryReply(input: CoachContext): CoachReply {
+  const check = input.latestCheckIn;
+  const openRecovery = link('open-recovery', 'open-recovery', check ? 'Open recovery' : 'Check in', '/recovery');
+  if (!check) return answer(input, ['You haven’t checked in yet. Give me your energy, soreness and stress, and I’ll know what I’m working with.'], { actions: [openRecovery] });
+  return answer(
+    input,
+    [
+      joinSentences(
+        `Your last check-in was energy ${check.energy}, soreness ${check.soreness} and stress ${check.stress}, out of 5.`,
+        input.latestSleepLabel ? `You slept ${input.latestSleepLabel}.` : null,
+      ),
+      check.energy <= 2
+        ? `Low energy happens. ${todaySession(input)} I’d still do it, and get to bed earlier tonight.`
+        : 'Nothing there to stop you. How does your body feel right now?',
+    ],
+    { actions: [openRecovery] },
+  );
 }
 
 function computeCoverage(input: CoachContext): CoachReply['dataCoverage'] {
@@ -465,100 +515,10 @@ function computeCoverage(input: CoachContext): CoachReply['dataCoverage'] {
   if (input.plannedSessionsThisWeek > 0) score += 1;
   if (input.todayPlan) score += 1;
   if (input.hasDietPlan) score += 1;
-  if (input.latestSleepLabel || input.latestBpLabel || input.latestGlucoseLabel || input.latestStepsLabel) score += 1;
+  if (input.latestSleepLabel || input.latestBpLabel || glucoseLabel(input) || input.latestStepsLabel) score += 1;
   if (score >= 4) return 'high';
   if (score >= 2) return 'medium';
   return 'low';
-}
-
-/** Offline / fallback hello — firm, personal, not a capability brochure. */
-function humanGreeting(input: CoachContext, name: string, todayBit: string): string {
-  const hour = new Date().getHours();
-  const timeHi = hour < 12 ? 'Morning' : hour < 17 ? 'Hey' : hour < 22 ? 'Evening' : 'Hey';
-  const open = name ? `${timeHi} ${name}` : timeHi === 'Hey' ? 'Hey' : `${timeHi}`;
-
-  const gap =
-    input.hasDietPlan === false
-      ? 'you still need a diet plan locked in'
-      : input.mealsLoggedToday === 0
-        ? 'nothing logged for meals yet today — that gap is open'
-        : input.todayPlan?.kind === 'training' && !input.activeSessionLabel
-          ? 'training day and the session is still waiting'
-          : null;
-
-  const sessionLine =
-    input.plannedSessionsThisWeek > 0
-      ? `you’re ${input.completedSessionsThisWeek} of ${input.plannedSessionsThisWeek} sessions in this week`
-      : null;
-  const mealLine =
-    input.mealsLoggedToday === 0
-      ? 'nothing logged for meals yet today'
-      : input.mealsLoggedToday === 1
-        ? 'one meal already logged today'
-        : `${input.mealsLoggedToday} meals logged today`;
-  const planLine = todayBit
-    ? todayBit.replace(/\.$/, '').replace(/^Today’s plan is /, 'today’s on the plan: ').replace(/^Today is /, 'today’s ')
-    : null;
-  const check =
-    input.latestCheckIn && input.latestCheckIn.energy <= 2
-      ? `last check-in energy ${input.latestCheckIn.energy}/5 — we still hold the plan unless you ask to ease`
-      : null;
-  const memory = (input.memoryNotes ?? []).find(Boolean)?.replace(/\.$/, '');
-
-  const detail = [gap, check, sessionLine, mealLine, planLine].filter(Boolean)[0] ?? mealLine;
-  const remember = memory ? ` Still remembering: ${memory}.` : '';
-  const ask =
-    input.hasDietPlan === false
-      ? 'Want to lock the diet plan next?'
-      : input.mealsLoggedToday === 0 && input.plannedSessionsThisWeek > 0
-        ? 'Food gap or training first?'
-        : input.todayPlan?.kind === 'training'
-          ? 'You diving into the session, or something else?'
-          : 'What’s on your mind?';
-
-  return `${open} — good to hear from you. ${detail.charAt(0).toUpperCase()}${detail.slice(1)}.${remember} ${ask}`.replace(
-    /\s+/g,
-    ' ',
-  );
-}
-
-/** Deterministic plan patch for shorten proposals (user-asked or confirmed only). */
-export function applyShortSessionPatch(
-  plan: WeeklyPlan,
-  options?: { maxExercises?: number; maxMinutes?: number; labelSuffix?: string },
-): WeeklyPlan {
-  const maxExercises = options?.maxExercises ?? 2;
-  const maxMinutes = options?.maxMinutes ?? 30;
-  const suffix = options?.labelSuffix ?? ' short';
-  return {
-    ...plan,
-    days: plan.days.map((day) =>
-      day.kind === 'training'
-        ? {
-            ...day,
-            exerciseIds: day.exerciseIds.slice(0, maxExercises),
-            minutes: Math.min(day.minutes, maxMinutes),
-            label: day.label.includes(suffix.trim()) ? day.label : `${day.label}${suffix}`,
-          }
-        : day,
-    ),
-    rationale: plan.rationale,
-  };
-}
-
-/** Apply coach diet patch payload onto a weekly diet plan. */
-export function applyDietPlanPatch(
-  plan: WeeklyDietPlan,
-  payload: Record<string, unknown>,
-): WeeklyDietPlan {
-  const weekday = typeof payload.weekday === 'number' ? payload.weekday : null;
-  const mealType = typeof payload.mealType === 'string' ? (payload.mealType as MealType) : null;
-  const recipeId = typeof payload.recipeId === 'string' ? payload.recipeId : null;
-  const servings = typeof payload.servings === 'number' ? payload.servings : undefined;
-  if (weekday == null || !mealType || !recipeId) {
-    throw new Error('Diet patch needs weekday, mealType, and recipeId.');
-  }
-  return applyDietSlotPatch(plan, { weekday, mealType, recipeId, servings });
 }
 
 function extractJsonMessageField(raw: string): string | null {
@@ -611,7 +571,7 @@ function looksLikeCoachSchemaJunk(text: string): boolean {
 }
 
 /** Strip leaked JSON / tool payloads so chat bubbles stay human-readable. */
-export function sanitizeCoachMessage(raw: string): string {
+export function sanitizeCoachMessage(raw: string, max = 1200): string {
   let text = String(raw ?? '').trim();
   if (!text) return '';
 
@@ -646,26 +606,87 @@ export function sanitizeCoachMessage(raw: string): string {
 
   if (!text || looksLikeCoachSchemaJunk(text)) {
     const again = extractJsonMessageField(String(raw ?? ''));
-    if (again && !looksLikeCoachSchemaJunk(again)) return again.slice(0, 1200);
+    if (again && !looksLikeCoachSchemaJunk(again)) return again.slice(0, max);
     return '';
   }
 
-  return text.slice(0, 1200);
+  return text.slice(0, max);
 }
 
-export function sanitizeProposedActions(
-  actions: CoachReply['proposedActions'] | undefined,
-): CoachReply['proposedActions'] {
-  if (!actions?.length) return [];
-  const out: CoachReply['proposedActions'] = [];
-  for (const action of actions.slice(0, 4)) {
-    if (!action?.id || !action.title || !ALLOWED_ACTION_TYPES.has(action.type)) continue;
+/** Longest single text, and how many a reply can hold. */
+export const COACH_BUBBLE_LIMITS = { count: 4, length: 1200 } as const;
+
+/**
+ * Turns whatever a model wrote into plain chat texts: no markdown, links, citations or leaked JSON.
+ * Where a fact came from is kept apart from the reply and never shown.
+ */
+export function coachBubbles(raw: unknown): string[] {
+  const given = (Array.isArray(raw) ? raw : [raw]).filter((item): item is string => typeof item === 'string');
+  return given
+    .flatMap((item) => plainText(item).split(/\n{2,}/))
+    .map((item) => sanitizeCoachMessage(item, COACH_BUBBLE_LIMITS.length))
+    .filter((item) => item && !looksLikeCoachSchemaJunk(item))
+    .reduce<string[]>((out, item) => {
+      // Past the last bubble, the rest joins it instead of getting lost.
+      if (out.length < COACH_BUBBLE_LIMITS.count) return [...out, item];
+      return [...out.slice(0, -1), `${out.at(-1)}\n${item}`.slice(0, COACH_BUBBLE_LIMITS.length)];
+    }, []);
+}
+
+function plainText(value: string): string {
+  return value
+    .replace(/<\/?cite[^>]*>/gi, '')
+    .replace(/【[^】]*】/g, '')
+    // A bracket holding only links or a website is a citation, so it goes whole.
+    .replace(/\s*\((?:(?:sources?|via|from):?\s*)?(?:!?\[[^\]]+\]\([^)]*\)[\s,;|·]*)+\)/gi, '')
+    .replace(/\s*\((?:(?:sources?|via|from):?\s*)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s)]*)?\)/gi, '')
+    .replace(/^\s*sources?\s*:.*$/gim, '')
+    .replace(/!?\[([^\]]+)\]\((?:https?:)?[^)]*\)/g, '$1')
+    .replace(/\s*\((?:source|via|from)?:?\s*https?:\/\/[^)]*\)/gi, '')
+    .replace(/\s*https?:\/\/\S+/gi, '')
+    .replace(/\s*\[\d+\](?=[\s.,;!?]|$)/g, '')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, '$2')
+    .replace(/(^|[\s(])\*(?=\S)([^*\n]*?\S)\*(?=[\s).,!?;:]|$)/g, '$1$2')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/[ \t]+\n/g, '\n')
+    .trim();
+}
+
+/** An action card from a checked move. The words come from the numbers, not from the model. */
+export function coachActionFrom(move: CoachMove, id: string, options: Parameters<typeof describeCoachMove>[1] = {}): CoachProposedAction {
+  const card = describeCoachMove(move, options);
+  return { id, type: move.type, title: card.title, rationale: card.lines.join('\n'), payload: coachMovePayload(move), requiresConfirmation: true };
+}
+
+const LINK_ACTIONS = new Set(['log-meal', 'open-train', 'open-health', 'open-recovery', 'weekly', 'open-diet']);
+const SAFE_HREFS = new Set<string>(Object.values(COACH_SCREENS).map((screen) => screen.href));
+
+function safeHref(href: unknown): boolean {
+  return typeof href === 'string' && (SAFE_HREFS.has(href) || readCoachMove('open-screen', { href }) !== null);
+}
+
+/** Drops anything the app couldn't do, and links to anywhere it doesn't know. */
+export function sanitizeProposedActions(actions: CoachProposedAction[] | undefined): CoachProposedAction[] {
+  const out: CoachProposedAction[] = [];
+  for (const action of (actions ?? []).slice(0, 4)) {
+    if (!action?.id || !action.title || !(COACH_ACTION_TYPES as readonly string[]).includes(action.type)) continue;
+    const given = action.payload && typeof action.payload === 'object' ? action.payload : {};
+    let payload: Record<string, unknown>;
+    if (LINK_ACTIONS.has(action.type)) {
+      payload = safeHref(given.href) ? { href: given.href } : {};
+    } else {
+      const move = readCoachMove(action.type, given);
+      if (!move) continue;
+      payload = coachMovePayload(move);
+    }
     out.push({
       id: String(action.id).slice(0, 64),
       type: action.type,
       title: String(action.title).slice(0, 80),
-      rationale: String(action.rationale ?? '').slice(0, 240),
-      payload: action.payload && typeof action.payload === 'object' ? action.payload : {},
+      rationale: String(action.rationale ?? '').slice(0, 800),
+      payload,
       requiresConfirmation: true,
     });
   }
@@ -683,6 +704,7 @@ export type WeeklyHealthReview = {
 export function weeklyHealthReview(input: {
   completedSessions: number;
   plannedSessions: number;
+  runs?: number;
   mealDaysLogged: number;
   daysInRange: number;
   conditionIds?: string[];
@@ -696,14 +718,15 @@ export function weeklyHealthReview(input: {
   const coverage = input.plannedSessions > 0 ? input.completedSessions / input.plannedSessions : null;
   const mealRatio = input.daysInRange > 0 ? input.mealDaysLogged / input.daysInRange : null;
   const bullets: string[] = [];
+  const runsBit = runsLogged(input.runs);
   if (coverage != null) {
     const pct = Math.round(coverage * 100);
     bullets.push(
       coverage < 0.7
-        ? `Training coverage ${pct}% (${input.completedSessions}/${input.plannedSessions}) — behind the plan.`
-        : `Training coverage ${pct}% (${input.completedSessions}/${input.plannedSessions}).`,
+        ? `Training coverage ${pct}% (${input.completedSessions}/${input.plannedSessions}) — behind the plan.${runsBit}`
+        : `Training coverage ${pct}% (${input.completedSessions}/${input.plannedSessions}).${runsBit}`,
     );
-  } else bullets.push('No planned sessions to score this week.');
+  } else bullets.push(`No planned sessions to score this week.${runsBit}`);
   if (mealRatio != null) {
     bullets.push(
       mealRatio < 0.4

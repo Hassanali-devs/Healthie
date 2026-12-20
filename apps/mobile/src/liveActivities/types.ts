@@ -27,6 +27,8 @@ export type OutdoorRunLiveProps = LiveBrandUris & {
   timerPausedMs: number;
   distanceValue: string;
   distanceLabel: string;
+  distanceUnit?: string;
+  paceUnit?: string;
   /** Pace values without units, e.g. `5:42`. */
   paceValue: string;
   avgPaceValue: string;
@@ -38,6 +40,8 @@ export type OutdoorRunLiveProps = LiveBrandUris & {
   detail: string;
   /** `OUTDOOR RUN` / `INDOOR RUN`; older builds fall back to outdoor. */
   kindLabel?: string;
+  /** Live heart rate from the Watch. Shown in place of calories only while it's set. */
+  heartValue?: string;
 };
 
 export type SnapAnalysisLiveProps = LiveBrandUris & {

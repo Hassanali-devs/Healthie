@@ -1,17 +1,21 @@
 import {
   displayWeight,
   estimateAdultEnergy,
+  suggestedGoalWeeks,
+  type LengthUnit,
+  type WeightUnit,
   normalizeConditions,
   readinessFromCheckIn,
   roundTo,
   type ConditionId,
   type EnergyEstimate,
+  type EnergyInput,
   type Equipment,
   type Experience,
   type Goal,
 } from '@flex/fitness-engine';
 import type { Account, Profile } from '../../data/db';
-import { conditionPhotoKey, equipmentPhotoKey, goalPhotoKey, type PhotoKey } from '../photos';
+import { goalStillKey, type PhotoKey, type StillKey } from '../photos';
 
 export type Chapter = { id: string; label: string };
 /**
@@ -30,11 +34,15 @@ export type Story = {
   alias?: string;
   goal?: Goal | null;
   unitSystem?: Units;
+  weightUnit?: WeightUnit;
+  lengthUnit?: LengthUnit;
   sex?: 'female' | 'male' | null;
   ageYears?: number | null;
   heightCm?: number | null;
   weightKg?: number | null;
   targetWeightKg?: number | null;
+  timelineWeeks?: number | null;
+  timelineChosen?: boolean;
   kit?: Kit | null;
   daysPerWeek?: number | null;
   sessionMinutes?: number | null;
@@ -44,6 +52,8 @@ export type Story = {
   medicationNames?: string[];
   allergens?: string[];
   dietPattern?: string;
+  /** Optional note for the coach, gathered on the last skippable launch beat. */
+  brief?: string;
 };
 
 export const GOAL_LABEL: Record<Goal, string> = {
@@ -201,11 +211,15 @@ export function storyOf(profile: Profile | null | undefined, account?: Pick<Acco
     alias,
     goal: profile.goal,
     unitSystem: profile.unitSystem,
+    weightUnit: profile.weightUnit,
+    lengthUnit: profile.lengthUnit,
     sex: profile.sex,
     ageYears: profile.ageYears,
     heightCm: profile.heightCm,
     weightKg: profile.weightKg,
     targetWeightKg: profile.targetWeightKg,
+    timelineWeeks: profile.timelineWeeks,
+    timelineChosen: profile.timelineChosen,
     kit: profile.daysPerWeek ? kitFromEquipment(profile.equipment) : null,
     daysPerWeek: profile.daysPerWeek,
     sessionMinutes: profile.sessionMinutes,
@@ -218,10 +232,10 @@ export function storyOf(profile: Profile | null | undefined, account?: Pick<Acco
   };
 }
 
-/** The plan's optional energy estimate; `null` until sex, age, height and weight are all known. */
-export function energyEstimate(profile: Profile | null | undefined): EnergyEstimate | null {
+/** What an energy estimate is worked out from; `null` until sex, age, height and weight are all known. */
+export function energyInput(profile: Profile | null | undefined): EnergyInput | null {
   if (!profile?.sex || !profile.ageYears || !profile.heightCm || !profile.weightKg) return null;
-  return estimateAdultEnergy({
+  return {
     sex: profile.sex,
     ageYears: profile.ageYears,
     heightCm: profile.heightCm,
@@ -229,28 +243,49 @@ export function energyEstimate(profile: Profile | null | undefined): EnergyEstim
     activityFactor: 1.4,
     goal: profile.goal ?? 'fitness',
     targetWeightKg: profile.targetWeightKg,
-  });
+    timelineWeeks: profile.timelineChosen ? profile.timelineWeeks : null,
+  };
 }
 
-function weightDeltaLine(story: Story, unit: Units): string | undefined {
+/** The plan's optional energy estimate. */
+export function energyEstimate(profile: Profile | null | undefined): EnergyEstimate | null {
+  const input = energyInput(profile);
+  return input && estimateAdultEnergy(input);
+}
+
+export function timelineLine(story: Pick<Story, 'timelineChosen' | 'timelineWeeks'>): string | null {
+  if (!story.timelineChosen) return null;
+  return story.timelineWeeks ? `${story.timelineWeeks} weeks` : 'Ongoing';
+}
+
+function storyWeightUnit(story: Story): WeightUnit {
+  return story.weightUnit ?? (story.unitSystem === 'imperial' ? 'lb' : 'kg');
+}
+
+function storyLengthUnit(story: Story): LengthUnit {
+  return story.lengthUnit ?? (story.unitSystem === 'imperial' ? 'in' : 'cm');
+}
+
+function weightDeltaLine(story: Story, unit: WeightUnit): string | undefined {
   if (!story.weightKg || !story.targetWeightKg) return undefined;
   const delta = roundTo(story.targetWeightKg - story.weightKg, 1);
   if (Math.abs(delta) < 0.5) return 'Same as today — maintain.';
   const shown = displayWeight(Math.abs(delta), unit);
-  const unitLabel = unit === 'imperial' ? 'lb' : 'kg';
-  return delta < 0 ? `${shown} ${unitLabel} to lose from today.` : `${shown} ${unitLabel} to gain from today.`;
+  return delta < 0 ? `${shown} ${unit} to lose from today.` : `${shown} ${unit} to gain from today.`;
 }
 
 export function formatInches(total: number): string {
   return `${Math.floor(total / 12)}′${total % 12}″`;
 }
 
-export function formatHeight(cm: number, unit: Units): string {
-  return unit === 'metric' ? `${Math.round(cm)} cm` : formatInches(Math.round(cm / 2.54));
+export function formatHeight(cm: number, unit: Units | LengthUnit): string {
+  const length = unit === 'metric' || unit === 'cm' ? 'cm' : 'in';
+  return length === 'cm' ? `${Math.round(cm)} cm` : formatInches(Math.round(cm / 2.54));
 }
 
-export function formatWeight(kg: number, unit: Units): string {
-  return `${displayWeight(kg, unit)} ${unit === 'imperial' ? 'lb' : 'kg'}`;
+export function formatWeight(kg: number, unit: Units | WeightUnit): string {
+  const weight = unit === 'imperial' || unit === 'lb' ? 'lb' : 'kg';
+  return `${displayWeight(kg, weight)} ${weight}`;
 }
 
 export function formatClock(minutes: number): string {
@@ -267,7 +302,8 @@ export function parseClock(text: string): number | null {
   return hours * 60 + minutes;
 }
 
-function listOf(items: string[]): string {
+/** "a, b and c" */
+export function listOf(items: string[]): string {
   if (items.length <= 1) return items[0] ?? '';
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
@@ -276,6 +312,13 @@ function hoursLabel(minutes: number): string {
   const hours = Math.round((minutes / 60) * 2) / 2;
   return `${hours} hour${hours === 1 ? '' : 's'}`;
 }
+
+const KIT_STILL: Record<Kit, StillKey> = {
+  gym: 'seated-row',
+  dumbbells: 'dumbbell-shoulder-press',
+  bodyweight: 'reverse-lunge',
+  bands: 'band-pull-apart',
+};
 
 /** A plate that never shows a food the person asked to avoid. */
 export function platePhoto(goal: Goal | null | undefined, avoid: string[] = []): PhotoKey {
@@ -432,6 +475,7 @@ export type IntakeBeat =
   | 'height'
   | 'weight'
   | 'targetWeight'
+  | 'timeline'
   | 'equipment'
   | 'days'
   | 'minutes'
@@ -440,8 +484,11 @@ export type IntakeBeat =
   | 'allergens'
   | 'pattern'
   | 'connections'
+  | 'briefing'
+  | 'building'
   | 'week'
-  | 'energy';
+  | 'energy'
+  | 'assessment';
 
 const INTAKE_FLOW: [IntakeBeat, number][] = [
   ['sex', 0],
@@ -454,6 +501,7 @@ const INTAKE_FLOW: [IntakeBeat, number][] = [
   ['height', 2],
   ['weight', 2],
   ['targetWeight', 2],
+  ['timeline', 2],
   ['equipment', 3],
   ['days', 3],
   ['minutes', 3],
@@ -462,15 +510,18 @@ const INTAKE_FLOW: [IntakeBeat, number][] = [
   ['allergens', 5],
   ['pattern', 5],
   ['connections', 6],
+  ['briefing', 6],
+  ['building', 6],
   ['week', 6],
   ['energy', 6],
+  ['assessment', 6],
 ];
 
 /** Body chapter beats after the shared name/units/age/height/weight — goal-specific. */
 export function bodyBeatsForGoal(goal: Goal | null | undefined): IntakeBeat[] {
   const base: IntakeBeat[] = ['name', 'units', 'age', 'height', 'weight'];
-  if (goal === 'consistency' || !goal) return base;
-  return [...base, 'targetWeight'];
+  if (goal === 'consistency' || !goal) return [...base, 'timeline'];
+  return [...base, 'targetWeight', 'timeline'];
 }
 
 function chapterOf(beat: IntakeBeat): number {
@@ -488,7 +539,7 @@ function conditionsReply(story: Story): string | undefined {
 }
 
 /** The person's own words for what they'd like to protect, e.g. "knees and lower back". */
-function guardrailParts(tags: string[]): string {
+export function guardrailParts(tags: string[]): string {
   return listOf(tags.map((tag) => GUARDRAIL_PART[tag]).filter((part): part is string => !!part));
 }
 
@@ -514,12 +565,16 @@ const ECHO: { owners: IntakeBeat[]; fact: (story: Story) => string | null }[] = 
     owners: ['weight', 'targetWeight'],
     fact: (story) => {
       if (!story.weightKg) return null;
-      const unit = story.unitSystem ?? 'metric';
-      const now = `${displayWeight(story.weightKg, unit)} ${unit === 'imperial' ? 'lb' : 'kg'}`;
+      const unit = storyWeightUnit(story);
+      const now = `${displayWeight(story.weightKg, unit)} ${unit}`;
       if (!story.targetWeightKg || Math.abs(story.targetWeightKg - story.weightKg) < 0.5) return now;
-      const aim = `${displayWeight(story.targetWeightKg, unit)} ${unit === 'imperial' ? 'lb' : 'kg'}`;
+      const aim = `${displayWeight(story.targetWeightKg, unit)} ${unit}`;
       return `${now} → ${aim}`;
     },
+  },
+  {
+    owners: ['timeline'],
+    fact: (story) => timelineLine(story),
   },
   // Hide kit / cadence on the week beat — the day strip already shows that story.
   { owners: ['equipment', 'week'], fact: (story) => (story.kit ? KIT_LABEL[story.kit] : null) },
@@ -558,7 +613,8 @@ export const intake = {
     const call = callName(story);
     const chapter = chapterOf(beat);
     const eyebrow = `Chapter ${String(chapter + 1).padStart(2, '0')} · ${INTAKE_CHAPTERS[chapter]?.label ?? ''}`;
-    const unit = story.unitSystem ?? 'metric';
+    const unit = storyWeightUnit(story);
+    const length = storyLengthUnit(story);
     switch (beat) {
       case 'sex':
         return {
@@ -621,7 +677,7 @@ export const intake = {
           key: 'height',
           eyebrow,
           title: call ? `How *tall* are you, ${call}?` : 'How *tall* are you?',
-          subtitle: unit === 'metric' ? 'In centimeters. Optional.' : 'In feet and inches. Optional.',
+          subtitle: length === 'cm' ? 'In centimeters. Optional.' : 'In feet and inches. Optional.',
         };
       case 'weight': {
         const needsWeight = story.goal === 'composition' || story.goal === 'strength' || story.goal === 'fitness';
@@ -653,11 +709,27 @@ export const intake = {
                 : 'A *weight* target?';
         const subtitle =
           goal === 'composition'
-            ? delta ?? (unit === 'metric' ? 'Goal weight in kilograms.' : 'Goal weight in pounds.')
+            ? delta ?? (unit === 'kg' ? 'Goal weight in kilograms.' : 'Goal weight in pounds.')
             : goal === 'strength'
               ? delta ?? 'Maintain, or set a higher target.'
               : delta ?? 'Maintain, lean out, or build.';
         return { key: 'targetWeight', eyebrow, title, subtitle };
+      }
+      case 'timeline': {
+        const suggested = suggestedGoalWeeks(story.weightKg, story.targetWeightKg);
+        const chosen = timelineLine(story);
+        return {
+          key: 'timeline',
+          eyebrow,
+          title: call ? `${call}, how long should this *goal* run?` : 'How long should this *goal* run?',
+          subtitle: chosen
+            ? chosen === 'Ongoing'
+              ? 'Ongoing — the week is only the training rhythm.'
+              : `${chosen}. You can change this.`
+            : suggested
+              ? `A steady pace lands near ${suggested} weeks. Confirm that, pick another length, or keep it ongoing.`
+              : 'A week is the training rhythm. The goal can stay open, or run for a stretch you pick.',
+        };
       }
       case 'equipment':
         return {
@@ -724,14 +796,35 @@ export const intake = {
           title: call ? `Connect your *health app*, ${call}.` : 'Connect your *health app*.',
           subtitle: 'Sync steps, sleep, and heart.',
         };
+      case 'briefing':
+        return {
+          key: 'briefing',
+          eyebrow,
+          title: call ? `${call}, tell your *coach*.` : 'Tell your *coach*.',
+          subtitle: 'Meals, sessions, and the days in between. Add what the forms missed.',
+          reply: story.brief?.trim() ? 'Got it — I’ll use this when I build your week.' : undefined,
+        };
+      case 'building':
+        return {
+          key: 'building',
+          eyebrow,
+          title: call ? `${call}, I’m building your *week*.` : 'Building your *week*.',
+          subtitle: story.brief?.trim() ? 'Using what you shared, plus your note.' : 'Using what you already shared.',
+        };
       case 'week': {
         // Cards carry the schedule — keep the headline personal, not a second stats dump.
         const parts = guardrailParts(story.limitationTags ?? []);
+        const horizon = timelineLine(story);
+        const rhythm = horizon
+          ? horizon === 'Ongoing'
+            ? 'This week’s rhythm. The goal stays ongoing.'
+            : `This week’s rhythm, inside ${horizon}.`
+          : 'This week’s rhythm. Swipe the days →';
         return {
           key: 'week',
           eyebrow,
-          title: call ? `${call}, here’s your *week*.` : 'Here’s your *week*.',
-          subtitle: parts ? `Easy on your ${parts}.` : 'Swipe the days →',
+          title: call ? `${call}, here’s this *week*.` : 'Here’s this *week*.',
+          subtitle: parts ? `${rhythm} Easy on your ${parts}.` : rhythm,
         };
       }
       case 'energy':
@@ -741,51 +834,62 @@ export const intake = {
           title: call ? `Want a *fuel* estimate, ${call}?` : 'Want a *fuel* estimate?',
           subtitle: 'Optional.',
         };
+      case 'assessment':
+        return {
+          key: 'assessment',
+          eyebrow,
+          title: call ? `${call}, here’s my *read.*` : 'Here’s my *read.*',
+          subtitle: 'Your coach’s assessment. From here I keep an eye on things and adjust your plan as you go.',
+        };
     }
   },
 
-  backdrop(beat: IntakeBeat, story: Story): PhotoKey {
+  /** Every frame shows the thing being asked, or a lift that fits it. The stage picks the version for the person's sex. */
+  backdrop(beat: IntakeBeat, story: Story): StillKey {
     switch (beat) {
       case 'sex':
         return story.sex === 'male' ? 'strength_bar' : 'welcome_f';
-      case 'conditions': {
-        // The frame follows the latest pick, so the map visibly takes on this person's story.
-        const latest = (story.conditionIds ?? [])[(story.conditionIds?.length ?? 0) - 1];
-        return (latest && conditionPhotoKey(latest)) || 'avatar_hd';
-      }
+      case 'conditions':
+        return 'stage_health';
       case 'medications':
-        return 'breakfast';
+        return 'stage_meds';
       case 'name':
-        return 'form_coach';
+        return 'stage_name';
       case 'units':
-        return 'watch';
+        return 'stage_units';
       case 'age':
-        return 'woman_lift';
+        return 'stage_age';
       case 'height':
-        return story.sex === 'male' ? 'strength_bar' : 'join_gates';
+        return 'stage_height';
       case 'weight':
       case 'targetWeight':
-        return 'press';
+        return 'stage_weight';
+      case 'timeline':
+        return 'stage_timeline';
       case 'equipment':
-        return equipmentPhotoKey(story.kit ?? 'dumbbells');
+        return KIT_STILL[story.kit ?? 'dumbbells'];
       case 'days':
-        return 'outdoor_run';
+        return 'farmer-carry';
       case 'minutes':
-        return 'hiit_hd';
+        return 'mountain-climber';
       case 'experience':
-        return story.experience === 'advanced' ? 'deadlift' : story.experience === 'intermediate' ? 'strength_bar' : 'coach_hd';
+        return story.experience === 'advanced' ? 'barbell-squat' : story.experience === 'intermediate' ? 'dumbbell-rdl' : 'bodyweight-squat';
       case 'guardrails':
-        return 'yoga_mat';
+        return 'stage_limits';
       case 'allergens':
-        return 'meal_scan';
+        return 'stage_menu';
       case 'pattern':
       case 'energy':
-        return platePhoto(story.goal, story.allergens);
+        return 'stage_eating';
       case 'connections':
-        return 'watch';
+        return 'stage_connect';
+      case 'briefing':
+      case 'building':
+      case 'assessment':
+        return 'coach_hd';
       case 'week':
       case 'goal':
-        return goalPhotoKey(story.goal ?? 'strength');
+        return goalStillKey(story.goal ?? 'strength');
     }
   },
 
@@ -808,7 +912,7 @@ export const intake = {
       case 'name':
         return firstName(story.name) ? commit('That’s me') : skip('Skip for now');
       case 'units':
-        return commit(story.unitSystem === 'imperial' ? 'Imperial it is' : 'Metric it is');
+        return commit('These units it is');
       case 'age':
         return story.ageYears ? commit('That’s my age') : skip('Skip for now');
       case 'height':
@@ -825,6 +929,10 @@ export const intake = {
         }
         return story.targetWeightKg ? commit('Lock that target') : skip('Keep my current weight');
       }
+      case 'timeline':
+        return story.timelineChosen
+          ? commit(story.timelineWeeks ? `Confirm ${story.timelineWeeks} weeks` : 'Keep it ongoing')
+          : skip('Choose a timeline');
       case 'equipment':
         return commit('That’s my setup');
       case 'days':
@@ -841,11 +949,24 @@ export const intake = {
         return story.dietPattern?.trim() ? commit('That’s how I eat') : skip('Skip for now');
       case 'connections':
         return commit('Connect app health');
+      case 'briefing':
+        return story.brief?.trim() ? commit('Use this and build my plan') : skip('Build my plan');
+      case 'building':
+        return skip('Building…');
       case 'week':
         return commit(last ? 'Start my week' : 'Looks right');
       case 'energy':
-        return commit('Start my week');
+        return commit(last ? 'Start my week' : 'Looks right');
+      case 'assessment':
+        return commit('Start with my coach');
     }
+  },
+
+  /** Every answer worth showing back, in the order it was given, for the building scene. */
+  facts(story: Story, limit = 8): string[] {
+    const all = ECHO.map((item) => item.fact(story)).filter((fact): fact is string => !!fact);
+    if (story.brief?.trim()) return [...all.slice(0, limit - 1), 'Your note'];
+    return all.slice(0, limit);
   },
 
   /** "So far": the person's name, then the three most recent facts they've given — newest last. */
@@ -946,12 +1067,13 @@ export const targets = {
       };
     }
     if (beat === 'protein') {
-      const perKg = draft.proteinG && draft.weightKg ? roundTo(draft.proteinG / draft.weightKg, 1) : null;
+      const pounds = storyWeightUnit(draft) === 'lb';
+      const perKg = draft.proteinG && draft.weightKg ? roundTo(draft.proteinG / (pounds ? draft.weightKg * 2.2046226218 : draft.weightKg), 1) : null;
       return {
         key: 'protein',
         eyebrow,
         title: 'And *protein*?',
-        subtitle: draft.proteinG ? `${draft.proteinG} g a day${perKg ? ` — about ${perKg} g/kg` : ''}.` : 'Optional.',
+        subtitle: draft.proteinG ? `${draft.proteinG} g a day${perKg ? ` — about ${perKg} g/${pounds ? 'lb' : 'kg'}` : ''}.` : 'Optional.',
       };
     }
     return {
@@ -1040,12 +1162,13 @@ export const reminders = {
 };
 
 export const weighIn = {
-  copy(unit: Units, last: string | null): Copy {
+  copy(unit: Units | WeightUnit, last: string | null): Copy {
+    const pounds = unit === 'imperial' || unit === 'lb';
     return {
       key: 'weigh',
       eyebrow: 'Weigh-in',
       title: 'What does the *scale* say?',
-      subtitle: `${unit === 'imperial' ? 'In pounds.' : 'In kilograms.'}${last ? ` Last entry: ${last}.` : ''}`,
+      subtitle: `${pounds ? 'In pounds.' : 'In kilograms.'}${last ? ` Last entry: ${last}.` : ''}`,
     };
   },
 };

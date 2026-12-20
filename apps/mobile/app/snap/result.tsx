@@ -1,5 +1,5 @@
 import type { SnapResult } from '@flex/contracts';
-import { kcalRangeForItems, nudgeSnapItemGrams, scaleSnapItemGrams } from '@flex/fitness-engine';
+import { displayMass, kcalRangeForItems, massToGrams, nudgeSnapItemGrams, sanitizeItemNutrition, scaleSnapItemGrams, snapSugarSaltNotes } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -19,7 +19,9 @@ import { analyzeSnapPhoto, type SnapClientError } from '@/src/data/snapClient';
 import { liveActivities } from '@/src/liveActivities';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
+import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { PressScale } from '@/src/ui/motion';
+import { TypedValue } from '@/src/ui/TypedValue';
 import {
   FlexSnapAnalysis,
   FlexSnapFoodReviewCard,
@@ -199,23 +201,41 @@ export default function SnapResultScreen() {
         proteinG: null as number | null,
         carbsG: null as number | null,
         fatG: null as number | null,
+        sugarG: null as number | null,
+        saltG: null as number | null,
       };
     }
     const n = snapTotals({ ...result, items: selectedItems });
-    return { kcal: n.kcal, proteinG: n.proteinG, carbsG: n.carbsG, fatG: n.fatG };
+    return {
+      kcal: n.kcal,
+      proteinG: n.proteinG,
+      carbsG: n.carbsG,
+      fatG: n.fatG,
+      sugarG: n.sugarG,
+      saltG: n.saltG,
+    };
   }, [selectedItems, result]);
+
+  const sugarSaltNotes = useMemo(() => {
+    if (totals.sugarG == null || totals.saltG == null) return [];
+    return snapSugarSaltNotes(
+      { sugarG: totals.sugarG, saltG: totals.saltG },
+      profile?.conditionIds ?? [],
+    );
+  }, [totals.sugarG, totals.saltG, profile?.conditionIds]);
 
   const liveRange = useMemo(() => {
     if (!result || !selectedItems.length) return null;
     return kcalRangeForItems(selectedItems, result.confidence);
   }, [selectedItems, result]);
 
+  const massUnit = unitsOf(profile).massUnit;
   const portionLabel = useMemo(() => {
     if (!selectedItems.length) return 'No items selected';
     const grams = selectedItems.reduce((sum, item) => sum + item.grams, 0);
-    if (selectedItems.length === 1) return `1 serving (≈ ${Math.round(grams)} g)`;
-    return `${selectedItems.length} items (≈ ${Math.round(grams)} g)`;
-  }, [selectedItems]);
+    if (selectedItems.length === 1) return `1 serving (≈ ${formatFoodMass(grams, massUnit)})`;
+    return `${selectedItems.length} items (≈ ${formatFoodMass(grams, massUnit)})`;
+  }, [selectedItems, massUnit]);
 
   function toggle(key: string) {
     setItems((current) => current.map((item) => (item.key === key ? { ...item, selected: !item.selected } : item)));
@@ -231,6 +251,26 @@ export default function SnapResultScreen() {
           scale,
         );
         return { ...item, ...scaled, key: item.key, selected: item.selected, baseGrams: item.baseGrams };
+      }),
+    );
+    void sense.play('select');
+  }
+
+  function setItemMass(key: string, shown: number) {
+    setItems((current) =>
+      current.map((item) => {
+        if (item.key !== key) return item;
+        const next = sanitizeItemNutrition(
+          { name: item.name, grams: massToGrams(shown, massUnit), per100g: item.per100g, confidence: item.confidence, foodId: item.foodId },
+          { userAdjusted: true },
+        );
+        return {
+          ...item,
+          ...next,
+          key: item.key,
+          selected: item.selected,
+          baseGrams: next.grams / PORTION_SCALE[portionFit],
+        };
       }),
     );
     void sense.play('select');
@@ -321,6 +361,8 @@ export default function SnapResultScreen() {
       confirmLabel={logged ? 'Done' : 'Log meal'}
       secondaryLabel={logged ? 'Undo log' : 'Retake photo'}
       onCancel={cancelAnalysis}
+      logged={logged}
+      onBack={logged ? () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/fuel')) : undefined}
       onRetake={logged ? () => void undo() : () => router.replace('/snap')}
       onRetry={() => void runAnalyze()}
       onManual={() => router.push('/nutrition/search')}
@@ -336,11 +378,15 @@ export default function SnapResultScreen() {
               protein={totals.proteinG}
               carbs={totals.carbsG}
               fat={totals.fatG}
+              sugar={totals.sugarG}
+              salt={totals.saltG}
+              sugarSaltNotes={sugarSaltNotes}
               estimated={result.confidence !== 'high'}
               portionFit={portionFit}
               onPortionFit={applyPortionFit}
               onEdit={() => setEditing((v) => !v)}
-              coachInsight={result.coachRemark}
+              // The sugar and salt lines already stand right above the coach box.
+              coachInsight={sugarSaltNotes.reduce((text, note) => text.replace(note.message, ''), result.coachRemark).replace(/\s+/g, ' ').trim()}
               onCoach={() => router.push('/(tabs)/coach')}
             />
 
@@ -361,7 +407,7 @@ export default function SnapResultScreen() {
                         <View style={{ flex: 1 }}>
                           <Text style={styles.itemName}>{item.name}</Text>
                           <Text style={styles.itemMeta}>
-                            ~{Math.round(item.grams)} g · {Math.round(n.kcal)} kcal · {item.confidence}
+                            ~{formatFoodMass(item.grams, massUnit)} · {Math.round(n.kcal)} kcal · {item.confidence}
                           </Text>
                         </View>
                         <View style={[styles.tick, item.selected && styles.tickOn]} />
@@ -376,6 +422,18 @@ export default function SnapResultScreen() {
                         >
                           <Text style={styles.stepText}>−</Text>
                         </PressScale>
+                        <TypedValue
+                          value={displayMass(item.grams, massUnit)}
+                          display={String(displayMass(item.grams, massUnit))}
+                          unit={massUnit}
+                          decimals={massUnit === 'oz' ? 1 : 0}
+                          min={massUnit === 'oz' ? 0.2 : 5}
+                          max={massUnit === 'oz' ? 70 : 2000}
+                          onCommit={(next) => setItemMass(item.key, next)}
+                          accessibilityLabel={`${item.name} portion in ${massUnit}`}
+                          textStyle={styles.stepMass}
+                          unitStyle={styles.stepMassUnit}
+                        />
                         <PressScale
                           accessibilityRole="button"
                           accessibilityLabel={`Increase ${item.name} portion`}
@@ -434,9 +492,11 @@ const styles = StyleSheet.create({
   },
   itemName: { color: '#fff', fontWeight: '700', fontSize: 16 },
   itemMeta: { color: '#A3A3A3', marginTop: 2, fontSize: 13 },
-  stepper: { flexDirection: 'row', gap: 8, paddingHorizontal: 4, paddingBottom: 4 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, paddingBottom: 4 },
+  stepMass: { color: '#fff', fontSize: 20, fontWeight: '800', minWidth: 52, textAlign: 'center' },
+  stepMassUnit: { color: '#A3A3A3', fontSize: 12, fontWeight: '700' },
   stepBtn: {
-    flex: 1,
+    width: 56,
     minHeight: 40,
     borderRadius: 12,
     backgroundColor: '#303030',

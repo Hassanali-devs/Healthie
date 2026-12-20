@@ -1,10 +1,15 @@
 export { BigInput } from './BigInput';
 export { Beat, useBeats, type BeatDirection } from './BeatPager';
 export { ChapterRail } from './ChapterRail';
-export { MarqueeChoice, NumeralChoice, PosterChoice, ScaleChoice, TagChoice, type ChoiceOption, type PosterOption } from './choices';
+export { MarqueeChoice, NumeralChoice, PhotoListChoice, ScaleChoice, TagChoice, type ChoiceOption, type PhotoListOption } from './choices';
 export { useStageMetrics } from './metrics';
 export { FinePrint, MirrorCopy } from './MirrorCopy';
 export { NumberDial } from './NumberDial';
+export { parseTyped, parseTypedClock, parseTypedFeetInches, parseTypedNumber, type TypedKind } from './typedNumber';
 export { OpeningStage } from './Opening';
-export { Backdrop, ChapterCard, Stage, StageCTA, StageError, StageLink, leaveStage, useChapterCard } from './Stage';
+export { ReadingTiles, type Reading } from './ReadingTiles';
+export { RecentLog, type RecentEntry } from './RecentLog';
+export { Backdrop, ChapterCard, Stage, StageCTA, StageError, StageLink, leaveStage, useChapterCard, type StageFrame } from './Stage';
 export * from './narrative';
+export { assemblyCopy, assemblyDays, assemblyTimeline, type AssemblyAct } from './assembly';
+export { AssemblyExit, AssemblyScene, AssemblyWeek, STRIP_HEIGHT, useAssembly, useAssemblyCopyHeight, type AssemblyShot } from './PlanAssembly';

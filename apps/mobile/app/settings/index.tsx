@@ -1,20 +1,22 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { FlexHeaderLogo, FlexProLockup } from '@/src/brand';
+import { FlexHeaderLogo } from '@/src/brand';
 import { useApp } from '@/src/state/app';
 import { Stage, StageCTA, leaveStage } from '@/src/ui/cinematic';
 import { PressScale } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
 
-type Link = { label: string; href: string; lockup?: 'pro' };
+type Link = { label: string; href: string };
 
 const GROUPS: { title: string; items: Link[] }[] = [
   {
     title: 'Training & body',
     items: [
       { label: 'Goal', href: '/(onboarding)/goal' },
+      { label: 'Timeline', href: '/(onboarding)/profile?beat=timeline' },
+      { label: 'Units', href: '/settings/units' },
       { label: 'Sex', href: '/(onboarding)/sex' },
       { label: 'Health conditions', href: '/(onboarding)/conditions' },
       { label: 'Medications', href: '/(onboarding)/medications' },
@@ -34,14 +36,15 @@ const GROUPS: { title: string; items: Link[] }[] = [
   {
     title: 'Account',
     items: [
+      { label: 'Your coach', href: '/settings/coach' },
+      { label: 'Reminders', href: '/settings/reminders' },
       { label: 'Health connections', href: '/settings/health' },
-      { label: 'Notifications', href: '/settings/notifications' },
       { label: 'Sound & haptics', href: '/settings/sense' },
+      { label: 'Coach voice', href: '/settings/voice' },
       { label: 'Snap preferences', href: '/settings/snap' },
       { label: 'Achievements & streaks', href: '/settings/gamification' },
       { label: 'Nutrition goals', href: '/nutrition/goals' },
       { label: 'Privacy', href: '/settings/privacy' },
-      { label: 'FLEX PRO', href: '/billing/subscribe', lockup: 'pro' },
       { label: 'Legal', href: '/legal' },
     ],
   },
@@ -58,10 +61,18 @@ export default function Settings() {
     router.replace('/(auth)/welcome');
   }
 
+  function confirmLogout() {
+    Alert.alert('Log out?', 'Your logs stay on this device. Sign in again to see them.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Log out', style: 'destructive', onPress: () => void logout() },
+    ]);
+  }
+
   return (
     <Stage
       quiet
       photo="portrait"
+      sex={profile?.sex}
       chapters={[{ id: 'profile', label: 'Profile' }]}
       active={0}
       copy={{
@@ -71,7 +82,7 @@ export default function Settings() {
         subtitle: account?.email ?? undefined,
       }}
       onBack={leaveStage}
-      footer={<StageCTA id="logout" label="Log out" tone="skip" onPress={logout} />}
+      footer={<StageCTA id="logout" label="Log out" tone="skip" onPress={confirmLogout} />}
     >
       {GROUPS.map((group) => (
         <View key={group.title} style={[styles.panel, { backgroundColor: theme.glass, borderColor: 'rgba(255,255,255,0.08)' }]}>
@@ -86,13 +97,7 @@ export default function Settings() {
                 scaleTo={0.985}
                 style={styles.row}
               >
-                {item.lockup === 'pro' ? (
-                  <View style={styles.rowLockup}>
-                    <FlexProLockup height={32} flush />
-                  </View>
-                ) : (
-                  <Text style={styles.rowLabel}>{item.label}</Text>
-                )}
+                <Text style={styles.rowLabel}>{item.label}</Text>
                 <Chevron />
               </PressScale>
             </View>
@@ -142,7 +147,6 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingVertical: 12,
   },
-  rowLockup: { flex: 1, justifyContent: 'center' },
   signature: { alignItems: 'center', marginTop: 22, marginBottom: 6 },
   version: { color: 'rgba(255,255,255,0.4)', fontSize: 12, letterSpacing: 0.2, fontVariant: ['tabular-nums'] },
   rowLabel: {

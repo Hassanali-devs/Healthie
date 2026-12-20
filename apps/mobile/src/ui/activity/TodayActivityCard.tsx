@@ -1,5 +1,6 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { FillSvg } from '@/src/ui/FillSvg';
 import type { HealthStatus } from '@/src/ui/FlexHomeHero';
 import { PressScale } from '@/src/ui/motion';
 import { act, ActivityRing, type MetricTone, ToneIcon, ValueText } from './primitives';
@@ -47,8 +48,9 @@ export function TodayActivityCard({
   const progress = goal > 0 ? steps / goal : 0;
   const pct = Math.min(999, Math.round(progress * 100));
   return (
-    <PressScale accessibilityRole="button" accessibilityLabel="Open activity details" onPress={onPress} style={styles.card}>
-      <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View>
+      <PressScale accessibilityRole="button" accessibilityLabel="Open activity details" onPress={onPress} style={styles.card}>
+      <FillSvg>
         <Defs>
           <RadialGradient id="actGlow" cx="0.1" cy="0.15" rx="0.6" ry="0.9">
             <Stop offset="0" stopColor={act.lime} stopOpacity={0.11} />
@@ -56,7 +58,7 @@ export function TodayActivityCard({
           </RadialGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#actGlow)" />
-      </Svg>
+      </FillSvg>
 
       <View style={styles.head}>
         {title ? (
@@ -67,19 +69,7 @@ export function TodayActivityCard({
           <View style={{ flex: 1 }} />
         )}
         {source ? (
-          <PressScale
-            accessibilityRole="button"
-            accessibilityLabel={`${source.provider}, ${sourceLabel[source.status]}. Manage connection`}
-            onPress={source.onPress}
-            hitSlop={8}
-            style={styles.source}
-          >
-            <Image source={appleHealthIcon} style={styles.sourceIcon} resizeMode="contain" accessibilityIgnoresInvertColors />
-            <Text style={styles.sourceText} numberOfLines={1}>
-              {sourceLabel[source.status]}
-            </Text>
-            <View style={[styles.sourceDot, { backgroundColor: source.status === 'connected' ? act.lime : source.status === 'syncing' ? act.muted : '#FF9F43' }]} />
-          </PressScale>
+          <View style={styles.sourceSpace} />
         ) : (
           <Text style={styles.details}>Details ›</Text>
         )}
@@ -110,7 +100,24 @@ export function TodayActivityCard({
           </View>
         ))}
       </View>
-    </PressScale>
+      </PressScale>
+      {/* A button of its own, so it sits beside the card's button and not inside it. */}
+      {source ? (
+        <PressScale
+          accessibilityRole="button"
+          accessibilityLabel={`${source.provider}, ${sourceLabel[source.status]}. Manage connection`}
+          onPress={source.onPress}
+          hitSlop={8}
+          style={[styles.source, styles.sourceCorner]}
+        >
+          <Image source={appleHealthIcon} style={styles.sourceIcon} resizeMode="contain" accessibilityIgnoresInvertColors />
+          <Text style={styles.sourceText} numberOfLines={1}>
+            {sourceLabel[source.status]}
+          </Text>
+          <View style={[styles.sourceDot, { backgroundColor: source.status === 'connected' ? act.lime : source.status === 'syncing' ? act.muted : '#FF9F43' }]} />
+        </PressScale>
+      ) : null}
+    </View>
   );
 }
 
@@ -153,6 +160,8 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: act.hairline,
   },
+  sourceCorner: { position: 'absolute', top: 14, right: 16 },
+  sourceSpace: { height: 30 },
   sourceIcon: { width: 22, height: 22, borderRadius: 6, backgroundColor: '#FFFFFF' },
   sourceText: { color: act.ink, fontSize: 12, fontWeight: '700' },
   sourceDot: { width: 6, height: 6, borderRadius: 3 },
@@ -165,6 +174,6 @@ const styles = StyleSheet.create({
     borderTopColor: act.hairline,
   },
   tile: { flex: 1, minWidth: 0, gap: 4 },
-  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  tileLabel: { color: act.muted, fontSize: 10, fontWeight: '800', letterSpacing: 0.9, textTransform: 'uppercase', flexShrink: 1 },
+  tileHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  tileLabel: { color: act.muted, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.3, textTransform: 'uppercase', flexShrink: 1 },
 });

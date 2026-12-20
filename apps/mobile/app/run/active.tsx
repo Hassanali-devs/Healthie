@@ -1,5 +1,5 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ElevationSpark } from '@/src/run/components/ElevationSpark';
@@ -9,8 +9,13 @@ import { cine, Eyebrow, Fade, Glass, Glow, StatusPill } from '@/src/run/componen
 import { RunMark } from '@/src/run/components/RunMark';
 import { IndoorLive } from '@/src/run/components/IndoorLive';
 import { getActiveRun, getRunDetail, getRunPrefs } from '@/src/run/db';
-import { formatClockHms, formatKm, formatPace } from '@/src/run/metrics';
+import { formatClockHms, formatDistance, formatElevationGain, formatPaceFor, paceUnit } from '@/src/run/metrics';
+import { unitsOf } from '@/src/units/prefs';
 import { useRunStore } from '@/src/run/store';
+import { PhaseCard } from '@/src/run/components/PhaseCard';
+import { RunAlert, type RunAlertKind } from '@/src/run/components/RunAlert';
+import { endWatchRun, useWatchLink } from '@/src/run/watch';
+import { liveHeart, liveTarget } from '@/src/run/liveCoach';
 import { useApp } from '@/src/state/app';
 import { PressScale } from '@/src/ui/motion';
 import { VoiceToggle } from '@/src/voice';
@@ -26,6 +31,8 @@ export default function ActiveRun() {
   const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState(false);
   const [focus, setFocus] = useState<Focus>('map');
+  const { ask } = useLocalSearchParams<{ ask?: string }>();
+  const asked = useRef(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -34,24 +41,29 @@ export default function ActiveRun() {
       void (async () => {
         const active = await getActiveRun(db, account.id);
         if (!active) {
-          router.replace('/run/setup');
+          router.replace('/run');
           return;
         }
         const detail = await getRunDetail(db, active.id);
         if (!detail) return;
         const prefs = detail.kind === 'indoor' ? await getRunPrefs(db, account.id) : null;
+        const prefsUnits = unitsOf(profile);
         await rehydrate(
           db,
           detail,
           profile?.weightKg ?? null,
           prefs ? { speedKmh: prefs.treadmillKmh, inclinePct: prefs.inclinePct, strideM: prefs.strideM, heightCm: profile?.heightCm ?? null } : undefined,
+          { distanceUnit: prefsUnits.distanceUnit, lengthUnit: prefsUnits.lengthUnit },
         );
       })();
-    }, [db, account, live.runId, rehydrate, profile?.weightKg, profile?.heightCm]),
+    }, [db, account, live.runId, rehydrate, profile]),
   );
 
   const paused = live.status === 'paused';
-  const mapHeight = Math.round(winH * 0.5);
+  const workout = live.workout;
+  // A guided run needs room for the phase card.
+  const mapHeight = Math.round(winH * (workout ? 0.4 : 0.5));
+  const tight = !!workout && winH < 740;
 
   const onPause = async () => {
     if (!db || busy || locked) return;
@@ -73,27 +85,55 @@ export default function ActiveRun() {
     }
   };
 
+  const finishNow = async () => {
+    if (!db || busy) return;
+    setBusy(true);
+    try {
+      const detail = await live.finish(db, profile?.weightKg ?? null);
+      endWatchRun();
+      if (detail) router.replace({ pathname: '/run/complete', params: { id: detail.id } });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const confirmFinish = () => {
     if (locked) return;
     Alert.alert('Finish run?', 'Save this session and open your summary.', [
       { text: 'Keep running', style: 'cancel' },
-      {
-        text: 'Finish',
-        onPress: () => {
-          void (async () => {
-            if (!db || busy) return;
-            setBusy(true);
-            try {
-              const detail = await live.finish(db, profile?.weightKg ?? null);
-              if (detail) router.replace({ pathname: '/run/complete', params: { id: detail.id } });
-            } finally {
-              setBusy(false);
-            }
-          })();
-        },
-      },
+      { text: 'Finish', onPress: () => void finishNow() },
     ]);
   };
+
+  // The Watch is a remote: its taps are deliberate, so the screen lock doesn't apply. Finish is confirmed on the Watch.
+  useWatchLink({
+    pause: () => db && void live.pause(db),
+    resume: () => db && void live.resume(db),
+    skip: () => db && live.skipPhase(db),
+    finish: () => void finishNow(),
+    keep: () => {
+      if (live.askTreadmill) useRunStore.setState({ askTreadmill: false });
+      else if (live.status === 'paused') void (db && live.resume(db));
+    },
+  });
+
+  // Tapping "Finish run" on a "Still running?" notification lands here.
+  useEffect(() => {
+    if (ask !== 'finish' || asked.current || !live.runId) return;
+    asked.current = true;
+    confirmFinish();
+  });
+
+  const heart = liveHeart(live);
+  const target = liveTarget(live);
+  const alertKind: RunAlertKind | null = live.askTreadmill ? 'treadmill' : paused && (live.pausedBy === 'auto' || live.pausedBy === 'vehicle') ? live.pausedBy : null;
+  const alert = alertKind ? (
+    <RunAlert
+      kind={alertKind}
+      onFinish={confirmFinish}
+      onKeep={alertKind === 'vehicle' ? onResume : alertKind === 'treadmill' ? () => useRunStore.setState({ askTreadmill: false }) : undefined}
+    />
+  ) : null;
 
   const onDiscard = () => {
     Alert.alert('Discard this run?', live.kind === 'indoor' ? 'This indoor session will be deleted.' : 'Your distance and route will be deleted.', [
@@ -103,6 +143,7 @@ export default function ActiveRun() {
         style: 'destructive',
         onPress: () => {
           if (!db) return;
+          endWatchRun();
           void live.discard(db).then(() => router.replace('/run'));
         },
       },
@@ -111,6 +152,7 @@ export default function ActiveRun() {
 
   const controls = paused ? (
     <View style={styles.pauseActions}>
+      {alert}
       <PressScale accessibilityRole="button" sense="commit" onPress={onResume} style={styles.resume}>
         <RunMark name="play" tone="white" size={16} style={{ tintColor: '#050708' }} />
         <Text style={styles.resumeText}>Resume</Text>
@@ -127,7 +169,10 @@ export default function ActiveRun() {
       </View>
     </View>
   ) : (
-    <LiveControlDock locked={locked} paused={false} onToggleLock={() => setLocked((v) => !v)} onPrimary={onPause} onStop={confirmFinish} />
+    <View>
+      {alert}
+      <LiveControlDock locked={locked} paused={false} onToggleLock={() => setLocked((v) => !v)} onPrimary={onPause} onStop={confirmFinish} />
+    </View>
   );
 
   if (live.kind === 'indoor') {
@@ -150,8 +195,13 @@ export default function ActiveRun() {
         onSpeed={(kmh) => db && account && live.setTreadmill(db, account.id, { speedKmh: kmh })}
         onIncline={(pct) => db && account && live.setTreadmill(db, account.id, { inclinePct: pct })}
         onMinimize={() => router.replace('/run')}
+        workout={workout}
+        onSkip={() => db && live.skipPhase(db)}
+        heartBpm={heart}
         footer={controls}
         headerAccessory={<VoiceToggle size={36} />}
+        distanceUnit={unitsOf(profile).distanceUnit}
+        lengthUnit={unitsOf(profile).lengthUnit}
       />
     );
   }
@@ -167,7 +217,7 @@ export default function ActiveRun() {
         <RunMark name="back" tone="white" size={18} />
       </PressScale>
       <View style={styles.titleWrap}>
-        <Eyebrow color={cine.soft}>{focus === 'stats' ? 'Live Stats' : focus === 'splits' ? 'Splits' : 'Outdoor Run'}</Eyebrow>
+        <Eyebrow color={cine.soft}>{focus === 'stats' ? 'Live Stats' : focus === 'splits' ? 'Splits' : (workout?.name ?? 'Outdoor Run')}</Eyebrow>
         <StatusPill label={paused ? 'PAUSED' : 'LIVE'} color={accent} live={!paused} />
       </View>
       <View style={styles.chromeRight}>
@@ -220,33 +270,48 @@ export default function ActiveRun() {
 
       <View style={[styles.content, focus === 'map' ? { marginTop: -96 } : null]}>
         <Segment focus={focus} onChange={setFocus} />
+        {workout ? (
+          <PhaseCard
+            workout={workout}
+            durationMs={live.durationMs}
+            accent={accent}
+            disabled={paused || locked}
+            unit={unitsOf(profile).distanceUnit}
+            target={target}
+            onSkip={() => db && live.skipPhase(db)}
+          />
+        ) : null}
 
         {focus === 'stats' ? (
           <>
             <View style={styles.cardGrid}>
-              <StatCard icon="heart" value="—" unit="bpm" label="Heart Rate" hint="Watch not linked" />
-              <StatCard icon="pace" value={formatPace(live.currentPaceSecPerKm)} unit="/km" label="Current Pace" />
+              {heart != null ? (
+                <StatCard icon="heart" value={`${heart}`} unit="bpm" label="Heart Rate" hint="Apple Watch" />
+              ) : (
+                <StatCard icon="pace" value={formatPaceFor(live.avgPaceSecPerKm, unitsOf(profile).distanceUnit)} unit={paceUnit(unitsOf(profile).distanceUnit)} label="Avg Pace" />
+              )}
+              <StatCard icon="pace" value={formatPaceFor(live.currentPaceSecPerKm, unitsOf(profile).distanceUnit)} unit={paceUnit(unitsOf(profile).distanceUnit)} label="Current Pace" />
               <StatCard
                 icon="target"
-                value={formatKm(live.distanceM)}
-                unit="km"
+                value={formatDistance(live.distanceM, unitsOf(profile).distanceUnit)}
+                unit={unitsOf(profile).distanceUnit}
                 label="Distance"
                 hint={fromHealth ? 'Apple Health' : live.healthDistanceM != null ? 'GPS · Health checked' : undefined}
               />
               <StatCard icon="calories" value={`${Math.round(live.calories)}`} unit="kcal" label="Calories" hint="Estimated" />
             </View>
-            <Glass style={styles.elevCard}>
+            {workout ? null : <Glass style={styles.elevCard}>
               <View style={styles.elevHead}>
                 <View style={styles.elevTitle}>
                   <RunMark name="flag" tone="lime" size={16} />
                   <Text style={styles.cardTitle}>Elevation</Text>
                 </View>
-                <Text style={styles.elevValue}>{live.elevGainM > 0 ? `+${Math.round(live.elevGainM)} m` : '—'}</Text>
+                <Text style={styles.elevValue}>{formatElevationGain(live.elevGainM, unitsOf(profile).lengthUnit)}</Text>
               </View>
               <ElevationSpark points={live.points} height={80} />
-            </Glass>
+            </Glass>}
             <View style={styles.extraRow}>
-              <MiniStat label="Avg pace" value={`${formatPace(live.avgPaceSecPerKm)}`} unit="/km" />
+              <MiniStat label="Avg pace" value={`${formatPaceFor(live.avgPaceSecPerKm, unitsOf(profile).distanceUnit)}`} unit={paceUnit(unitsOf(profile).distanceUnit)} />
               <MiniStat label="Steps" value={live.steps.toLocaleString('en-US')} />
               <MiniStat label="Cadence" value={live.cadenceSpm != null ? `${live.cadenceSpm}` : '—'} unit="spm" />
             </View>
@@ -254,41 +319,53 @@ export default function ActiveRun() {
         ) : focus === 'splits' ? (
           <Glass style={styles.splitsCard}>
             {live.splitsCompleted > 0 ? (
-              Array.from({ length: live.splitsCompleted }, (_, i) => i + 1).map((km) => (
-                <View key={km} style={styles.splitRow}>
-                  <Text style={styles.splitKm}>KM {km}</Text>
-                  <Text style={styles.splitPace}>{formatPace(live.avgPaceSecPerKm)} /km</Text>
-                  <Text style={styles.splitTag}>avg</Text>
-                </View>
-              ))
+              (() => {
+                const unit = unitsOf(profile).distanceUnit;
+                const splitKm = (live.splitM || 1000) / 1000;
+                const times = live.splitTimesMs.map((at, i) => at - (i ? live.splitTimesMs[i - 1]! : 0));
+                const best = times.length > 1 ? Math.min(...times) : null;
+                return Array.from({ length: live.splitsCompleted }, (_, i) => i).map((i) => {
+                  const ms = times[i];
+                  const pace = ms != null ? ms / 1000 / splitKm : live.avgPaceSecPerKm;
+                  return (
+                    <View key={i} style={styles.splitRow}>
+                      <Text style={styles.splitKm}>{unit.toUpperCase()} {i + 1}</Text>
+                      <Text style={styles.splitPace}>{formatPaceFor(pace, unit)} {paceUnit(unit)}</Text>
+                      <Text style={styles.splitTag}>{ms == null ? 'avg' : ms === best ? 'best' : ''}</Text>
+                    </View>
+                  );
+                });
+              })()
             ) : (
               <>
                 <Eyebrow>First split</Eyebrow>
                 <Text style={styles.splitEmpty}>
-                  {formatKm(live.distanceM)} / 1.00 km — your first split lands at the next kilometer.
+                  {formatDistance(live.distanceM, unitsOf(profile).distanceUnit)} / 1.00 {unitsOf(profile).distanceUnit} — your first split lands at the next {unitsOf(profile).distanceUnit === 'mi' ? 'mile' : 'kilometer'}.
                 </Text>
                 <View style={styles.splitTrack}>
-                  <View style={[styles.splitFill, { width: `${Math.min(100, (live.distanceM / 1000) * 100)}%` }]} />
+                  <View style={[styles.splitFill, { width: `${Math.min(100, (live.distanceM / (live.splitM || 1000)) * 100)}%` }]} />
                 </View>
               </>
             )}
           </Glass>
         ) : (
           <>
-            <Text style={styles.distance}>
-              {formatKm(live.distanceM)}
-              <Text style={[styles.distanceUnit, { color: accent }]}> KM</Text>
+            <Text style={[styles.distance, workout ? { fontSize: tight ? 44 : 60, lineHeight: tight ? 48 : 64 } : null]}>
+              {formatDistance(live.distanceM, unitsOf(profile).distanceUnit)}
+              <Text style={[styles.distanceUnit, { color: accent }]}> {unitsOf(profile).distanceUnit.toUpperCase()}</Text>
             </Text>
             <Glass style={styles.metricRow}>
               <Metric label="Time" value={formatClockHms(live.durationMs)} />
               <View style={styles.metricRule} />
-              <Metric label="Pace /km" value={formatPace(live.currentPaceSecPerKm)} />
+              <Metric label={`Pace ${paceUnit(unitsOf(profile).distanceUnit)}`} value={formatPaceFor(live.currentPaceSecPerKm, unitsOf(profile).distanceUnit)} />
               <View style={styles.metricRule} />
-              <Metric label="kcal" value={`${Math.round(live.calories)}`} />
+              {heart != null ? <Metric label="bpm" value={`${heart}`} /> : <Metric label="kcal" value={`${Math.round(live.calories)}`} />}
             </Glass>
-            <View style={{ marginTop: 10 }}>
-              <ElevationSpark points={live.points} height={44} />
-            </View>
+            {workout ? null : (
+              <View style={{ marginTop: 10 }}>
+                <ElevationSpark points={live.points} height={44} />
+              </View>
+            )}
           </>
         )}
       </View>

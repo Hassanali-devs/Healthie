@@ -3,21 +3,25 @@ import {
   coachResponseSchema,
   coachTranscribeRequestSchema,
   snapAnalyzeRequestSchema,
+  type CoachResponse,
 } from '@flex/contracts';
 import {
   buildWeeklyDietPlan,
   buildWeeklyPlan,
   coachConversation,
+  coachFixedReply,
   EXERCISES,
   searchFoods,
+  type CoachContext,
   type Equipment,
   type Experience,
   type Goal,
   type WeeklyPlan,
 } from '@flex/fitness-engine';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { requireSnapAuth } from './auth.js';
-import { generateCoachMessage } from './llmCoach.js';
+import { requireCaller } from './auth.js';
+import { generateCoachReply } from './llmCoach.js';
+import { labReportRequestSchema, readLabReport } from './labReport.js';
 import { analyzeMealPhoto } from './mealVision.js';
 import { analyzeSnap, lookupBarcodeProduct } from './snapVision.js';
 import { transcribeCoachAudio } from './transcribe.js';
@@ -128,7 +132,7 @@ export function buildApp(): FastifyInstance {
   });
 
   app.post('/v1/coach/transcribe', async (request, reply) => {
-    const userId = await requireSnapAuth(request, reply);
+    const userId = await requireCaller(request, reply, 'voice');
     if (!userId) return;
 
     const parsed = coachTranscribeRequestSchema.safeParse(request.body);
@@ -144,7 +148,7 @@ export function buildApp(): FastifyInstance {
   });
 
   app.post('/v1/coach/reply', async (request, reply) => {
-    const userId = await requireSnapAuth(request, reply);
+    const userId = await requireCaller(request, reply, 'coach');
     if (!userId) return;
 
     const parsed = coachRequestSchema.safeParse(request.body);
@@ -155,90 +159,46 @@ export function buildApp(): FastifyInstance {
         message: 'Imported health records stay on the device. This endpoint only accepts manual log counts.',
       });
     }
-    const context = {
-      message: parsed.data.message,
-      completedSessionsThisWeek: parsed.data.completedSessionsThisWeek,
-      plannedSessionsThisWeek: parsed.data.plannedSessionsThisWeek,
-      mealsLoggedToday: parsed.data.mealsLoggedToday,
-      latestCheckIn: parsed.data.latestCheckIn,
-      conditionHints: parsed.data.conditionHints,
-      medicationNames: parsed.data.medicationNames,
-      displayName: parsed.data.displayName,
-      goalLabel: parsed.data.goalLabel,
-      balance: parsed.data.balance ?? null,
-      latestGlucoseLabel: parsed.data.latestGlucoseLabel ?? null,
-      latestBpLabel: parsed.data.latestBpLabel ?? null,
-      latestSleepLabel: parsed.data.latestSleepLabel ?? null,
-      medRhythmToday: parsed.data.medRhythmToday ?? null,
-      experience: parsed.data.experience ?? null,
-      daysPerWeek: parsed.data.daysPerWeek ?? null,
-      sessionMinutes: parsed.data.sessionMinutes ?? null,
-      equipment: parsed.data.equipment,
-      limitationTags: parsed.data.limitationTags,
-      allergens: parsed.data.allergens,
-      dietPattern: parsed.data.dietPattern,
-      todayPlan: parsed.data.todayPlan ?? null,
-      weekPlanSummary: parsed.data.weekPlanSummary,
-      macrosToday: parsed.data.macrosToday ?? null,
-      waterMlToday: parsed.data.waterMlToday ?? null,
-      activeSessionLabel: parsed.data.activeSessionLabel ?? null,
-      recentSessionLabels: parsed.data.recentSessionLabels,
-      activeJourney: parsed.data.activeJourney ?? null,
-      conversationTail: parsed.data.conversationTail,
-      memoryNotes: parsed.data.memoryNotes,
-      userSnapshot: parsed.data.userSnapshot,
-      recentSnaps: parsed.data.recentSnaps,
-      hasDietPlan: parsed.data.hasDietPlan,
-      dietPlanSummary: parsed.data.dietPlanSummary ?? null,
-      plannedMealSlotsToday: parsed.data.plannedMealSlotsToday,
-      matchedMealSlotsToday: parsed.data.matchedMealSlotsToday,
-      commitments: parsed.data.commitments,
-      followUpsDue: parsed.data.followUpsDue,
-      hideCalories: parsed.data.hideCalories,
-      suggestedDietSwap: parsed.data.suggestedDietSwap ?? null,
-    };
-    const local = coachConversation(context);
-    // Urgent/caution safety never goes through the LLM.
-    const llm =
-      local.safety.level === 'normal'
-        ? await generateCoachMessage(context)
-        : {
-            message: local.message,
-            provider: 'local' as const,
-            proposedActions: local.proposedActions,
-            followUpQuestions: local.followUpQuestions,
-            memoryUpdates: [] as { key: string; value: string; kind?: string }[],
-          };
-    // When the LLM answered, trust its (possibly empty) actions — never refill local spam.
-    const rawActions =
-      llm.provider === 'local' ? (llm.proposedActions?.length ? llm.proposedActions : local.proposedActions) : (llm.proposedActions ?? []);
-    const proposedActions = rawActions.slice(0, 1).map((action) => ({
-      ...action,
-      payload: action.payload ?? {},
-      requiresConfirmation: true as const,
-    }));
-    const followUpQuestions =
-      llm.provider === 'local'
-        ? (llm.followUpQuestions?.length ? llm.followUpQuestions : local.followUpQuestions).slice(0, 1)
-        : (llm.followUpQuestions ?? []).slice(0, 1);
-    const replyBody = {
-      ...local,
-      message: llm.message,
-      proposedActions,
-      followUpQuestions,
-      memoryUpdates: ('memoryUpdates' in llm ? llm.memoryUpdates : undefined) ?? [],
-    };
-    const validated = coachResponseSchema.parse({
-      ...replyBody,
-      observations: replyBody.observations.map((item) => ({ ...item, measuredAt: null })),
-      proposedActions,
-      memoryUpdates: replyBody.memoryUpdates,
+    const context: CoachContext = parsed.data;
+    const fixed = coachFixedReply(context);
+    const written = fixed ? null : await generateCoachReply(context);
+    const local = fixed ?? coachConversation(context);
+    const bubbles = written?.bubbles ?? local.bubbles ?? [local.message];
+    const answer: CoachResponse = coachResponseSchema.parse({
+      message: bubbles.join('\n\n'),
+      bubbles,
+      observations: local.observations.map((item) => ({ ...item, measuredAt: null })),
+      dataCoverage: local.dataCoverage,
+      confidence: local.confidence,
+      safety: written?.safety ?? local.safety,
+      proposedActions: written?.proposedActions ?? local.proposedActions,
+      followUpQuestions: written?.followUpQuestions ?? local.followUpQuestions,
+      memoryUpdates: written?.memoryUpdates ?? [],
+      forget: written?.forget ?? [],
+      sources: written?.sources ?? [],
     });
-    return { ...validated, provider: llm.provider };
+    return { ...answer, provider: written?.provider ?? 'local' };
+  });
+
+  /** A blood test report, read into marker values. The file isn't kept: it goes to the model and back. */
+  app.post('/v1/coach/report', async (request, reply) => {
+    const userId = await requireCaller(request, reply, 'report');
+    if (!userId) return;
+    const parsed = labReportRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      const tooLarge = parsed.error.issues.some((issue) => issue.code === 'too_big');
+      return reply.code(tooLarge ? 413 : 400).send(tooLarge ? { error: 'too_large', message: 'That file is too large. Send a photo of the results page instead.' } : { error: 'invalid_request', message: 'Send a photo or PDF of the report.' });
+    }
+    const outcome = await readLabReport(parsed.data);
+    if (!outcome.ok) return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    return outcome.report;
   });
 
   /** Legacy meal vision — kept for older clients; prefer /v1/snap/analyze. */
   app.post('/v1/meals/vision', async (request, reply) => {
+    const userId = await requireCaller(request, reply, 'snap');
+    if (!userId) return;
+
     const body = request.body as {
       imageBase64?: string;
       mimeType?: string;
@@ -252,7 +212,7 @@ export function buildApp(): FastifyInstance {
   });
 
   app.post('/v1/snap/analyze', async (request, reply) => {
-    const userId = await requireSnapAuth(request, reply);
+    const userId = await requireCaller(request, reply, 'snap');
     if (!userId) return;
 
     // Soft-fail profile context: a too-long memory note must not block photo analysis.
@@ -283,7 +243,7 @@ export function buildApp(): FastifyInstance {
   });
 
   app.get('/v1/products/:barcode', async (request, reply) => {
-    const userId = await requireSnapAuth(request, reply);
+    const userId = await requireCaller(request, reply, 'lookup');
     if (!userId) return;
 
     const barcode = (request.params as { barcode?: string }).barcode ?? '';

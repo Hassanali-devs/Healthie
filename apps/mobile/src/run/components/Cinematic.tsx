@@ -2,6 +2,8 @@ import { useEffect, type ReactNode } from 'react';
 import {
   Image,
   type ImageSourcePropType,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -92,16 +94,18 @@ export function Fade({
 }) {
   const end = direction === 'vertical' ? { x2: '0', y2: '1' } : direction === 'horizontal' ? { x2: '1', y2: '0' } : { x2: '1', y2: '1' };
   return (
-    <Svg pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
-      <Defs>
-        <LinearGradient id={id} x1="0" y1="0" {...end}>
-          {stops.map(([offset, color, opacity]) => (
-            <Stop key={`${offset}-${color}`} offset={offset} stopColor={color} stopOpacity={opacity} />
-          ))}
-        </LinearGradient>
-      </Defs>
-      <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" {...end}>
+            {stops.map(([offset, color, opacity]) => (
+              <Stop key={`${offset}-${color}`} offset={offset} stopColor={color} stopOpacity={opacity} />
+            ))}
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
   );
 }
 
@@ -124,31 +128,35 @@ export function Glow({
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Svg pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
-      <Defs>
-        <RadialGradient id={id} cx={cx} cy={cy} rx={r} ry={r} fx={cx} fy={cy} gradientUnits="objectBoundingBox">
-          <Stop offset="0" stopColor={color} stopOpacity={opacity} />
-          <Stop offset="0.55" stopColor={color} stopOpacity={opacity * 0.25} />
-          <Stop offset="1" stopColor={color} stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-      <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <RadialGradient id={id} cx={cx} cy={cy} rx={r} ry={r} fx={cx} fy={cy} gradientUnits="objectBoundingBox">
+            <Stop offset="0" stopColor={color} stopOpacity={opacity} />
+            <Stop offset="0.55" stopColor={color} stopOpacity={opacity * 0.25} />
+            <Stop offset="1" stopColor={color} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
   );
 }
 
 /** Edge vignette that pulls focus to the center. */
 export function Vignette({ id, strength = 0.7 }: { id: string; strength?: number }) {
   return (
-    <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Defs>
-        <RadialGradient id={id} cx="0.5" cy="0.42" rx="0.85" ry="0.75" gradientUnits="objectBoundingBox">
-          <Stop offset="0.55" stopColor="#000" stopOpacity={0} />
-          <Stop offset="1" stopColor="#000" stopOpacity={strength} />
-        </RadialGradient>
-      </Defs>
-      <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <RadialGradient id={id} cx="0.5" cy="0.42" rx="0.85" ry="0.75" gradientUnits="objectBoundingBox">
+            <Stop offset="0.55" stopColor="#000" stopOpacity={0} />
+            <Stop offset="1" stopColor="#000" stopOpacity={strength} />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
   );
 }
 
@@ -249,14 +257,17 @@ export function RunScene({
         />
       </View>
       <Glow id={`${id}Glow`} color={glow} cx={0.15} cy={0.02} r={0.85} opacity={0.12} />
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 28, paddingHorizontal: 16 }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {children}
-      </ScrollView>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 28, paddingHorizontal: 16 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          showsVerticalScrollIndicator={false}
+        >
+          {children}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

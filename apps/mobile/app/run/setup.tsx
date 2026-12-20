@@ -1,19 +1,28 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { runPhotos } from '@/src/run/assets';
+import { runPhotosFor } from '@/src/run/assets';
 import { cine, Eyebrow, RunScene } from '@/src/run/components/Cinematic';
 import { RunChrome, RunIconButton } from '@/src/run/components/RunChrome';
 import { RunMark } from '@/src/run/components/RunMark';
 import { isGpsLocked, readCurrentPoint, requestRunLocationPermission } from '@/src/run/location';
 import { useRunStore } from '@/src/run/store';
 import { runTokens } from '@/src/run/tokens';
-import type { GpsLock, RunGoalKind } from '@/src/run/types';
+import { getRunPrefs, saveRunPrefs } from '@/src/run/db';
+import type { GpsLock, IndoorSource, RunGoalKind } from '@/src/run/types';
 import { PressScale } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
+import { useApp } from '@/src/state/app';
+import { UnitPills } from '@/src/units/UnitPills';
+import { unitsOf } from '@/src/units/prefs';
+import { useUnits } from '@/src/units/useUnits';
+import { displaySpeed, mphToKmh, speedToKmh } from '@flex/fitness-engine';
+import { formatPaceFor, formatSpeed, paceUnit, speedUnit } from '@/src/run/metrics';
+import { TypedValue } from '@/src/ui/TypedValue';
 
-const DISTANCE_PRESETS = [3, 5, 8, 10];
+const DISTANCE_PRESETS_KM = [3, 5, 8, 10];
+const DISTANCE_PRESETS_MI = [2, 3, 5, 6];
 const TIME_PRESETS = [20, 30, 45, 60];
 const PACE_PRESETS = [330, 360, 390, 420, 450];
 
@@ -22,19 +31,46 @@ type SetupTab = 'quick' | 'goal';
 export default function RunSetup() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ mode?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; kind?: string }>();
+  const indoor = params.kind === 'indoor';
+  const accent = indoor ? cine.cyan : cine.lime;
+  const { db, account, profile } = useApp();
+  const runPhotos = runPhotosFor(profile?.sex);
+  const unitsApi = useUnits();
+  const units = unitsOf(profile);
+  const distanceUnit = unitsApi.distanceUnit;
+  const DISTANCE_PRESETS = distanceUnit === 'mi' ? DISTANCE_PRESETS_MI : DISTANCE_PRESETS_KM;
   const configure = useRunStore((s) => s.configure);
   const walk = params.mode === 'walk';
   const [tab, setTab] = useState<SetupTab>(walk ? 'quick' : 'goal');
   const [goalKind, setGoalKind] = useState<RunGoalKind>(walk ? 'open' : 'distance');
-  const [goalValue, setGoalValue] = useState<number | null>(walk ? null : 5);
+  const [goalValue, setGoalValue] = useState<number | null>(walk ? null : distanceUnit === 'mi' ? 3 : 5);
   const [audioCues, setAudioCues] = useState(true);
   const [routeVisible] = useState(true);
+  const [autoPause, setAutoPause] = useState(true);
   const [paceGoal, setPaceGoal] = useState<number | null>(360);
   const [gps, setGps] = useState<GpsLock>('unknown');
+  const [source, setSource] = useState<IndoorSource>('treadmill');
+  const [speedKmh, setSpeedKmh] = useState(9);
+  const [inclinePct, setInclinePct] = useState(1);
   const [sheet, setSheet] = useState<'pace' | 'audio' | 'distance' | 'duration' | null>(null);
 
   useEffect(() => {
+    if (!indoor || !db || !account) return;
+    let alive = true;
+    void getRunPrefs(db, account.id).then((prefs) => {
+      if (!alive) return;
+      setSource(prefs.indoorSource);
+      setSpeedKmh(prefs.treadmillKmh);
+      setInclinePct(prefs.inclinePct);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [indoor, db, account]);
+
+  useEffect(() => {
+    if (indoor) return;
     void (async () => {
       const lock = await requestRunLocationPermission();
       setGps(lock);
@@ -42,37 +78,56 @@ export default function RunSetup() {
       const current = await readCurrentPoint();
       setGps(isGpsLocked(current) ? 'locked' : 'searching');
     })();
-  }, []);
+  }, [indoor]);
 
   const start = () => {
     const kind = tab === 'quick' ? 'open' : goalKind;
     const value = tab === 'quick' ? null : goalValue;
+    if (indoor && db && account) void saveRunPrefs(db, account.id, { indoorSource: source, treadmillKmh: speedKmh, inclinePct });
     configure({
-      goal: { kind, value: kind === 'open' ? null : value },
+      goal: { kind, value: kind === 'open' || value == null ? null : distanceUnit === 'mi' ? value * 1.609344 : value },
       audioCues,
-      paceGoalSecPerKm: paceGoal,
+      paceGoalSecPerKm: indoor ? null : paceGoal,
       routeVisible,
+      kind: indoor ? 'indoor' : 'outdoor',
+      indoor: indoor ? { source, speedKmh, inclinePct } : null,
+      distanceUnit,
+      lengthUnit: units.lengthUnit,
+      autoPause: !(indoor && source === 'treadmill') && autoPause,
     });
     router.push('/run/countdown');
   };
 
-  const paceLabel = paceGoal ? `${Math.floor(paceGoal / 60)}:${String(paceGoal % 60).padStart(2, '0')} /km` : 'Off';
-  const distanceLabel = goalKind === 'distance' && goalValue != null ? `${Number(goalValue).toFixed(2)} km` : 'Off';
+  // They may have just turned it on in Settings, so look again before explaining.
+  const askForLocation = async () => {
+    const lock = await requestRunLocationPermission();
+    setGps(lock);
+    if (lock !== 'denied') return start();
+    const body = 'Turn on location access for FLEX to track outdoor runs.';
+    if (Platform.OS === 'web') return Alert.alert('Location needed', body);
+    Alert.alert('Location needed', body, [
+      { text: 'Not now', style: 'cancel' },
+      { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+    ]);
+  };
+
+  const paceLabel = paceGoal ? `${formatPaceFor(paceGoal, distanceUnit)} ${paceUnit(distanceUnit)}` : 'Off';
+  const distanceLabel = goalKind === 'distance' && goalValue != null ? `${Number(goalValue).toFixed(2)} ${distanceUnit}` : 'Off';
   const durationLabel = goalKind === 'time' && goalValue != null ? `${goalValue} min` : 'Off';
   const estKcal =
-    goalKind === 'distance' && goalValue != null ? `~ ${Math.round(goalValue * 70 * 1.036)} kcal` : 'Estimated live';
+    goalKind === 'distance' && goalValue != null ? `~ ${Math.round((distanceUnit === 'mi' ? goalValue * 1.609344 : goalValue) * 70 * 1.036)} kcal` : 'Estimated live';
 
   const headline =
     tab === 'quick' || goalKind === 'open'
       ? 'Open run'
       : goalKind === 'distance'
-        ? `${Number(goalValue ?? 0).toFixed(1)} km`
+        ? `${Number(goalValue ?? 0).toFixed(1)} ${distanceUnit}`
         : `${goalValue ?? 0} min`;
 
   return (
-    <RunScene id="setup" photo={runPhotos.runnerFront} band={380} focusY={0.3} photoOpacity={0.5}>
+    <RunScene id="setup" photo={indoor ? runPhotos.runnerIndoor : runPhotos.runnerFront} band={380} focusY={0.3} photoOpacity={0.5} glow={accent}>
       <RunChrome
-        title="Outdoor Run"
+        title={indoor ? 'Indoor Run' : 'Outdoor Run'}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/run'))}
         right={
           <RunIconButton label="Audio" onPress={() => setSheet('audio')}>
@@ -85,8 +140,27 @@ export default function RunSetup() {
         <Eyebrow color={cine.soft}>{tab === 'quick' ? 'Quick run' : 'Today’s target'}</Eyebrow>
         <Text style={styles.headlineText}>{headline}</Text>
         <Text style={styles.headlineSub}>
-          {paceGoal ? `Target pace ${paceLabel}` : 'Run by feel — no pace target'}
+          {indoor
+            ? source === 'treadmill'
+              ? `${formatSpeed(speedKmh, distanceUnit)} ${speedUnit(distanceUnit)} at ${inclinePct}% incline`
+              : 'Distance from your steps'
+            : paceGoal
+              ? `Target pace ${paceLabel}`
+              : 'Run by feel, no pace target'}
         </Text>
+      </View>
+
+      <View style={{ paddingHorizontal: 20, marginBottom: 8 }}>
+        <UnitPills
+          value={distanceUnit}
+          options={[{ value: 'km', label: 'km' }, { value: 'mi', label: 'mi' }]}
+          onChange={(next) => {
+            if (goalKind === 'distance' && goalValue != null) {
+              setGoalValue(next === 'mi' ? Math.round((goalValue / 1.609344) * 10) / 10 : Math.round(goalValue * 1.609344 * 10) / 10);
+            }
+            void unitsApi.patchUnits({ distanceUnit: next });
+          }}
+        />
       </View>
 
       <View style={styles.tabs}>
@@ -107,25 +181,74 @@ export default function RunSetup() {
                   setGoalValue(null);
                 } else if (goalKind === 'open') {
                   setGoalKind('distance');
-                  setGoalValue(5);
+                  setGoalValue(distanceUnit === 'mi' ? 3 : 5);
                 }
               }}
-              style={[styles.tab, selected ? styles.tabOn : null]}
+              style={[styles.tab, selected ? { backgroundColor: accent } : null]}
             >
               <Text style={{ color: selected ? '#000' : '#F5F7F6', fontWeight: '800', fontSize: 13 }}>{item.label}</Text>
             </PressScale>
           );
         })}
-        <View style={[styles.tab, { opacity: 0.35 }]}>
-          <Text style={{ color: '#F5F7F6', fontWeight: '800', fontSize: 13 }}>Intervals</Text>
-        </View>
       </View>
+
+      {indoor ? (
+        <View style={styles.quickCard}>
+          <View style={styles.sources}>
+            {(
+              [
+                { id: 'treadmill' as const, label: 'Treadmill' },
+                { id: 'sensor' as const, label: 'Phone steps' },
+              ] as const
+            ).map((item) => {
+              const on = source === item.id;
+              return (
+                <PressScale
+                  key={item.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  onPress={() => setSource(item.id)}
+                  style={[styles.sourceBtn, on ? { backgroundColor: accent } : null]}
+                >
+                  <Text style={{ color: on ? '#050708' : cine.ink, fontWeight: '800', fontSize: 14 }}>{item.label}</Text>
+                </PressScale>
+              );
+            })}
+          </View>
+          {source === 'treadmill' ? (
+            <>
+              <Stepper
+                label="Speed"
+                value={displaySpeed(speedKmh, distanceUnit)}
+                unit={speedUnit(distanceUnit)}
+                decimals={1}
+                min={displaySpeed(2, distanceUnit)}
+                max={displaySpeed(20, distanceUnit)}
+                onCommit={(next) => setSpeedKmh(Math.max(2, Math.min(20, speedToKmh(next, distanceUnit))))}
+                onStep={(dir) => setSpeedKmh((v) => Math.max(2, Math.min(20, v + dir * (distanceUnit === 'mi' ? mphToKmh(0.2) : 0.2))))}
+              />
+              <Stepper
+                label="Incline"
+                value={inclinePct}
+                unit="%"
+                decimals={1}
+                min={0}
+                max={15}
+                onCommit={setInclinePct}
+                onStep={(dir) => setInclinePct((v) => Math.max(0, Math.min(15, v + dir * 0.5)))}
+              />
+            </>
+          ) : (
+            <Text style={{ color: cine.soft, marginTop: 12, lineHeight: 20 }}>Keep your phone on you. FLEX counts steps and works out the distance.</Text>
+          )}
+        </View>
+      ) : null}
 
       {tab === 'goal' ? (
         <>
-          <SettingsRow icon="target" title="Distance" value={distanceLabel} onPress={() => { setGoalKind('distance'); if (goalValue == null) setGoalValue(5); setSheet('distance'); }} />
+          <SettingsRow icon="target" title="Distance" value={distanceLabel} onPress={() => { setGoalKind('distance'); if (goalValue == null) setGoalValue(distanceUnit === 'mi' ? 3 : 5); setSheet('distance'); }} />
           <SettingsRow icon="clock" title="Duration" value={durationLabel} onPress={() => { setGoalKind('time'); if (goalValue == null) setGoalValue(30); setSheet('duration'); }} />
-          <SettingsRow icon="pace" title="Pace Target" value={paceLabel} onPress={() => setSheet('pace')} />
+          {indoor ? null : <SettingsRow icon="pace" title="Pace Target" value={paceLabel} onPress={() => setSheet('pace')} />}
           <View style={styles.option}>
             <View style={styles.iconWrap}>
               <RunMark name="calories" tone="lime" size={18} />
@@ -136,7 +259,7 @@ export default function RunSetup() {
             </View>
           </View>
         </>
-      ) : (
+      ) : indoor ? null : (
         <View style={styles.quickCard}>
           <Text style={{ color: '#F5F7F6', fontWeight: '800', fontSize: 16 }}>Open outdoor run</Text>
           <Text style={{ color: '#AAB4B5', marginTop: 6, lineHeight: 20 }}>
@@ -146,6 +269,15 @@ export default function RunSetup() {
         </View>
       )}
 
+      {indoor && source === 'treadmill' ? null : (
+        <SettingsRow
+          icon="clock"
+          title="Auto-pause"
+          value={autoPause ? 'On · pauses when you stop, resumes when you move' : 'Off'}
+          onPress={() => setAutoPause((on) => !on)}
+        />
+      )}
+
       {gps === 'denied' ? (
         <Text style={styles.denied}>Location access is needed to start an outdoor run.</Text>
       ) : null}
@@ -153,15 +285,8 @@ export default function RunSetup() {
       <PressScale
         accessibilityRole="button"
         sense="commit"
-        disabled={gps === 'denied'}
-        onPress={() => {
-          if (gps === 'denied') {
-            Alert.alert('Location needed', 'Turn on location access for FLEX to track outdoor runs.');
-            return;
-          }
-          start();
-        }}
-        style={[styles.start, { opacity: gps === 'denied' ? 0.45 : 1, marginTop: 22 }]}
+        onPress={() => void (gps === 'denied' ? askForLocation() : start())}
+        style={[styles.start, { opacity: gps === 'denied' ? 0.45 : 1, marginTop: 22, backgroundColor: accent, shadowColor: accent }]}
       >
         <RunMark name="play" tone="white" size={16} style={{ tintColor: '#000' }} />
         <Text style={{ color: '#000', fontWeight: '900', fontSize: 17, letterSpacing: 0.3 }}>Start Run</Text>
@@ -182,7 +307,7 @@ export default function RunSetup() {
                 {PACE_PRESETS.map((sec) => (
                   <PressScale key={sec} onPress={() => setPaceGoal(sec)} style={[styles.chip, { backgroundColor: paceGoal === sec ? theme.primary : theme.input }]}>
                     <Text style={{ color: paceGoal === sec ? theme.onPrimary : theme.ink, fontWeight: '700' }}>
-                      {Math.floor(sec / 60)}:{String(sec % 60).padStart(2, '0')}
+                      {formatPaceFor(sec, distanceUnit)}
                     </Text>
                   </PressScale>
                 ))}
@@ -202,7 +327,7 @@ export default function RunSetup() {
               <View style={styles.presets}>
                 {DISTANCE_PRESETS.map((km) => (
                   <PressScale key={km} onPress={() => setGoalValue(km)} style={[styles.chip, { backgroundColor: goalValue === km ? theme.primary : theme.input }]}>
-                    <Text style={{ color: goalValue === km ? theme.onPrimary : theme.ink, fontWeight: '700' }}>{km} km</Text>
+                    <Text style={{ color: goalValue === km ? theme.onPrimary : theme.ink, fontWeight: '700' }}>{km} {distanceUnit}</Text>
                   </PressScale>
                 ))}
               </View>
@@ -251,6 +376,50 @@ function SettingsRow({
   );
 }
 
+function Stepper({
+  label,
+  value,
+  unit,
+  decimals,
+  min,
+  max,
+  onCommit,
+  onStep,
+}: {
+  label: string;
+  value: number;
+  unit: string;
+  decimals: number;
+  min: number;
+  max: number;
+  onCommit: (value: number) => void;
+  onStep: (direction: 1 | -1) => void;
+}) {
+  return (
+    <View style={styles.stepper}>
+      <Text style={{ color: cine.ink, fontWeight: '800', fontSize: 15, flex: 1 }}>{label}</Text>
+      <PressScale accessibilityRole="button" accessibilityLabel={`Decrease ${label}`} onPress={() => onStep(-1)} style={styles.stepBtn}>
+        <Text style={styles.stepGlyph}>−</Text>
+      </PressScale>
+      <TypedValue
+        value={value}
+        display={value.toFixed(decimals)}
+        unit={unit}
+        decimals={decimals}
+        min={min}
+        max={max}
+        onCommit={onCommit}
+        accessibilityLabel={`${label} ${unit}`}
+        textStyle={styles.stepValue}
+        unitStyle={styles.stepUnit}
+      />
+      <PressScale accessibilityRole="button" accessibilityLabel={`Increase ${label}`} onPress={() => onStep(1)} style={styles.stepBtn}>
+        <Text style={styles.stepGlyph}>+</Text>
+      </PressScale>
+    </View>
+  );
+}
+
 const glassRow = {
   backgroundColor: 'rgba(14,20,21,0.72)',
   borderWidth: StyleSheet.hairlineWidth,
@@ -278,7 +447,13 @@ const styles = StyleSheet.create({
     ...glassRow,
   },
   tab: { flex: 1, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  tabOn: { backgroundColor: '#C7FF32' },
+  sources: { flexDirection: 'row', gap: 8 },
+  sourceBtn: { flex: 1, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  stepBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' },
+  stepGlyph: { color: cine.ink, fontSize: 24, fontWeight: '700', marginTop: -2 },
+  stepValue: { color: cine.ink, fontSize: 18, fontWeight: '900', fontVariant: ['tabular-nums'], minWidth: 56, textAlign: 'center' },
+  stepUnit: { color: cine.soft, fontSize: 12, fontWeight: '700' },
   option: {
     borderRadius: runTokens.radius.card,
     padding: 14,

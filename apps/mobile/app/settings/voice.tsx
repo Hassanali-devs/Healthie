@@ -11,7 +11,7 @@ const OPTIONS: ChoiceOption<VoicePackId>[] = VOICE_PACKS.map((pack) => ({ value:
 const CHAPTERS = [{ id: 'voice', label: 'Voice' }];
 
 export default function VoiceSettings() {
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
   const [pack, setPack] = useState<VoicePackId>(() => currentVoicePack());
 
   useFocusEffect(
@@ -34,6 +34,7 @@ export default function VoiceSettings() {
     <Stage
       quiet
       photo="watch"
+      sex={profile?.sex}
       chapters={CHAPTERS}
       active={0}
       copy={{

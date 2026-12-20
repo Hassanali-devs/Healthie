@@ -1,11 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { addBpLog, listBpLogs, type BpRow } from '@/src/data/db';
-import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
-import { BigInput, FinePrint, Stage, StageCTA, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
+import { useLogDate } from '@/src/state/useLogDate';
+import { FinePrint, NumberDial, ReadingTiles, RecentLog, Stage, StageCTA, StageError, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
 
 const CONTEXTS = [
   { value: 'home', label: 'Home' },
@@ -16,8 +16,11 @@ const CONTEXTS = [
 
 export default function BloodPressureScreen() {
   const { db, account, refresh } = useApp();
-  const [systolic, setSystolic] = useState('');
-  const [diastolic, setDiastolic] = useState('');
+  const { past, logDate, dated } = useLogDate();
+  const [systolic, setSystolic] = useState<number | null>(null);
+  const [diastolic, setDiastolic] = useState<number | null>(null);
+  const [active, setActive] = useState<'systolic' | 'diastolic'>('systolic');
+  const [saved, setSaved] = useState(false);
   const [context, setContext] = useState('home');
   const [rows, setRows] = useState<BpRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -30,91 +33,120 @@ export default function BloodPressureScreen() {
 
   async function save() {
     if (!db || !account) return;
-    const sys = Number(systolic);
-    const dia = Number(diastolic);
-    if (!Number.isFinite(sys) || sys < 70 || sys > 250 || !Number.isFinite(dia) || dia < 40 || dia > 150) {
-      setError('Enter a home cuff reading in a plausible range (e.g. 120 / 80).');
+    if (systolic === null || diastolic === null) {
+      setError('Set both numbers, e.g. 120 / 80.');
       return;
     }
-    if (dia >= sys) {
+    if (diastolic >= systolic) {
       setError('Diastolic should be lower than systolic.');
       return;
     }
     setError(null);
     await addBpLog(db, account.id, {
-      systolic: Math.round(sys),
-      diastolic: Math.round(dia),
+      systolic,
+      diastolic,
       context,
-      localDate: todayISO(),
+      localDate: logDate(),
       note: 'Manual cuff entry. Not a wearable import.',
     });
     void sense.play('success');
     await refresh();
-    setSystolic('');
-    setDiastolic('');
+    if (past) return leaveStage();
+    setSystolic(null);
+    setDiastolic(null);
+    setActive('systolic');
+    setSaved(true);
     load();
   }
 
-  const ready = systolic.trim() && diastolic.trim();
+  const ready = systolic !== null && diastolic !== null;
+  const last = rows[0];
 
   return (
     <Stage
-      photo="watch"
-      chapters={[
-        { id: 'bp', label: 'Blood pressure' },
-        { id: 'health', label: 'Health' },
-      ]}
+      photo="cond_pressure"
+      chapters={[{ id: 'bp', label: 'Blood pressure' }]}
       active={0}
       copy={{
         key: 'bp',
-        eyebrow: 'Health map · vitals',
+        eyebrow: dated('Health map · vitals'),
         title: 'Log *blood pressure*',
         subtitle: 'Home cuff reading.',
       }}
       onBack={leaveStage}
       footer={
-        <StageCTA
-          id="bp"
-          label={ready ? 'Save reading' : 'Enter both numbers'}
-          tone={ready ? 'commit' : 'skip'}
-          onPress={save}
-          disabled={!ready}
-        />
+        <>
+          <StageError message={error ?? undefined} />
+          <StageCTA
+            id="bp"
+            label={ready ? `Log ${systolic}/${diastolic}` : saved && systolic === null && diastolic === null ? 'Reading saved' : 'Set both numbers'}
+            tone={ready ? 'commit' : 'skip'}
+            onPress={save}
+            disabled={!ready}
+          />
+        </>
+      }
+      below={
+        <>
+          <RecentLog
+            tone="heart"
+            entries={rows.map((row) => ({ id: row.id, title: `${row.systolic}/${row.diastolic} mmHg`, detail: CONTEXTS.find((item) => item.value === row.context)?.label, localDate: row.localDate }))}
+          />
+          <StageLink label="Sleep log" onPress={() => router.push('/health/sleep')} />
+        </>
       }
     >
-      <BigInput label="Systolic" value={systolic} onChangeText={setSystolic} placeholder="120" keyboardType="number-pad" maxLength={3} />
-      <BigInput label="Diastolic" value={diastolic} onChangeText={setDiastolic} placeholder="80" keyboardType="number-pad" maxLength={3} />
+      <ReadingTiles
+        label="Reading to set"
+        active={active}
+        onSelect={setActive}
+        readings={[
+          { key: 'systolic', label: 'Systolic', value: systolic === null ? null : String(systolic), unit: 'mmHg', hint: last ? `Last ${last.systolic}` : 'Top number' },
+          { key: 'diastolic', label: 'Diastolic', value: diastolic === null ? null : String(diastolic), unit: 'mmHg', hint: last ? `Last ${last.diastolic}` : 'Bottom number' },
+        ]}
+      />
+      {active === 'systolic' ? (
+        <NumberDial
+          key="systolic"
+          card={{ title: 'Systolic' }}
+          label="Systolic pressure"
+          value={systolic}
+          onChange={(next) => {
+            setError(null);
+            setSystolic(next);
+          }}
+          min={70}
+          max={250}
+          placeholder={last?.systolic ?? 120}
+          unit="mmHg"
+          spacing={8}
+          majorEvery={5}
+          labelEvery={10}
+        />
+      ) : (
+        <NumberDial
+          key="diastolic"
+          card={{ title: 'Diastolic' }}
+          label="Diastolic pressure"
+          value={diastolic}
+          onChange={(next) => {
+            setError(null);
+            setDiastolic(next);
+          }}
+          min={40}
+          max={150}
+          placeholder={last?.diastolic ?? 80}
+          unit="mmHg"
+          spacing={8}
+          majorEvery={5}
+          labelEvery={10}
+        />
+      )}
+      <View style={{ height: 18 }} />
       <TagChoice label="Context" options={CONTEXTS} value={[context]} onChange={(value) => setContext(value)} />
-      {error ? <Text style={{ color: '#FFB84D', marginBottom: 8 }}>{error}</Text> : null}
       <FinePrint title="Not a medical device">
         FLEX will not interpret this as hypertension diagnosis or change medication. Share trends with your clinician.
       </FinePrint>
-
-      {rows.length ? (
-        <View style={{ marginTop: 8, gap: 8 }}>
-          <Text style={{ color: 'rgba(255,255,255,0.55)', fontWeight: '700', marginBottom: 4 }}>Recent</Text>
-          {rows.slice(0, 5).map((row) => (
-            <View key={row.id} style={styles.row}>
-              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>
-                {row.systolic}/{row.diastolic}
-              </Text>
-              <Text style={{ color: 'rgba(255,255,255,0.55)' }}>{row.context}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      <StageLink label="Sleep log" onPress={() => router.push('/health/sleep')} />
     </Stage>
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-  },
-});

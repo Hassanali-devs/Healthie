@@ -1,290 +1,184 @@
 import {
-  conditionCoachLines,
+  COACH_ACTION_TYPES,
+  buildCoachDossier,
+  dietDayAdherence,
   dietDayForWeekday,
   energyBalance,
   exerciseById,
-  journeyById,
-  phaseForWeek,
+  plannedRunOn,
   recipeById,
+  runLabel,
+  scheduledDay,
   suggestDietSwaps,
+  trainingTally,
+  weekOf,
   type CoachContext,
-  type Goal,
+  type DietDay,
   type MealType,
+  type PlanDaySummary,
+  type PlannedRun,
+  type ScheduledDay,
+  type WeeklyDietPlan,
 } from '@flex/fitness-engine';
 import type * as SQLite from 'expo-sqlite';
-import { memoryLinesForCoach, refreshCoachMemory } from './coachMemory';
+import { formatGlucoseLabel } from '@/src/units/prefs';
+import { loadTrainingCalendar } from './calendar';
+import { chatHistory, clockNow } from './coachChat';
+import { loadCoachFacts } from './coachFacts';
+import { memoryLinesForCoach } from './coachMemory';
+import { weekdayIndex } from './dates';
 import {
-  countCompletedSessions,
-  getActiveJourneyEnrollment,
-  getActiveSession,
-  getCurrentDietPlan,
   getDailyAggregate,
-  getDietPlanAdherence,
-  getTargets,
-  latestBp,
-  latestCheckIn,
-  latestGlucose,
-  latestMedCheckIn,
-  latestSleep,
   listCoachCommitments,
   listCoachFollowUpsDue,
   listMeals,
-  listMessages,
-  listSessions,
   listSnaps,
-  refreshDietFollowUps,
-  syncJourneyEnrollmentWeek,
-  waterTotal,
+  seedCoachMemoriesFromProfile,
+  type CoachMessageRow,
+  type MealItem,
   type Profile,
   type StoredPlan,
 } from './db';
-import { currentWeek, todayISO } from './dates';
-import { GOAL_LABEL } from '@/src/ui/cinematic';
 
+/** The hour from which a meal is behind them. */
+const MEAL_OVER: Record<MealType, number> = { Breakfast: 11, Lunch: 16, Snack: 18, Dinner: 23 };
+
+/** Everything the coach gets before answering one message, and the diet plan its cards refer to. */
 export async function buildCoachContext(input: {
   db: SQLite.SQLiteDatabase;
   userId: string;
   message: string;
   profile: Profile | null;
   plan: StoredPlan | null;
-}): Promise<CoachContext> {
-  const { db, userId, message, profile, plan } = input;
-  await refreshCoachMemory(db, profile, message);
+  /** The chat before this message, oldest first. */
+  messages: CoachMessageRow[];
+  /** The coach speaks first; `message` isn't something they wrote. */
+  opening?: boolean;
+}): Promise<{ context: CoachContext; diet: WeeklyDietPlan | null; /** Supplements the coach's cards may offer. */ supplements: string[] }> {
+  const { db, userId, message, profile, plan, messages, opening = false } = input;
+  if (profile) await seedCoachMemoriesFromProfile(db, profile);
 
-  const week = currentWeek();
-  const today = todayISO();
-  await refreshDietFollowUps(db, userId, today);
-  const [
-    completed,
-    meals,
-    checkIn,
-    targets,
-    glucose,
-    bp,
-    sleep,
-    medCheck,
-    water,
-    active,
-    sessions,
-    history,
-    memoryNotes,
-    snaps,
-    journeyEnrollment,
-    dietPlan,
-    dietAdherence,
-    commitments,
-    followUpsDue,
-    stepsAgg,
-    sleepAgg,
-    glucoseAgg,
-  ] = await Promise.all([
-    countCompletedSessions(db, userId, week.from, week.to),
+  const clock = clockNow();
+  const today = clock.localDate;
+  // The calendar holds the plan as it stands, with days moved, swapped or added on the Plan tab.
+  const calendar = await loadTrainingCalendar(db, userId);
+  const week = weekOf(today);
+  const weekDays = week.map((date) => scheduledDay(calendar, date));
+  const thisWeek: StoredPlan | null = plan && { ...plan, plan: { ...plan.plan, days: weekDays.filter((day): day is ScheduledDay => !!day) } };
+  const training = trainingTally(calendar, week);
+  const [facts, meals, snaps, commitments, followUpsDue, memoryNotes, steps, deviceGlucose] = await Promise.all([
+    loadCoachFacts({ db, userId, profile, plan: thisWeek, messages }),
     listMeals(db, userId, today, today),
-    latestCheckIn(db, userId),
-    getTargets(db, userId),
-    latestGlucose(db, userId),
-    latestBp(db, userId),
-    latestSleep(db, userId),
-    latestMedCheckIn(db, userId),
-    waterTotal(db, userId, today),
-    getActiveSession(db, userId),
-    listSessions(db, userId),
-    listMessages(db, userId),
-    memoryLinesForCoach(db, userId),
     listSnaps(db, userId, 8),
-    getActiveJourneyEnrollment(db, userId),
-    getCurrentDietPlan(db, userId),
-    getDietPlanAdherence(db, userId, today),
     listCoachCommitments(db, userId),
     listCoachFollowUpsDue(db, userId),
+    memoryLinesForCoach(db, userId),
     getDailyAggregate(db, userId, today, 'steps'),
-    getDailyAggregate(db, userId, today, 'sleep'),
     getDailyAggregate(db, userId, today, 'blood_glucose'),
   ]);
+  const { person, units, targets, diet, journey } = facts;
+  const dossier = buildCoachDossier(facts, message);
 
-  let activeJourney: CoachContext['activeJourney'] = null;
-  if (journeyEnrollment) {
-    const journey = journeyById(journeyEnrollment.journeyId);
-    if (journey) {
-      const synced = await syncJourneyEnrollmentWeek(db, userId, journeyEnrollment.id, journey.durationWeeks);
-      const enrollment = synced ?? journeyEnrollment;
-      if (enrollment.status === 'active') {
-        const phase = phaseForWeek(journey, enrollment.currentWeek);
-        activeJourney = {
-          id: journey.id,
-          title: journey.title,
-          week: enrollment.currentWeek,
-          durationWeeks: journey.durationWeeks,
-          phaseName: phase?.name ?? null,
-        };
-      }
-    }
-  }
+  const weekday = weekdayIndex(today);
+  const trainingDay = scheduledDay(calendar, today);
+  const dietDay = diet && dietDayForWeekday(diet, weekday);
+  const next = dietDay && nextSlot(dietDay, meals, Number(clock.localTime.slice(0, 2)));
+  const nextRecipe = next && recipeById(next.recipeId);
+  const swap = diet && next && suggestDietSwaps(diet, weekday, next.mealType, { limit: 1 })[0];
 
-  const planned = plan?.plan.days.filter((day) => day.kind === 'training').length ?? 0;
-  const loggedKcal = meals.reduce((sum, meal) => sum + meal.kcal, 0);
-  const proteinG = meals.reduce((sum, meal) => sum + meal.proteinG, 0);
-  const carbsG = meals.reduce((sum, meal) => sum + meal.carbsG, 0);
-  const fatG = meals.reduce((sum, meal) => sum + meal.fatG, 0);
-  const balance = energyBalance({
-    loggedKcal,
-    targetKcal: targets?.kcal ?? null,
-    hideCalories: profile?.hideCalorieTargets || targets?.hideCalories,
+  const eaten = meals.reduce(
+    (sum, meal) => ({ kcal: sum.kcal + meal.kcal, proteinG: sum.proteinG + meal.proteinG, carbsG: sum.carbsG + meal.carbsG, fatG: sum.fatG + meal.fatG }),
+    { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 },
+  );
+  const { status, headline, detail, loggedKcal, targetKcal } = energyBalance({
+    loggedKcal: eaten.kcal,
+    targetKcal: targets.kcal,
+    hideCalories: person.hideCalories,
     mealsLogged: meals.length,
   });
 
-  const weekday = new Date().getDay(); // 0 Sun
-  const planIndex = weekday === 0 ? 6 : weekday - 1;
-  const loggedFoodIds = new Set(meals.map((meal) => meal.foodId));
-  const dietDay = dietPlan ? dietDayForWeekday(dietPlan.plan, planIndex) : null;
-  let suggestedDietSwap: CoachContext['suggestedDietSwap'] = null;
-  if (dietPlan && dietDay) {
-    const unmatched = dietDay.slots.find((slot) => {
-      const recipe = recipeById(slot.recipeId);
-      return !recipe?.items.some((item) => loggedFoodIds.has(item.foodId));
-    });
-    const focusSlot =
-      unmatched ??
-      dietDay.slots.find((slot) => slot.mealType === 'Lunch') ??
-      dietDay.slots[0] ??
-      null;
-    if (focusSlot) {
-      const swap = suggestDietSwaps(dietPlan.plan, planIndex, focusSlot.mealType as MealType, { limit: 1 })[0];
-      const fromRecipe = recipeById(focusSlot.recipeId);
-      if (swap && fromRecipe) {
-        suggestedDietSwap = {
-          weekday: planIndex,
-          mealType: focusSlot.mealType,
-          fromRecipeId: focusSlot.recipeId,
-          fromRecipeName: fromRecipe.name,
-          recipeId: swap.recipeId,
-          recipeName: swap.name,
-          servings: swap.servings,
-        };
-      }
-    }
-  }
-  const todayDay = plan?.plan.days[planIndex] ?? null;
-  const todayPlan = todayDay
-    ? {
-        label: todayDay.label,
-        kind: todayDay.kind,
-        minutes: todayDay.minutes,
-        exerciseNames: todayDay.exerciseIds
-          .map((id) => exerciseById(id)?.name)
-          .filter((name): name is string => Boolean(name)),
-      }
-    : null;
-
-  const weekPlanSummary =
-    plan?.plan.days.map((day) => ({
-      label: day.label,
-      kind: day.kind,
-      minutes: day.minutes,
-      exerciseNames: day.exerciseIds
-        .map((id) => exerciseById(id)?.name)
-        .filter((name): name is string => Boolean(name))
-        .slice(0, 4),
-    })) ?? [];
-
-  const goal = profile?.goal as Goal | null | undefined;
-  const conversationTail = history.slice(-12).map((item) => ({
-    role: (item.role === 'user' ? 'user' : 'coach') as 'user' | 'coach',
-    body: item.body.slice(0, 500),
-  }));
-
   return {
-    message,
-    completedSessionsThisWeek: completed,
-    plannedSessionsThisWeek: planned,
-    mealsLoggedToday: meals.length,
-    latestCheckIn: checkIn ? { energy: checkIn.energy, soreness: checkIn.soreness, stress: checkIn.stress } : null,
-    conditionHints: conditionCoachLines(profile?.conditionIds ?? []),
-    medicationNames: (profile?.medications ?? []).map((item) => item.name),
-    displayName: profile?.displayName,
-    goalLabel: goal ? GOAL_LABEL[goal] : undefined,
-    balance: {
-      status: balance.status,
-      headline: balance.headline,
-      detail: balance.detail,
-      loggedKcal: balance.loggedKcal,
-      targetKcal: balance.targetKcal,
-    },
-    latestGlucoseLabel:
-      glucoseAgg && glucoseAgg.value > 0
-        ? `${Math.round(glucoseAgg.value)} mg/dL`
-        : glucose
-          ? `${Math.round(glucose.mgDl)} mg/dL`
+    diet,
+    supplements: facts.supplements?.allowed ?? [],
+    context: {
+      message,
+      opening,
+      clock,
+      dossier: dossier.sections,
+      history: chatHistory(messages),
+      supportedActions: [...COACH_ACTION_TYPES],
+      path: dossier.path,
+      units,
+      nextMeal: next && nextRecipe ? { mealType: next.mealType, name: nextRecipe.name } : null,
+      completedSessionsThisWeek: training.workouts,
+      plannedSessionsThisWeek: training.planned,
+      runsThisWeek: training.runs,
+      mealsLoggedToday: meals.length,
+      latestCheckIn: facts.checkIns[0] ? { energy: facts.checkIns[0].energy, soreness: facts.checkIns[0].soreness, stress: facts.checkIns[0].stress } : null,
+      conditionHints: person.conditionHints,
+      medicationNames: person.medications,
+      displayName: person.name ?? undefined,
+      goalLabel: person.goalLabel ?? undefined,
+      balance: { status, headline, detail, loggedKcal, targetKcal },
+      latestGlucoseLabel: facts.glucose && formatGlucoseLabel(facts.glucose.mgDl, units.glucoseUnit),
+      latestBpLabel: facts.bp && `${facts.bp.systolic}/${facts.bp.diastolic}`,
+      latestSleepLabel: facts.sleepLabel,
+      latestStepsLabel: steps && steps.value > 0 ? `${Math.round(steps.value).toLocaleString()} today` : null,
+      importedGlucoseLabel: deviceGlucose && deviceGlucose.value > 0 ? formatGlucoseLabel(deviceGlucose.value, units.glucoseUnit) : null,
+      medRhythmToday: facts.medsCheckedToday,
+      experience: person.experience,
+      daysPerWeek: person.daysPerWeek,
+      sessionMinutes: person.sessionMinutes,
+      equipment: person.equipment,
+      limitationTags: person.limitationTags,
+      allergens: person.allergens,
+      dietPattern: person.dietPattern,
+      todayPlan: trainingDay ? daySummary(trainingDay, plannedRunOn(calendar, today)) : null,
+      // Always Monday to Sunday, also in the week a first plan starts.
+      weekPlanSummary: calendar.plans.length
+        ? week.map((date, index): PlanDaySummary => {
+            const day = weekDays[index];
+            return day ? daySummary(day, date < today ? null : plannedRunOn(calendar, date)) : { label: 'Before the plan started', kind: 'rest' };
+          })
+        : [],
+      macrosToday: { proteinG: eaten.proteinG, carbsG: eaten.carbsG, fatG: eaten.fatG, proteinTarget: targets.proteinG },
+      waterMlToday: facts.water.todayMl,
+      activeSessionLabel: facts.activeSessionLabel,
+      recentSessionLabels: facts.sessions.slice(0, 5).map((session) => session.label),
+      activeJourney: journey && { id: journey.id, title: journey.title, week: journey.week, durationWeeks: journey.durationWeeks, phaseName: journey.phase },
+      conversationTail: messages.slice(-12).map((row) => ({ role: row.role === 'user' ? 'user' : 'coach', body: row.body })),
+      memoryNotes,
+      recentSnaps: snaps.map(({ title, kind, verdict, logged, localDate }) => ({ title, kind, verdict, logged, localDate })),
+      hasDietPlan: !!diet,
+      dietPlanSummary: dietDay ? `${facts.plannedMealsDone} of ${dietDay.slots.length} planned meals eaten today` : null,
+      plannedMealSlotsToday: dietDay?.slots.length ?? 0,
+      matchedMealSlotsToday: facts.plannedMealsDone,
+      commitments,
+      followUpsDue,
+      hideCalories: person.hideCalories,
+      suggestedDietSwap:
+        next && nextRecipe && swap
+          ? { weekday, mealType: next.mealType, fromRecipeId: next.recipeId, fromRecipeName: nextRecipe.name, recipeId: swap.recipeId, recipeName: swap.name, servings: swap.servings }
           : null,
-    latestBpLabel: bp ? `${bp.systolic}/${bp.diastolic}` : null,
-    latestSleepLabel:
-      sleepAgg && sleepAgg.value > 0
-        ? `${Math.round(sleepAgg.value * 10) / 10}h`
-        : sleep
-          ? `${sleep.hours}h`
-          : null,
-    latestStepsLabel:
-      stepsAgg && stepsAgg.value > 0 ? `${Math.round(stepsAgg.value).toLocaleString()} today` : null,
-    medRhythmToday: !!medCheck && medCheck.localDate === today,
-    experience: profile?.experience ?? null,
-    daysPerWeek: profile?.daysPerWeek ?? null,
-    sessionMinutes: profile?.sessionMinutes ?? null,
-    equipment: profile?.equipment ?? [],
-    limitationTags: profile?.limitationTags ?? [],
-    allergens: profile?.allergens ?? [],
-    dietPattern: profile?.dietPattern ?? '',
-    todayPlan,
-    weekPlanSummary,
-    macrosToday: {
-      proteinG,
-      carbsG,
-      fatG,
-      proteinTarget: targets?.proteinG ?? null,
     },
-    waterMlToday: water.total,
-    activeSessionLabel: active?.label ?? null,
-    recentSessionLabels: sessions.slice(0, 5).map((item) => item.label),
-    activeJourney,
-    conversationTail,
-    memoryNotes,
-    userSnapshot: {
-      name: profile?.displayName ?? null,
-      goal: goal ? GOAL_LABEL[goal] : null,
-      experience: profile?.experience ?? null,
-      conditions: profile?.conditionIds ?? [],
-      meds: (profile?.medications ?? []).map((item) => item.name),
-      allergens: profile?.allergens ?? [],
-      limitations: profile?.limitationTags ?? [],
-      equipment: profile?.equipment ?? [],
-    },
-    recentSnaps: snaps.map((snap) => {
-      let kcal: number | null = null;
-      try {
-        const parsed = JSON.parse(snap.resultJson) as { kcalRange?: { low?: number; high?: number }; items?: { grams?: number; per100g?: { kcal?: number } }[] };
-        if (parsed.kcalRange?.low != null && parsed.kcalRange?.high != null) {
-          kcal = Math.round((parsed.kcalRange.low + parsed.kcalRange.high) / 2);
-        }
-      } catch {
-        kcal = null;
-      }
-      return {
-        title: snap.title,
-        kind: snap.kind as 'meal' | 'drink' | 'packaged_product' | 'nutrition_label' | 'menu' | 'grocery_shelf' | 'not_food' | 'unclear',
-        verdict: snap.verdict as 'great' | 'ok' | 'caution' | 'avoid',
-        kcal,
-        logged: snap.logged,
-        localDate: snap.localDate,
-      };
-    }),
-    hasDietPlan: !!dietPlan,
-    dietPlanSummary: dietPlan
-      ? `Diet plan v${dietPlan.version} (${dietPlan.weekKey}): today ${dietAdherence.matchedSlots}/${dietAdherence.plannedSlots} slots matched.`
-      : null,
-    plannedMealSlotsToday: dietAdherence.plannedSlots,
-    matchedMealSlotsToday: dietAdherence.matchedSlots,
-    commitments,
-    followUpsDue,
-    hideCalories: !!(profile?.hideCalorieTargets || targets?.hideCalories),
-    suggestedDietSwap,
   };
+}
+
+function daySummary(day: ScheduledDay, run: PlannedRun | null): PlanDaySummary {
+  return {
+    label: run ? `${day.label} + ${runLabel(run)}` : day.label,
+    kind: day.kind,
+    minutes: day.minutes,
+    exerciseNames: day.exerciseIds.flatMap((id) => exerciseById(id)?.name ?? []),
+  };
+}
+
+/** The next planned meal that's still ahead of them and not in the diary. */
+function nextSlot(day: DietDay, meals: MealItem[], hour: number): DietDay['slots'][number] | null {
+  const loggedFoodIds = meals.map((meal) => meal.foodId);
+  const matchedRecipeIds = meals.flatMap((meal) => meal.plannedRecipeId ?? []);
+  const open = day.slots.filter(
+    (slot) => hour < MEAL_OVER[slot.mealType] && dietDayAdherence({ day: { ...day, slots: [slot] }, loggedFoodIds, matchedRecipeIds }).matchedSlots === 0,
+  );
+  return open.sort((a, b) => MEAL_OVER[a.mealType] - MEAL_OVER[b.mealType])[0] ?? null;
 }

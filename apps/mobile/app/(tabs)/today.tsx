@@ -1,16 +1,23 @@
 import {
+  addDays,
+  dietDayForWeekday,
   journeyById,
+  plannedRunOn,
   programById,
   readinessFromCheckIn,
+  recipeById,
   sessionForJourneyWeek,
+  runLabel,
+  scheduledDay,
   sumNutrients,
+  trainingStatus,
   type CoachBrief,
-  type CoachBriefItem,
 } from '@flex/fitness-engine';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import FlexHomeHero, { type HealthStatus } from '@/src/ui/FlexHomeHero';
+import { listSessionCounts, WATER_GOAL_ML, workoutHref } from '@/src/data/calendar';
 import {
   addMedCheckIn,
   getActiveJourneyEnrollment,
@@ -20,10 +27,12 @@ import {
   latestBp,
   latestCheckIn,
   latestGlucose,
+  latestMedCheckIn,
   latestSleep,
   listDailyAggregates,
   listMeals,
   listSessions,
+  logDietSlotAsMeals,
   syncJourneyEnrollmentWeek,
   addWater,
   waterTotal,
@@ -35,11 +44,16 @@ import {
   type SessionRecord,
   type Targets,
 } from '@/src/data/db';
-import { currentWeek, greeting, todayISO, weekdayIndex } from '@/src/data/dates';
+import { currentWeek, formatSleepHours, greeting, todayISO, weekdayIndex } from '@/src/data/dates';
+import { armDefaultNudges } from '@/src/data/notifications';
+import { useUnreadInbox } from '@/src/data/useUnreadInbox';
 import { loadCoachBrief } from '@/src/data/loadCoachBrief';
+import { loadHomeOverview, type HomeOverview } from '@/src/data/loadHomeOverview';
+import { buildTodayTasks, type TodayTask } from '@/src/data/todayTasks';
 import { sense } from '@/src/sense';
 import {
   confirmRestDay,
+  isRestDayConfirmed,
   getGamificationPrefs,
   getStreakSnapshot,
   nextAttainable,
@@ -51,31 +65,31 @@ import { useConnectHealth } from '@/src/health/useConnectHealth';
 import { RunEntryCard } from '@/src/run/components/RunEntryCard';
 import { getActiveRun } from '@/src/run/db';
 import { useApp } from '@/src/state/app';
-import { firstName } from '@/src/ui/cinematic/narrative';
+import { refreshTraining, useTraining } from '@/src/state/training';
+import { formatGlucoseLabel, unitsOf } from '@/src/units/prefs';
+import { firstName, GOAL_LABEL } from '@/src/ui/cinematic/narrative';
 import { SectionHeader } from '@/src/ui/activity/primitives';
 import { TodayActivityCard } from '@/src/ui/activity/TodayActivityCard';
-import { CoachBriefCard } from '@/src/ui/coach/CoachBriefCard';
-import { GuidanceRail } from '@/src/ui/GuidanceRail';
-import { Icon, TabScreen } from '@/src/ui/kit';
+import { TabScreen } from '@/src/ui/kit';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { photos, sessionStill } from '@/src/ui/photos';
+import { mealForNow } from '@/src/ui/food/foodText';
+import { mealStill } from '@/src/ui/food/mealStills';
+import { photos, restStill, sessionStill } from '@/src/ui/photos';
+import { progressPhotos } from '@/src/ui/progress/progressPhotos';
 import { useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
-import { AchievementsRow, HydrationCard, NutritionCard, RecoveryCard, WeeklyActivityCard, WorkoutCard } from '@/src/ui/home/HomeCards';
+import { GoalPathCard, goalPathWorthShowing } from '@/src/ui/home/GoalPathCard';
+import { HydrationCard, NutritionCard, WeeklyActivityCard, WorkoutCard } from '@/src/ui/home/HomeCards';
+import { LeftTodayCard } from '@/src/ui/home/LeftTodayCard';
+import { MomentumStrip } from '@/src/ui/home/MomentumStrip';
+import { TomorrowCard, type TomorrowPlan } from '@/src/ui/home/TomorrowCard';
+import { WeekScorecard } from '@/src/ui/home/WeekScorecard';
 import { YourWeekStrip } from '@/src/ui/YourWeekStrip';
 import { openSession } from '@/src/ui/workout';
 import { refreshHomeWidgets } from '@/src/widgets/sync';
 
 const STEP_GOAL = 10_000;
-const WATER_GOAL_ML = 3000;
 const WEEK_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
-
-function formatSleepHours(hours: number): string {
-  const h = Math.floor(hours);
-  const m = Math.round((hours - h) * 60);
-  if (m <= 0) return `${h}h`;
-  return `${h}h ${m}m`;
-}
 
 function formatSyncStamp(iso: string | null | undefined): string | undefined {
   if (!iso) return undefined;
@@ -98,7 +112,9 @@ export default function Today() {
   const theme = useTheme();
   const { gutter } = useResponsive();
   const { db, account, profile, plan } = useApp();
+  const calendar = useTraining((state) => state.calendar);
   const health = useConnectHealth();
+  const unreadNotifications = useUnreadInbox();
   const { fullSnap } = useLocalSearchParams<{ fullSnap?: string }>();
   const captureScroll = fullSnap === '1' || fullSnap === 'true';
   const contentPad = { paddingHorizontal: gutter };
@@ -107,13 +123,17 @@ export default function Today() {
   const [targets, setTargets] = useState<Targets | null>(null);
   const [active, setActive] = useState<SessionRecord | null>(null);
   const [checkIn, setCheckIn] = useState<CheckInRow | null>(null);
-  const [glucoseLabel, setGlucoseLabel] = useState<string | null>(null);
-  const [bpLabel, setBpLabel] = useState<string | null>(null);
-  const [sleepManual, setSleepManual] = useState<string | null>(null);
+  /** Today's readings only: a reading from another day leaves the log open. */
+  const [glucoseToday, setGlucoseToday] = useState<string | null>(null);
+  const [bpToday, setBpToday] = useState<string | null>(null);
+  const [medsToday, setMedsToday] = useState(false);
+  const [sleepManual, setSleepManual] = useState<{ label: string; localDate: string } | null>(null);
+  const [overview, setOverview] = useState<HomeOverview | null>(null);
+  const [busyTask, setBusyTask] = useState<string | null>(null);
   const [streak, setStreak] = useState<StreakSnapshot | null>(null);
+  const [restConfirmed, setRestConfirmed] = useState(false);
   const [nextBadge, setNextBadge] = useState<AchievementView | null>(null);
   const [streaksVisible, setStreaksVisible] = useState(true);
-  const [weekSessions, setWeekSessions] = useState(0);
   const [completedSessionDates, setCompletedSessionDates] = useState<Set<string>>(() => new Set());
   const [completedSessionByDate, setCompletedSessionByDate] = useState<Map<string, { id: string; label: string }>>(
     () => new Map(),
@@ -124,7 +144,7 @@ export default function Today() {
   const [activeEnergy, setActiveEnergy] = useState<DailyMetricRow | null>(null);
   const [sleepAgg, setSleepAgg] = useState<DailyMetricRow | null>(null);
   const [rhrAgg, setRhrAgg] = useState<DailyMetricRow | null>(null);
-  const [workoutsAgg, setWorkoutsAgg] = useState<DailyMetricRow | null>(null);
+  const [sessionsToday, setSessionsToday] = useState(0);
   const [weekSteps, setWeekSteps] = useState<DailyMetricRow[]>([]);
   const [waterMl, setWaterMl] = useState(0);
   const [selectedDate, setSelectedDate] = useState(todayISO());
@@ -135,48 +155,42 @@ export default function Today() {
   const heroName = firstName(profile?.displayName);
   const isSelectedToday = selectedDate === today;
 
-  const openBriefItem = useCallback(
-    (item: CoachBriefItem) => {
-      const action = item.action;
-      if (!action) return;
-
-      if (item.id === 'meds-important' && db && account) {
-        const statuses: { value: MedCheckInRow['status']; label: string }[] = [
-          { value: 'taken', label: 'Taken as planned' },
-          { value: 'not_today', label: 'Not today' },
-          { value: 'missed', label: 'Missed — will ask clinician' },
-          { value: 'skipped_with_clinician', label: 'Clinician-directed skip' },
-        ];
-        Alert.alert('Meds rhythm check', 'Timing habit only — never dosing advice.', [
-          ...statuses.map((status) => ({
-            text: status.label,
-            onPress: () => {
-              void (async () => {
-                await addMedCheckIn(db, account.id, {
-                  status: status.value,
-                  localDate: todayISO(),
-                  note: 'Rhythm check-in only. No dosing advice.',
-                });
-                void sense.play('success');
-                const next = await loadCoachBrief({ db, userId: account.id, profile, plan });
-                setCoachBrief(next);
-              })();
-            },
-          })),
-          { text: 'Open meds', onPress: () => router.push('/health/meds' as never) },
-          { text: 'Cancel', style: 'cancel' },
-        ]);
-        return;
-      }
-
-      if (action.href) router.push(action.href as never);
+  /** The meds habit check-in. Timing only, never dosing. */
+  const askMedsRhythm = useCallback(
+    (onSaved: () => void) => {
+      if (!db || !account) return;
+      const statuses: { value: MedCheckInRow['status']; label: string }[] = [
+        { value: 'taken', label: 'Taken as planned' },
+        { value: 'not_today', label: 'Not today' },
+        { value: 'missed', label: 'Missed — will ask clinician' },
+        { value: 'skipped_with_clinician', label: 'Clinician-directed skip' },
+      ];
+      Alert.alert('Meds rhythm check', 'Timing habit only — never dosing advice.', [
+        ...statuses.map((status) => ({
+          text: status.label,
+          onPress: () => {
+            void (async () => {
+              await addMedCheckIn(db, account.id, {
+                status: status.value,
+                localDate: todayISO(),
+                note: 'Rhythm check-in only. No dosing advice.',
+              });
+              void sense.play('success');
+              onSaved();
+            })();
+          },
+        })),
+        { text: 'Open meds', onPress: () => router.push('/health/meds' as never) },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
     },
-    [account, db, plan, profile],
+    [account, db],
   );
 
   const load = useCallback(() => {
     if (!db || !account) return;
-    void loadCoachBrief({ db, userId: account.id, profile, plan }).then(setCoachBrief);
+    void refreshTraining(db, account.id);
+    void loadCoachBrief({ db, userId: account.id, profile }).then(setCoachBrief);
     listMeals(db, account.id, today, today).then(setMeals);
     getTargets(db, account.id).then(setTargets);
     getActiveSession(db, account.id).then(setActive);
@@ -195,25 +209,25 @@ export default function Today() {
       setJourneyEnrollment(synced?.status === 'active' ? synced : synced?.status === 'completed' ? null : row);
     });
     latestCheckIn(db, account.id).then(setCheckIn);
+    void loadHomeOverview({ db, userId: account.id, profile, plan }).then(setOverview);
     void (async () => {
+      const glucoseUnit = unitsOf(profile).glucoseUnit;
       const imported = await getDailyAggregate(db, account.id, today, 'blood_glucose');
       if (imported && imported.value > 0) {
-        setGlucoseLabel(`${Math.round(imported.value)} mg/dL`);
+        setGlucoseToday(formatGlucoseLabel(imported.value, glucoseUnit));
         return;
       }
       const row = await latestGlucose(db, account.id);
-      setGlucoseLabel(row ? `${Math.round(row.mgDl)} mg/dL` : null);
+      setGlucoseToday(row && row.localDate === today ? formatGlucoseLabel(row.mgDl, glucoseUnit) : null);
     })();
-    latestBp(db, account.id).then((row) => setBpLabel(row ? `${row.systolic}/${row.diastolic}` : null));
-    latestSleep(db, account.id).then((row) => setSleepManual(row ? formatSleepHours(row.hours) : null));
+    latestBp(db, account.id).then((row) => setBpToday(row && row.localDate === today ? `${row.systolic}/${row.diastolic}` : null));
+    latestMedCheckIn(db, account.id).then((row) => setMedsToday(!!row && row.localDate === today));
+    latestSleep(db, account.id).then((row) => setSleepManual(row ? { label: formatSleepHours(row.hours), localDate: row.localDate } : null));
     getGamificationPrefs(db, account.id).then((prefs) => setStreaksVisible(prefs.streaksVisible));
     getStreakSnapshot(db, account.id).then(setStreak);
     nextAttainable(db, account.id).then(setNextBadge);
+    isRestDayConfirmed(db, account.id, today).then(setRestConfirmed);
     listSessions(db, account.id).then((rows) => {
-      const doneThisWeek = rows.filter(
-        (row) => row.status === 'completed' && row.localDate >= week.from && row.localDate <= week.to,
-      );
-      setWeekSessions(doneThisWeek.length);
       const completed = new Set<string>();
       const byDate = new Map<string, { id: string; label: string }>();
       for (const row of rows) {
@@ -227,7 +241,7 @@ export default function Today() {
     waterTotal(db, account.id, today).then((row) => setWaterMl(row.total));
     getDailyAggregate(db, account.id, today, 'steps').then(setSteps);
     getDailyAggregate(db, account.id, today, 'active_energy').then(setActiveEnergy);
-    getDailyAggregate(db, account.id, today, 'workouts').then(setWorkoutsAgg);
+    listSessionCounts(db, account.id, today, today).then(([row]) => setSessionsToday(Math.round(row?.value ?? 0)));
     listDailyAggregates(db, account.id, week.from, week.to, 'steps').then(setWeekSteps);
     void (async () => {
       const todaySleep = await getDailyAggregate(db, account.id, today, 'sleep');
@@ -256,7 +270,8 @@ export default function Today() {
       load();
       void health.refresh();
       if (db && account) {
-        void refreshHomeWidgets(db, account.id, profile, plan);
+        void armDefaultNudges(db, account.id).catch(() => undefined);
+        void refreshHomeWidgets(db, account.id, profile);
         void hasRequestedHealthAccess(db, account.id).then((ready) => {
           if (!ready) return;
           void runHealthSync(db, account.id).then(() => {
@@ -265,31 +280,36 @@ export default function Today() {
           });
         });
       }
-    }, [load, db, account, profile, plan, health.refresh]),
+    }, [load, db, account, profile, health.refresh]),
   );
 
-  const todayPlanDay = plan?.plan.days[weekdayIndex(today)];
-  const selectedPlanDay = plan?.plan.days[weekdayIndex(selectedDate)];
-  const day = isSelectedToday ? todayPlanDay : selectedPlanDay;
-  const completedForSelected = completedSessionByDate.get(selectedDate) ?? null;
+  const day = calendar ? scheduledDay(calendar, selectedDate) : null;
+  const plannedRun = calendar && plannedRunOn(calendar, today);
+  const dayStatus = calendar ? trainingStatus(calendar, selectedDate) : 'none';
+  const completedForSelected = calendar?.workouts.find((workout) => workout.date === selectedDate) ?? null;
+  const activeDates = useMemo(() => new Set([...(calendar?.workouts ?? []), ...(calendar?.runs ?? [])].map((session) => session.date)), [calendar]);
   const totals = sumNutrients(meals.map((meal) => ({ kcal: meal.kcal, proteinG: meal.proteinG, carbsG: meal.carbsG, fatG: meal.fatG })));
   const hideCalories = profile?.hideCalorieTargets || targets?.hideCalories;
-  const guidance = coachBrief?.cards ?? [];
   const stepsValue = steps ? Math.round(steps.value) : 0;
   const stepsRemaining = Math.max(0, STEP_GOAL - stepsValue);
   const activeKcal = activeEnergy ? Math.round(activeEnergy.value) : 0;
   const sleepLabel =
     sleepAgg && sleepAgg.value > 0
       ? formatSleepHours(sleepAgg.value)
-      : sleepManual;
+      : sleepManual?.label ?? null;
+  /** Last night only, for the list: an older night leaves the sleep log open. */
+  const lastNightSleep =
+    sleepAgg && sleepAgg.value > 0 && sleepAgg.localDate === today
+      ? formatSleepHours(sleepAgg.value)
+      : sleepManual && sleepManual.localDate === today
+        ? sleepManual.label
+        : null;
   const exerciseMin =
     isSelectedToday && active?.status === 'active'
       ? null
       : day?.kind === 'training'
         ? day.minutes
-        : isSelectedToday && workoutsAgg && workoutsAgg.value > 0
-          ? Math.round(workoutsAgg.value) * 30
-          : null;
+        : null;
   const readiness = readinessFromCheckIn(checkIn);
   const recoveryPct = checkInReadinessPct(checkIn);
   const rhrLabel = rhrAgg && rhrAgg.value > 0 ? String(Math.round(rhrAgg.value)) : null;
@@ -306,40 +326,27 @@ export default function Today() {
           : 'disconnected';
 
   const activeJourney = journeyEnrollment ? journeyById(journeyEnrollment.journeyId) : undefined;
-  const journeyWeekSession = useMemo(() => {
-    if (!activeJourney || !journeyEnrollment) return undefined;
-    const pick = sessionForJourneyWeek(activeJourney, journeyEnrollment.currentWeek, weekdayIndex(selectedDate));
-    return pick ? programById(pick.programId) : undefined;
-  }, [activeJourney, journeyEnrollment, selectedDate]);
 
-  const showActiveSession = Boolean(isSelectedToday && active);
+  const showActiveSession = Boolean(active && (isSelectedToday || active.localDate === selectedDate));
+  const toDo = dayStatus === 'planned' || dayStatus === 'missed' ? day : null;
   const workoutTitle = showActiveSession
     ? active!.label || 'Resume workout'
     : completedForSelected
       ? completedForSelected.label || 'Workout done'
-      : day?.kind === 'training'
-        ? day.label
-        : journeyWeekSession?.title ?? 'Recovery day';
-  const workoutMinutes = showActiveSession
-    ? undefined
-    : day?.kind === 'training'
-      ? day.minutes
-      : journeyWeekSession?.minutes;
-  const workoutKcal =
-    day?.kind === 'training'
-      ? Math.round(day.minutes * 8)
-      : journeyWeekSession?.estimatedKcal;
-  const workoutImage = sessionStill(
-    workoutTitle,
-    showActiveSession
-      ? active!.exercises.map((block) => block.exerciseId)
-      : day?.exerciseIds ?? journeyWeekSession?.exerciseIds,
-    profile?.sex,
-  );
+      : toDo
+        ? toDo.label
+        : dayStatus === 'rest'
+          ? 'Recovery day'
+          : 'No workout planned';
+  // Nothing to train, so there is no session to picture: show the athlete resting.
+  const isRestDay = !showActiveSession && !completedForSelected && !toDo;
+  const workoutImage = isRestDay
+    ? restStill(profile?.sex)
+    : sessionStill(workoutTitle, showActiveSession ? active!.exercises.map((block) => block.exerciseId) : day?.exerciseIds, profile?.sex);
   const workoutSectionTitle = isSelectedToday ? 'Today’s Workout' : 'Workout';
   const workoutMeta = [
-    workoutMinutes ? `${workoutMinutes} min` : null,
-    workoutKcal ? `${workoutKcal} kcal` : null,
+    toDo && !showActiveSession ? `${toDo.minutes} min` : null,
+    toDo && !showActiveSession ? `${toDo.kcal} kcal` : null,
     showActiveSession ? 'In progress' : null,
     !showActiveSession && completedForSelected ? 'Completed' : null,
     !isSelectedToday && !completedForSelected && selectedDate > today ? 'Upcoming' : null,
@@ -350,13 +357,11 @@ export default function Today() {
     ? 'Resume Workout'
     : completedForSelected
       ? 'View Session'
-      : isSelectedToday && day?.kind === 'training'
-        ? 'Start Workout'
-        : isSelectedToday
-          ? 'Open Train'
-          : day?.kind === 'training' || journeyWeekSession
-            ? 'View Plan'
-            : 'Open Train';
+      : toDo
+        ? isSelectedToday
+          ? 'Start Workout'
+          : 'View Workout'
+        : 'Open Plan';
 
   const weekBars = useMemo(() => {
     const byDate = new Map(weekSteps.map((row) => [row.localDate, row.value]));
@@ -369,29 +374,22 @@ export default function Today() {
   }, [weekSteps, week.from, today]);
 
   const conditions = (profile?.conditionIds ?? []).filter((id) => id && id !== 'none');
-  const protectiveBits = [
-    glucoseLabel && conditions.some((id) => id.includes('diabetes')) ? `Glucose ${glucoseLabel}` : null,
-    bpLabel && conditions.includes('hypertension') ? `BP ${bpLabel}` : null,
-  ].filter(Boolean) as string[];
 
+  const openPlan = () => router.push({ pathname: '/(tabs)/train', params: { date: selectedDate } });
   const openTodayPlan = () => {
     if (showActiveSession && active) {
       openSession(active.id);
       return;
     }
     if (completedForSelected) {
-      openSession(completedForSelected.id);
+      router.push(`/workout/history/${completedForSelected.id}`);
       return;
     }
-    if (day?.kind === 'training') {
-      router.push(`/workout/template/plan-${day.weekday}`);
+    if (toDo) {
+      router.push(workoutHref(toDo));
       return;
     }
-    if (journeyWeekSession) {
-      router.push(`/workout/program/${journeyWeekSession.id}`);
-      return;
-    }
-    router.push('/(tabs)/train');
+    openPlan();
   };
 
   const quickAddWater = useCallback(async () => {
@@ -399,23 +397,137 @@ export default function Today() {
     await addWater(db, account.id, today, 250);
     const row = await waterTotal(db, account.id, today);
     setWaterMl(row.total);
-    void refreshHomeWidgets(db, account.id, profile, plan);
-  }, [db, account, today, profile, plan]);
+    void refreshHomeWidgets(db, account.id, profile);
+  }, [db, account, today, profile]);
 
   const onSelectWeekDate = useCallback((iso: string) => {
     setSelectedDate(iso);
   }, []);
 
-  // Steps-left lives on the Run card. Keep Priority only for rest / recovery days.
-  const priorityCopy =
-    stepsRemaining > 0 || todayPlanDay?.kind === 'training' || active
-      ? null
-      : {
-          title: 'Recovery focus',
-          body: 'No programmed session today.',
-          cta: 'Log a check-in',
-          href: '/recovery/check-in' as const,
-        };
+  // Only for a day off: the workout card already leads a training day.
+  const isRestToday = !!calendar && trainingStatus(calendar, today) === 'rest';
+
+  /* ── Left today ── */
+  const todayPlanDay = calendar ? scheduledDay(calendar, today) : null;
+  const todayJourneySession = useMemo(() => {
+    if (!activeJourney || !journeyEnrollment) return undefined;
+    const pick = sessionForJourneyWeek(activeJourney, journeyEnrollment.currentWeek, weekdayIndex(today));
+    return pick ? programById(pick.programId) : undefined;
+  }, [activeJourney, journeyEnrollment, today]);
+  const todaySession = completedSessionByDate.get(today) ?? null;
+  const todayWorkout = active
+    ? { title: active.label || 'Workout', minutes: null, done: false, active: true }
+    : todaySession
+      ? { title: todaySession.label || 'Workout', minutes: null, done: true, active: false }
+      : todayPlanDay?.kind === 'training'
+        ? { title: todayPlanDay.label, minutes: todayPlanDay.minutes, done: false, active: false }
+        : todayJourneySession
+          ? { title: todayJourneySession.title, minutes: todayJourneySession.minutes ?? null, done: false, active: false }
+          : null;
+
+  const openTodayWorkout = () => {
+    if (active) openSession(active.id);
+    else if (todaySession) router.push(`/workout/history/${todaySession.id}`);
+    else if (todayPlanDay?.kind === 'training') router.push(workoutHref(todayPlanDay));
+    else if (todayJourneySession) router.push(`/workout/program/${todayJourneySession.id}`);
+    else router.push('/(tabs)/train');
+  };
+
+  const tasks = useMemo(
+    () =>
+      buildTodayTasks({
+        dietDay: overview?.dietPlan ? dietDayForWeekday(overview.dietPlan.plan, weekdayIndex(today)) : null,
+        // Until the plan has loaded, don't ask them to build one.
+        hasDietPlan: overview ? !!overview.dietPlan : true,
+        meals,
+        nowMeal: mealForNow(),
+        workout: todayWorkout,
+        checkIn: { done: checkIn?.localDate === today, readinessPct: recoveryPct, label: checkIn ? readiness.label : null },
+        sleepLabel: lastNightSleep,
+        medicationNames: (profile?.medications ?? []).map((item) => item.name),
+        medsDone: medsToday,
+        glucose: conditions.some((id) => id.includes('diabetes')) ? { label: glucoseToday } : null,
+        bp: conditions.includes('hypertension') ? { label: bpToday } : null,
+        weighIn: profile?.targetWeightKg && overview ? { daysAgo: overview.path.lastWeighInDaysAgo } : null,
+        followUps: (coachBrief?.important ?? []).filter((item) => item.id.startsWith('followup-')).map((item) => item.detail),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [overview, meals, todayWorkout?.title, todayWorkout?.done, todayWorkout?.active, checkIn, recoveryPct, lastNightSleep, profile, medsToday, glucoseToday, bpToday, coachBrief, today],
+  );
+
+  const runTask = useCallback(
+    async (task: TodayTask) => {
+      const { action } = task;
+      if (action.type === 'href') router.push(action.href as never);
+      else if (action.type === 'workout') openTodayWorkout();
+      else if (action.type === 'meds') askMedsRhythm(load);
+      else if (db && account) {
+        setBusyTask(task.id);
+        try {
+          await logDietSlotAsMeals(db, account.id, { localDate: today, mealType: action.mealType, recipeId: action.recipeId, servings: action.servings });
+          void sense.play('success');
+          load();
+          void refreshHomeWidgets(db, account.id, profile);
+        } catch (error) {
+          Alert.alert('Could not log the meal', error instanceof Error ? error.message : 'Try again from the diet plan.');
+        } finally {
+          setBusyTask(null);
+        }
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [db, account, today, profile, plan, load, askMedsRhythm, active, todaySession, todayPlanDay, todayJourneySession],
+  );
+
+  const openTask = (task: TodayTask) => {
+    if (task.action.type === 'log-meal') router.push(`/nutrition/recipes/${task.action.recipeId}`);
+    else void runTask(task);
+  };
+
+  /* ── Tomorrow ── */
+  const tomorrow = useMemo((): { plan: TomorrowPlan; photo: ImageSourcePropType; photoIsMeal: boolean; href: string } | null => {
+    if (!plan && !activeJourney) return null;
+    const iso = addDays(today, 1);
+    const weekday = weekdayIndex(iso);
+    // The calendar has days moved or swapped on the Plan tab; the plan alone doesn't.
+    const planDay = calendar ? scheduledDay(calendar, iso) : plan?.plan.days[weekday];
+    const pick = activeJourney && journeyEnrollment ? sessionForJourneyWeek(activeJourney, journeyEnrollment.currentWeek, weekday) : undefined;
+    const program = planDay?.kind !== 'training' && pick ? programById(pick.programId) : undefined;
+    const training = planDay?.kind === 'training';
+    const rest = !training && !program;
+    const exerciseIds = training ? planDay!.exerciseIds : program?.exerciseIds ?? [];
+    const minutes = training ? planDay!.minutes : program?.minutes;
+    const title = training ? planDay!.label : program?.title ?? 'Rest day';
+    const slot = overview?.dietPlan ? dietDayForWeekday(overview.dietPlan.plan, weekday)?.slots[0] : undefined;
+    const recipe = slot ? recipeById(slot.recipeId) : undefined;
+    const meal = slot && recipe ? { mealType: slot.mealType, name: recipe.name, recipeId: recipe.id } : null;
+    let photo: ImageSourcePropType = rest ? restStill(profile?.sex) : sessionStill(title, exerciseIds, profile?.sex);
+    let photoIsMeal = false;
+    // Never the photo the workout card above already shows.
+    if (photo === workoutImage) {
+      if (meal) {
+        photo = mealStill(meal.recipeId).source;
+        photoIsMeal = true;
+      } else {
+        photo = sessionStill('Mobility', undefined, profile?.sex);
+      }
+    }
+    return {
+      plan: {
+        dayLabel: new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }),
+        title,
+        meta: rest ? 'Recover, walk, eat to the plan.' : [minutes ? `${minutes} min` : null, exerciseIds.length ? `${exerciseIds.length} exercises` : null].filter(Boolean).join(' · '),
+        rest,
+        meal,
+      },
+      photo,
+      photoIsMeal,
+      href: training ? `/workout/template/plan-${planDay!.weekday}` : program ? `/workout/program/${program.id}` : '/(tabs)/train',
+    };
+  }, [plan, calendar, activeJourney, journeyEnrollment, overview, today, profile?.sex, workoutImage]);
+
+  const weightUnit = profile?.weightUnit ?? (profile?.unitSystem === 'imperial' ? 'lb' : 'kg');
+  const stills = progressPhotos(profile?.sex);
 
   const greetLine = `${greeting().replace(/\.$/, '')},`;
 
@@ -423,9 +535,10 @@ export default function Today() {
     <TabScreen autoScroll={captureScroll} flushTop showBrand={false}>
       <FlexHomeHero
         firstName={heroName || undefined}
+        sex={profile?.sex}
         greeting={greetLine}
-        unreadNotifications={false}
-        onNotifications={() => router.push('/settings/notifications')}
+        unreadNotifications={unreadNotifications}
+        onNotifications={() => router.push('/notifications')}
         onProfile={() => router.push('/settings')}
       />
 
@@ -450,11 +563,7 @@ export default function Today() {
               { tone: 'energy', label: 'Active', value: activeKcal ? String(activeKcal) : '—', unit: activeKcal ? 'kcal' : undefined },
               { tone: 'heart', label: 'Resting', value: rhrLabel ?? '—', unit: rhrLabel ? 'bpm' : undefined },
               { tone: 'sleep', label: 'Sleep', value: sleepLabel ?? '—' },
-              exerciseMin != null
-                ? { tone: 'exercise', label: 'Exercise', value: String(exerciseMin), unit: 'min' }
-                : workoutsAgg
-                  ? { tone: 'exercise', label: 'Workouts', value: String(Math.round(workoutsAgg.value)) }
-                  : { tone: 'exercise', label: 'Exercise', value: '—' },
+              { tone: 'exercise', label: 'Exercise', value: sessionsToday ? String(sessionsToday) : '—', unit: sessionsToday ? (sessionsToday === 1 ? 'session' : 'sessions') : undefined },
             ]}
           />
           </View>
@@ -464,66 +573,63 @@ export default function Today() {
           <RunEntryCard
             resume={!!activeRunId}
             stepsRemaining={stepsRemaining}
+            planned={plannedRun && runLabel(plannedRun)}
             onPress={() => router.push(activeRunId ? '/run/active' : '/run')}
           />
         </StaggerItem>
 
-        {priorityCopy ? (
+        {isRestToday ? (
           <StaggerItem index={3}>
-            <SectionHeader title="Priority" />
+            <SectionHeader title="Rest day" />
             <View style={[styles.card, styles.darkCard]}>
               <Text style={{ color: theme.ink, fontSize: 16, fontWeight: '700', lineHeight: 22, marginBottom: 14 }}>
-                {priorityCopy.title} · {priorityCopy.body}
+                {restConfirmed ? 'Rest day confirmed. It counts toward your streak.' : 'Nothing to train today. Confirm it and your streak carries on.'}
               </Text>
               <PressScale
                 accessibilityRole="button"
-                accessibilityLabel={priorityCopy.cta}
-                onPress={() => {
-                  if (priorityCopy.href) router.push(priorityCopy.href as never);
+                accessibilityLabel={restConfirmed ? 'Log a check-in' : 'Confirm rest day'}
+                onPress={async () => {
+                  if (restConfirmed) {
+                    router.push('/recovery/check-in');
+                    return;
+                  }
+                  if (!db || !account) return;
+                  await confirmRestDay(db, account.id, today);
+                  void sense.play('success');
+                  load();
                 }}
-                style={[styles.primaryBtn, { backgroundColor: theme.primary }]}
+                style={[styles.primaryBtn, { backgroundColor: restConfirmed ? theme.surface : theme.primary }]}
               >
-                <Icon name="play" color={theme.onPrimary} size={16} />
-                <Text style={{ color: theme.onPrimary, fontWeight: '800', fontSize: 15, marginLeft: 8 }}>{priorityCopy.cta}</Text>
+                
+                <Text style={{ color: restConfirmed ? theme.ink : theme.onPrimary, fontWeight: '800', fontSize: 15 }}>
+                  {restConfirmed ? 'Log a check-in' : 'Confirm rest day'}
+                </Text>
               </PressScale>
-              {todayPlanDay?.kind !== 'training' && !active ? (
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel="Confirm rest day"
-                  onPress={async () => {
-                    if (!db || !account) return;
-                    await confirmRestDay(db, account.id, today);
-                    load();
-                  }}
-                  style={styles.softLink}
-                >
-                  <Text style={{ color: theme.primary, fontWeight: '700' }}>Confirm rest day</Text>
-                </PressScale>
-              ) : null}
             </View>
           </StaggerItem>
         ) : null}
 
       {/* Week strip + day's workout */}
-      <StaggerItem index={2}>
+      <StaggerItem index={4}>
         <YourWeekStrip
           selectedDate={selectedDate}
           onSelectDate={onSelectWeekDate}
-          completedDates={completedSessionDates}
+          completedDates={activeDates}
         />
-        <SectionHeader title={workoutSectionTitle} action="View plan" onAction={() => router.push('/(tabs)/train')} />
+        <SectionHeader title={workoutSectionTitle} action="View plan" onAction={openPlan} />
         <WorkoutCard
           image={workoutImage}
+          widePhoto={isRestDay}
           title={workoutTitle}
           meta={workoutMeta}
           cta={workoutCta}
-          status={showActiveSession ? 'live' : completedForSelected ? 'done' : !isSelectedToday && selectedDate > today ? 'upcoming' : null}
+          status={showActiveSession ? 'live' : completedForSelected ? 'done' : dayStatus === 'missed' ? 'missed' : selectedDate > today ? 'upcoming' : null}
           onPress={openTodayPlan}
         />
       </StaggerItem>
 
       {/* Nutrition + Hydration */}
-      <StaggerItem index={3}>
+      <StaggerItem index={5}>
         <View style={styles.splitRow}>
           <NutritionCard
             kcal={totals.kcal}
@@ -534,6 +640,7 @@ export default function Today() {
             carbs={{ value: totals.carbsG, target: targets?.carbsG ?? null }}
             fat={{ value: totals.fatG, target: targets?.fatG ?? null }}
             onPress={() => router.push('/(tabs)/fuel')}
+            onLog={() => router.push('/nutrition/search')}
           />
           <HydrationCard
             ml={waterMl}
@@ -546,7 +653,7 @@ export default function Today() {
       </StaggerItem>
 
       {/* Weekly activity */}
-      <StaggerItem index={3}>
+      <StaggerItem index={6}>
         <SectionHeader title="Weekly Activity" action="Progress" onAction={() => router.push('/(tabs)/progress')} />
         <WeeklyActivityCard
           bars={weekBars}
@@ -555,100 +662,65 @@ export default function Today() {
         />
       </StaggerItem>
 
-      {/* Recovery — check-in based, not a medical score */}
-      <StaggerItem index={4}>
-        <SectionHeader title="Recovery" />
-        <RecoveryCard
-          pct={recoveryPct}
-          photo={photos.recovery_hd}
-          status={recoveryPct == null ? 'How do you feel?' : readiness.label.includes('Ready') ? 'Good to train' : 'Train carefully'}
-          note={recoveryPct == null ? '30-second check-in unlocks today’s readiness.' : readiness.note}
-          onPress={() => router.push('/recovery/check-in')}
-        />
+      {/* Left today: the coach's line, then everything still open, each doable from here */}
+      <StaggerItem index={7}>
+        <SectionHeader title="Left today" action="Coach" onAction={() => router.push('/(tabs)/coach')} />
+        <LeftTodayCard tasks={tasks} headline={coachBrief?.headline ?? null} busyId={busyTask} onRun={(task) => void runTask(task)} onOpen={openTask} />
       </StaggerItem>
 
-      {/* Protective vitals when relevant */}
-      {protectiveBits.length ? (
-        <StaggerItem index={4}>
-          <View style={[styles.card, styles.darkCard]}>
-            <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1 }}>YOUR LOGS</Text>
-            <Text style={{ color: theme.ink, fontWeight: '700', marginTop: 8 }}>{protectiveBits.join(' · ')}</Text>
-            <Text style={{ color: theme.muted, fontSize: 12, marginTop: 6, lineHeight: 17 }}>Self-logged · not a diagnosis.</Text>
-          </View>
-        </StaggerItem>
-      ) : null}
-
-      {coachBrief ? (
-        <StaggerItem index={4}>
-          <CoachBriefCard
-            brief={coachBrief}
-            onOpenItem={openBriefItem}
-            onOpenAction={() => {
-              const href = coachBrief.nextAction?.href;
-              if (href) router.push(href as never);
-              else router.push('/(tabs)/coach');
-            }}
-          />
-        </StaggerItem>
-      ) : (
-        <GuidanceRail cards={guidance} title="Protective focus" />
-      )}
-
-      {/* Achievements */}
-      {streaksVisible ? (
-        <StaggerItem index={5}>
-          <SectionHeader title="Achievements" action="All" onAction={() => router.push('/achievements')} />
-          <AchievementsRow
-            tiles={[
-              { tone: 'streak', value: String(streak?.current ?? 0), label: (streak?.current ?? 0) === 1 ? 'Day streak' : 'Day streak', onPress: () => router.push('/achievements') },
-              { tone: 'workouts', value: String(weekSessions), label: 'This week', onPress: () => router.push('/(tabs)/progress') },
-              {
-                tone: 'trophy',
-                value: nextBadge ? `${nextBadge.current}/${nextBadge.target}` : '✓',
-                label: nextBadge?.title ?? 'Weekly goal',
-                progress: nextBadge && nextBadge.target > 0 ? nextBadge.current / nextBadge.target : undefined,
-                onPress: () => router.push('/achievements'),
-              },
-            ]}
+      {/* Your goal: pace, finish date and the biggest lever */}
+      {overview && goalPathWorthShowing(overview.path) ? (
+        <StaggerItem index={8}>
+          <SectionHeader title="Your goal" action="Progress" onAction={() => router.push('/(tabs)/progress')} />
+          <GoalPathCard
+            path={overview.path}
+            goalLabel={profile?.goal ? GOAL_LABEL[profile.goal] : null}
+            unit={weightUnit}
+            photo={stills.body}
+            onOpen={() => router.push('/(tabs)/progress')}
+            onLever={(href) => router.push(href as never)}
           />
         </StaggerItem>
       ) : null}
 
-      {activeJourney && journeyEnrollment ? (
-        <StaggerItem index={5}>
-          <PressScale
-            accessibilityRole="button"
-            onPress={() => router.push(`/workout/journey/${activeJourney.id}`)}
-            style={[styles.card, styles.darkCard]}
-          >
-            <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1.1 }}>YOUR JOURNEY</Text>
-            <Text style={{ color: theme.ink, fontSize: 22, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6, marginTop: 6 }}>{activeJourney.title}</Text>
-            <Text style={{ color: theme.muted, marginTop: 4 }}>
-              Week {journeyEnrollment.currentWeek} of {activeJourney.durationWeeks}
-              {journeyWeekSession ? ` · ${journeyWeekSession.title}` : ''}
-            </Text>
-          </PressScale>
+      {/* This week against the plan */}
+      {overview ? (
+        <StaggerItem index={9}>
+          <WeekScorecard week={overview.week} photo={stills.weekly} onOpen={() => router.push('/progress/weekly')} />
         </StaggerItem>
       ) : null}
+
+      {/* Tomorrow */}
+      {tomorrow ? (
+        <StaggerItem index={10}>
+          <SectionHeader title="Tomorrow" />
+          <TomorrowCard
+            plan={tomorrow.plan}
+            photo={tomorrow.photo}
+            photoIsMeal={tomorrow.photoIsMeal}
+            onPreview={() => router.push(tomorrow.href as never)}
+            onGroceries={() => router.push('/nutrition/groceries')}
+          />
+        </StaggerItem>
+      ) : null}
+
+      {/* Streak, next badge, journey week */}
+      <StaggerItem index={11}>
+        <MomentumStrip
+          streak={streaksVisible ? streak?.current ?? 0 : null}
+          badge={streaksVisible && nextBadge ? { title: nextBadge.title, current: nextBadge.current, target: nextBadge.target } : null}
+          journey={activeJourney && journeyEnrollment ? { title: activeJourney.title, week: journeyEnrollment.currentWeek, weeks: activeJourney.durationWeeks } : null}
+          onStreak={() => router.push('/achievements')}
+          onBadge={() => router.push('/achievements')}
+          onJourney={() => activeJourney && router.push(`/workout/journey/${activeJourney.id}`)}
+        />
+      </StaggerItem>
       </View>
     </TabScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-    marginBottom: 8,
-  },
-  sectionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-    width: '100%',
-  },
   card: {
     borderRadius: 28,
     padding: 16,
@@ -661,44 +733,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.08)',
   },
-  activityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  ringCenter: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statStack: {
-    flex: 1,
-    minWidth: 0,
-    gap: 10,
-  },
-  statRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  statIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  priorityHead: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 14,
-  },
-  priorityIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   primaryBtn: {
     minHeight: 48,
     borderRadius: 24,
@@ -707,96 +741,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginBottom: 4,
   },
-  softLink: {
-    alignSelf: 'center',
-    paddingVertical: 10,
-  },
-  workoutCard: {
-    borderRadius: 28,
-    overflow: 'hidden',
-    marginBottom: 18,
-    width: '100%',
-  },
-  workoutMedia: {
-    width: '100%',
-    height: 168,
-  },
-  workoutBody: {
-    padding: 16,
-  },
   splitRow: {
     flexDirection: 'row',
     gap: 12,
     marginBottom: 18,
     width: '100%',
-  },
-  splitCard: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: 28,
-    padding: 14,
-  },
-  waterTrack: {
-    height: 8,
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginTop: 10,
-    marginBottom: 8,
-  },
-  waterFill: {
-    height: 8,
-    borderRadius: 8,
-  },
-  bottle: {
-    width: '100%',
-    height: 148,
-    marginTop: 2,
-  },
-  weekBars: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    height: 128,
-    paddingTop: 8,
-  },
-  weekCol: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  weekBar: {
-    width: 18,
-    borderRadius: 10,
-  },
-  recoveryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  badge: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  achieveRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 18,
-    width: '100%',
-  },
-  achieveCard: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: 22,
-    padding: 12,
-    alignItems: 'flex-start',
-  },
-  achieveIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
   },
 });

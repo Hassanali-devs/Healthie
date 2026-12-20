@@ -10,7 +10,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { runPhotos } from '@/src/run/assets';
+import { FlexMark } from '@/src/brand';
+import { runPhotosFor } from '@/src/run/assets';
 import {
   CinematicPhoto,
   cine,
@@ -22,24 +23,31 @@ import {
 } from '@/src/run/components/Cinematic';
 import { RunMark } from '@/src/run/components/RunMark';
 import { getActiveRun } from '@/src/run/db';
-import { formatClockHms, formatKm } from '@/src/run/metrics';
+import { formatClockHms, formatDistance } from '@/src/run/metrics';
+import { unitsOf } from '@/src/units/prefs';
 import { useRunStore } from '@/src/run/store';
+import type { RunSession } from '@/src/run/types';
 import { useApp } from '@/src/state/app';
 import { PressScale } from '@/src/ui/motion';
+import { athleteSex } from '@/src/ui/photos';
 
 export default function RunHub() {
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
-  const { db, account } = useApp();
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const { db, account, profile } = useApp();
+  const runPhotos = runPhotosFor(profile?.sex);
+  const unit = unitsOf(profile).distanceUnit;
+  const [activeRun, setActiveRun] = useState<RunSession | null>(null);
   const status = useRunStore((s) => s.status);
+  const liveKind = useRunStore((s) => s.kind);
+  const liveWorkout = useRunStore((s) => s.workout);
   const distanceM = useRunStore((s) => s.distanceM);
   const durationMs = useRunStore((s) => s.durationMs);
 
   const load = useCallback(async () => {
     if (!db || !account) return;
     const active = await getActiveRun(db, account.id);
-    setActiveId(active?.id ?? null);
+    setActiveRun(active);
   }, [db, account]);
 
   useFocusEffect(
@@ -55,10 +63,14 @@ export default function RunHub() {
 
   const heroH = Math.round(Math.min(Math.max(winH * 0.38, 280), 360));
   const cardW = winW - 32;
-  const cardH = Math.round(Math.min(Math.max(winH * 0.22, 168), 200));
+  const cardH = Math.round(Math.min(Math.max(winH * 0.235, 176), 216));
+  // The women's photos sit a little lower in their frames.
+  const drop = athleteSex(profile?.sex) === 'female' ? 0.05 : 0;
   const inMemory = status === 'active' || status === 'paused';
-  const hasLive = !!activeId || inMemory;
+  const hasLive = !!activeRun || inMemory;
   const paused = status === 'paused';
+  const liveIndoor = (inMemory ? liveKind : activeRun?.kind) === 'indoor';
+  const liveName = (inMemory ? liveWorkout : activeRun?.workout)?.name ?? (liveIndoor ? 'Indoor run' : 'Outdoor run');
 
   return (
     <View style={styles.root}>
@@ -69,6 +81,8 @@ export default function RunHub() {
       >
         <View style={{ height: heroH }}>
           <CinematicPhoto source={runPhotos.runnerBack} width={winW} height={heroH} focusY={0.42} />
+          <Vignette id="hubVig" strength={0.5} />
+          {/* Last, so the hero ends in exactly the page colour with no seam above the cards. */}
           <Fade
             id="hubFade"
             stops={[
@@ -78,7 +92,6 @@ export default function RunHub() {
               [1, '#06090A', 1],
             ]}
           />
-          <Vignette id="hubVig" strength={0.5} />
 
           <View style={[styles.heroTop, { paddingTop: insets.top + 8 }]}>
             <PressScale accessibilityRole="button" accessibilityLabel="Back" onPress={back} style={styles.roundBtn}>
@@ -95,7 +108,7 @@ export default function RunHub() {
           </View>
 
           <View style={styles.heroCopy}>
-            <Eyebrow color={cine.soft}>FLEX · Running</Eyebrow>
+            <FlexMark size={36} flush />
             <Text style={styles.brand}>Run</Text>
             <Text style={styles.subtitle}>Outdoor or indoor. Pick one.</Text>
           </View>
@@ -108,12 +121,12 @@ export default function RunHub() {
                 <Glow id="hubLiveGlow" color={paused ? cine.amber : cine.lime} cx={0} cy={0.5} r={0.9} opacity={0.18} />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.liveHint, { color: paused ? cine.amber : cine.lime }]}>
-                    {paused ? 'Paused outdoor run' : 'Outdoor run in progress'}
+                    {paused ? `${liveName} paused` : `${liveName} in progress`}
                   </Text>
                   {inMemory ? (
                     <Text style={styles.liveStats}>
-                      {formatKm(distanceM)}
-                      <Text style={styles.liveUnit}> KM</Text>
+                      {formatDistance(distanceM, unit)}
+                      <Text style={styles.liveUnit}> {unit.toUpperCase()}</Text>
                       <Text style={styles.liveTime}>  ·  {formatClockHms(durationMs)}</Text>
                     </Text>
                   ) : (
@@ -130,25 +143,27 @@ export default function RunHub() {
           <ModePoster
             width={cardW}
             height={cardH}
-            source={runPhotos.runnerBack}
-            focusY={0.4}
+            source={runPhotos.runnerFront}
+            aspect={9 / 16}
+            focusY={0.28 + drop}
             accent={cine.lime}
             title="Outdoor"
-            subtitle="Trail · GPS · route · splits"
-            cta="Start"
-            onPress={() => router.push(hasLive ? '/run/active' : '/run/setup')}
+            subtitle="Easy, hills, intervals and more"
+            cta="Choose"
+            onPress={() => router.push(hasLive ? '/run/active' : '/run/library')}
           />
 
           <ModePoster
             width={cardW}
             height={cardH}
             source={runPhotos.runnerIndoor}
-            focusY={0.45}
+            aspect={3 / 4}
+            focusY={0.32 + drop}
             accent={cine.cyan}
             title="Indoor"
-            subtitle="Treadmill · speed · incline · steps"
-            cta="Start"
-            onPress={() => router.push(hasLive ? '/run/active' : { pathname: '/run/setup', params: { kind: 'indoor' } })}
+            subtitle="Guided treadmill runs and walks"
+            cta="Choose"
+            onPress={() => router.push(hasLive ? '/run/active' : { pathname: '/run/library', params: { kind: 'indoor' } })}
           />
 
           <View style={styles.footerLinks}>
@@ -170,10 +185,12 @@ export default function RunHub() {
   );
 }
 
+/** Photo card for one way to run. The photo keeps to the right, so the runner stays whole and clear of the text. */
 function ModePoster({
   width,
   height,
   source,
+  aspect,
   focusY,
   accent,
   title,
@@ -185,6 +202,8 @@ function ModePoster({
   width: number;
   height: number;
   source: ImageSourcePropType;
+  /** Photo width / height. */
+  aspect: number;
   focusY: number;
   accent: string;
   title: string;
@@ -193,30 +212,36 @@ function ModePoster({
   dimmed?: boolean;
   onPress: () => void;
 }) {
+  // One framing at every screen width: sizing the photo from the card's height keeps the crop the same.
+  const photoW = Math.round(height * 1.3);
   return (
-    <PressScale accessibilityRole="button" sense="commit" onPress={onPress} style={[styles.poster, { height, opacity: dimmed ? 0.92 : 1 }]}>
-      <CinematicPhoto source={source} width={width} height={height} focusY={focusY} opacity={dimmed ? 0.75 : 1} />
-      <Fade
-        id={`posterFade${title}`}
-        direction="horizontal"
-        stops={[
-          [0, '#06090A', 0.92],
-          [0.48, '#06090A', 0.55],
-          [0.82, '#06090A', 0.12],
-          [1, '#06090A', 0.04],
-        ]}
-      />
-      <Fade
-        id={`posterFloor${title}`}
-        stops={[
-          [0, '#06090A', 0],
-          [0.55, '#06090A', 0.1],
-          [1, '#06090A', 0.55],
-        ]}
-      />
-      <View style={[styles.posterEdge, { backgroundColor: accent }]} />
+    <PressScale
+      accessibilityRole="button"
+      sense="commit"
+      onPress={onPress}
+      style={[styles.poster, { height, opacity: dimmed ? 0.92 : 1, borderColor: accent, boxShadow: `0 0 22px ${accent}47` }]}
+    >
+      <View style={[styles.posterPhoto, { width: photoW }]}>
+        <CinematicPhoto source={source} width={photoW} height={height} aspect={aspect} focusY={focusY} opacity={dimmed ? 0.75 : 1} />
+        <Fade
+          id={`posterFade${title}`}
+          direction="horizontal"
+          stops={[
+            [0, '#06090A', 1],
+            [0.1, '#06090A', 0.88],
+            [0.22, '#06090A', 0.54],
+            [0.36, '#06090A', 0.18],
+            [0.5, '#06090A', 0],
+          ]}
+        />
+      </View>
+      {/* Carries the photo's warm light past its left edge, so it blends into the card at any width. */}
+      <Glow id={`posterSpill${title}`} color="#B9783F" cx={1.04 - photoW / width} cy={0.3} r={0.5} opacity={0.34} />
+      {/* Dark only behind the text, so the rest of the photo keeps its light. */}
+      <Glow id={`posterShade${title}`} color="#06090A" cx={0.2} cy={1} r={0.8} opacity={0.95} />
+      <Glow id={`posterGlow${title}`} color={accent} cx={0} cy={1} r={0.9} opacity={0.22} />
       <View style={styles.posterCopy}>
-        <Eyebrow color={accent}>{dimmed ? 'Coming soon' : title === 'Indoor' ? 'No GPS needed' : 'GPS route'}</Eyebrow>
+        {dimmed ? <Eyebrow color={accent}>Coming soon</Eyebrow> : null}
         <Text style={styles.posterTitle}>{title}</Text>
         <Text style={styles.posterSub}>{subtitle}</Text>
       </View>
@@ -261,7 +286,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 16,
   },
   subtitle: { color: cine.soft, fontSize: 15, fontWeight: '600', marginTop: 2 },
-  body: { paddingHorizontal: 16, marginTop: -8, gap: 12 },
+  body: { paddingHorizontal: 16, marginTop: 4, gap: 16 },
   liveCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -284,17 +309,9 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     overflow: 'hidden',
     backgroundColor: '#06090A',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: cine.hairline,
+    borderWidth: 1.5,
   },
-  posterEdge: {
-    position: 'absolute',
-    left: 0,
-    top: 22,
-    bottom: 22,
-    width: 3,
-    borderRadius: 2,
-  },
+  posterPhoto: { position: 'absolute', top: 0, bottom: 0, right: 0 },
   posterCopy: {
     position: 'absolute',
     left: 20,

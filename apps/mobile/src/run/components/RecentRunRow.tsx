@@ -3,12 +3,20 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { PressScale } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
-import { formatDuration, formatKm, formatPace, paceSecPerKm } from '../metrics';
+import { formatDistance, formatDuration, formatPaceFor, paceSecPerKm, paceUnit } from '../metrics';
+import { useApp } from '@/src/state/app';
+import { unitsOf } from '@/src/units/prefs';
 import type { RunPoint, RunSession } from '../types';
+import { RunMark } from './RunMark';
 
 function MiniRoute({ points }: { points: RunPoint[] }) {
   if (points.length < 2) {
-    return <View style={styles.thumbEmpty} />;
+    // Logged by hand, or the route was never recorded.
+    return (
+      <View style={[styles.thumb, { backgroundColor: 'rgba(199,255,50,0.1)' }]}>
+        <RunMark name="run" tone="lime" size={24} />
+      </View>
+    );
   }
   const lats = points.map((p) => p.lat);
   const lngs = points.map((p) => p.lng);
@@ -40,7 +48,7 @@ function IndoorThumb() {
       {Platform.OS === 'ios' ? (
         <SymbolView name="figure.run.treadmill" size={24} tintColor="#45C8EE" weight="semibold" />
       ) : (
-        <Text style={{ color: '#45C8EE', fontWeight: '900', fontSize: 12 }}>INDOOR</Text>
+        <RunMark name="tread" size={24} style={{ tintColor: '#45C8EE' }} />
       )}
     </View>
   );
@@ -56,6 +64,7 @@ export function RecentRunRow({
   onPress: () => void;
 }) {
   const theme = useTheme();
+  const unit = unitsOf(useApp().profile).distanceUnit;
   const pace = paceSecPerKm(run.distanceM, run.durationMs);
   const date = new Date(run.startedAt);
   const dateLabel = Number.isNaN(date.getTime())
@@ -70,9 +79,9 @@ export function RecentRunRow({
           {dateLabel}
           {run.kind === 'indoor' ? <Text style={{ color: '#45C8EE', fontWeight: '800' }}> · Indoor</Text> : null}
         </Text>
-        <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '800', marginTop: 2 }}>{formatKm(run.distanceM)} km</Text>
+        <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '800', marginTop: 2 }}>{formatDistance(run.distanceM, unit)} {unit}</Text>
         <Text style={{ color: theme.muted, fontSize: 12, marginTop: 4 }} numberOfLines={1}>
-          {formatDuration(run.durationMs)} · {formatPace(pace)} /km · {Math.round(run.calories)} kcal
+          {formatDuration(run.durationMs)} · {formatPaceFor(pace, unit)} {paceUnit(unit)} · {Math.round(run.calories)} kcal
         </Text>
       </View>
       <Text style={{ color: theme.muted, fontSize: 22 }}>›</Text>
@@ -97,11 +106,5 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  thumbEmpty: {
-    width: 64,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: '#0E0E0E',
   },
 });

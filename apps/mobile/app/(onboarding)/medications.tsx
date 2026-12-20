@@ -57,7 +57,7 @@ export default function MedicationsScreen() {
     });
     await refresh();
     if (profile?.onboardingComplete) {
-      router.back();
+      leaveStage();
       return;
     }
     router.push('/(onboarding)/goal');
@@ -66,6 +66,7 @@ export default function MedicationsScreen() {
   return (
     <Stage
       photo={intake.backdrop('medications', story)}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}

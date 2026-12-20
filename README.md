@@ -46,7 +46,7 @@ Hosted API: `https://flex-api-one.vercel.app` (redeploy with `pnpm --filter @fle
 - Food search on labeled approximate fixtures, servings, diary totals, water, and custom foods
 - Snap vision (when API keys + API URL are configured), auto-log, coach remarks, Snap gallery
 - Weight, measurements, weekly coverage from real logs, and check-ins
-- Coach replies and plan proposals that do nothing until you apply them
+- A coach that talks like a person (Claude, once you allow it), knows your plan and logs, can search the web on the server, logs things and sets reminders from the chat, and changes your plan only after you review and apply it
 
 ## What is not done
 

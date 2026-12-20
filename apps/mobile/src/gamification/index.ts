@@ -1,9 +1,11 @@
 export { refreshGamification, listAchievementViews, getAchievementView, nextAttainable, consumeCelebrations } from './evaluate';
 export {
   confirmRestDay,
+  isRestDayConfirmed,
   logMovementDay,
   saveRecipeEvent,
   completeBehaviorGoal,
+  isBehaviorGoalDone,
   confirmMealPlanWeek,
   markWeeklyReportViewed,
   markWeekPlanCompleted,

@@ -5,44 +5,47 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { deleteMeal, listMeals, type MealItem } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
+import { useLogDate } from '@/src/state/useLogDate';
+import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { Stage, StageCTA, leaveStage } from '@/src/ui/cinematic';
-import { LivingPhoto } from '@/src/ui/media';
+import { FoodThumb } from '@/src/ui/food/FoodThumb';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { mealPhoto } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
 
 export default function Diary() {
   const theme = useTheme();
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
+  const massUnit = unitsOf(profile).massUnit;
+  const hideKcal = !!profile?.hideCalorieTargets;
   const [meals, setMeals] = useState<MealItem[]>([]);
+  const { past, dated } = useLogDate();
+  const date = past ?? todayISO();
   const load = useCallback(() => {
     if (!db || !account) return;
-    const today = todayISO();
-    listMeals(db, account.id, today, today).then(setMeals);
-  }, [db, account]);
+    listMeals(db, account.id, date, date).then(setMeals);
+  }, [db, account, date]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
   const totals = sumNutrients(meals.map((meal) => ({ kcal: meal.kcal, proteinG: meal.proteinG, carbsG: meal.carbsG, fatG: meal.fatG })));
 
   return (
     <Stage
       photo="meal_bowl"
-      chapters={[
-        { id: 'capture', label: 'Capture' },
-        { id: 'confirm', label: 'Confirm' },
-      ]}
-      active={1}
+      chapters={[{ id: 'diary', label: 'Diary' }]}
+      active={0}
       copy={{
         key: `diary-${meals.length}-${totals.kcal}`,
-        eyebrow: 'Diary',
-        title: meals.length ? `*${totals.kcal}* kcal today` : 'Diary is *empty*',
+        eyebrow: dated('Diary'),
+        title: meals.length ? `*${hideKcal ? meals.length : totals.kcal}* ${hideKcal ? 'logged' : 'kcal'}${past ? '' : ' today'}` : 'Diary is *empty*',
         subtitle: meals.length
           ? `${meals.length} entr${meals.length === 1 ? 'y' : 'ies'} · P ${Math.round(totals.proteinG)} · C ${Math.round(totals.carbsG)} · F ${Math.round(totals.fatG)}`
-          : 'Confirmed meals for today live here.',
+          : past
+            ? 'No meals were logged on this day.'
+            : 'Confirmed meals for today live here.',
       }}
       onBack={leaveStage}
-      footer={<StageCTA id="add" label="Add food" onPress={() => router.push('/nutrition/search')} />}
+      footer={<StageCTA id="add" label="Add food" onPress={() => router.push({ pathname: '/nutrition/search', params: past ? { date: past } : {} })} />}
     >
-      {meals.length === 0 ? (
+      {meals.length === 0 && !past ? (
         <View style={styles.emptyBox}>
           <Text style={styles.empty}>Snap a plate or search a food to fill today.</Text>
         </View>
@@ -51,13 +54,13 @@ export default function Diary() {
       {meals.map((meal, index) => (
         <StaggerItem key={meal.id} index={index}>
           <View style={styles.row}>
-            <LivingPhoto source={mealPhoto(meal.foodName)} style={styles.still} intensity={0.25} />
+            <FoodThumb name={meal.foodName} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.name} numberOfLines={1}>
                 {meal.foodName}
               </Text>
               <Text style={styles.meta}>
-                {meal.mealType} · {meal.grams} g · {meal.kcal} kcal
+                {meal.mealType} · {formatFoodMass(meal.grams, massUnit)}{hideKcal ? '' : ` · ${meal.kcal} kcal`}
               </Text>
             </View>
             <PressScale
@@ -110,7 +113,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.1)',
   },
-  still: { width: 56, height: 56, borderRadius: 16, overflow: 'hidden' },
   name: { color: '#FFFFFF', fontWeight: '800', fontSize: 16, letterSpacing: -0.2 },
   meta: { color: 'rgba(255,255,255,0.55)', marginTop: 4, fontSize: 13, fontVariant: ['tabular-nums'] },
   remove: {
