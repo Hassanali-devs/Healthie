@@ -493,6 +493,34 @@ export async function correctIndoorDistance(db: Db, runId: string, distanceM: nu
   return getRunDetail(db, runId);
 }
 
+/** A run done without FLEX: distance and time only. `at` is when it's filed under. */
+export async function addManualRun(
+  db: Db,
+  userId: string,
+  input: { meters: number; durationMs: number; title: string; localDate: string; at: string },
+): Promise<string> {
+  const id = createId();
+  await db.runAsync(
+    `INSERT INTO run_sessions (
+      id, user_id, status, goal_kind, goal_value, audio_cues, pace_goal_sec_per_km, route_visible,
+      started_at, finished_at, paused_ms, local_date, distance_m, duration_ms, calories, steps,
+      avg_hr, elev_gain_m, sync_state, title, created_at, updated_at
+    ) VALUES (?, ?, 'finished', 'open', NULL, 0, NULL, 0, ?, ?, 0, ?, ?, ?, ?, 0, NULL, 0, 'skipped', ?, ?, ?)`,
+    id,
+    userId,
+    input.at,
+    input.at,
+    input.localDate,
+    Math.round(input.meters),
+    input.durationMs,
+    Math.round((input.meters / 1000) * 65),
+    input.title,
+    input.at,
+    input.at,
+  );
+  return id;
+}
+
 export async function discardRunSession(db: Db, runId: string): Promise<void> {
   await db.runAsync(
     `UPDATE run_sessions SET status = 'discarded', updated_at = ? WHERE id = ?`,

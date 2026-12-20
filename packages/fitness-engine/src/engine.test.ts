@@ -6,7 +6,6 @@ import {
   buildWeeklyInsight,
   buildWeeklyPlan,
   coachConversation,
-  coachReply,
   conditionCoachLines,
   dailyGuidance,
   dietDayAdherence,
@@ -374,7 +373,7 @@ describe('insights and coach', () => {
   });
 
   it('refuses a workout for urgent symptoms and cites only supplied logs', () => {
-    const urgent = coachReply({
+    const urgent = coachConversation({
       message: 'I have chest pain',
       completedSessionsThisWeek: 1,
       plannedSessionsThisWeek: 4,
@@ -383,7 +382,7 @@ describe('insights and coach', () => {
     });
     expect(urgent.safety.level).toBe('urgent');
     expect(urgent.proposedActions).toHaveLength(0);
-    const normal = coachReply({
+    const normal = coachConversation({
       message: 'What should I know today?',
       completedSessionsThisWeek: 1,
       plannedSessionsThisWeek: 4,
@@ -503,6 +502,79 @@ describe('diet plan and coach brief', () => {
     expect(brief.wrong.some((item) => item.id === 'no-diet-plan')).toBe(true);
     expect(brief.wrong.find((item) => item.id === 'no-diet-plan')?.action?.href).toContain('meal-plan');
     expect(brief.cards[0]?.href).toContain('meal-plan');
+  });
+
+  it('only calls someone behind when a planned day has gone by', () => {
+    const week = {
+      hasDietPlan: true,
+      hasTrainingPlan: true,
+      todayTraining: true,
+      todaySessionStarted: false,
+      mealsLoggedToday: 1,
+      plannedMealSlotsToday: 4,
+      matchedMealSlotsToday: 1,
+      completedSessionsThisWeek: 0,
+      plannedSessionsThisWeek: 4,
+    };
+    const monday = buildCoachBrief({ ...week, sessionsDueBeforeToday: 0, hour: 10 });
+    expect(monday.wrong.map((item) => item.id)).toEqual(['session-pending']);
+    expect(monday.onTrack.map((item) => item.id)).toContain('meals-ok');
+    const thursday = buildCoachBrief({ ...week, sessionsDueBeforeToday: 2, hour: 18 });
+    expect(thursday.wrong.map((item) => item.id)).toEqual(['meals-gap', 'session-pending', 'week-train-gap']);
+  });
+
+  it('leaves food and training alone in the small hours', () => {
+    const brief = buildCoachBrief({
+      hasDietPlan: true,
+      hasTrainingPlan: true,
+      todayTraining: true,
+      todaySessionStarted: false,
+      mealsLoggedToday: 0,
+      plannedMealSlotsToday: 4,
+      matchedMealSlotsToday: 0,
+      hideCalories: true,
+      completedSessionsThisWeek: 0,
+      plannedSessionsThisWeek: 4,
+      sessionsDueBeforeToday: 0,
+      medicationNames: ['Metformin'],
+      hour: 1,
+    });
+    expect([...brief.wrong, ...brief.important, ...brief.onTrack]).toEqual([]);
+    expect(brief.nextAction).toBeNull();
+    expect(brief.headline).toMatch(/sleep/);
+  });
+
+  it('asks in the brief the way a person would, and never asks twice', () => {
+    for (const hour of [8, 13, 19, 22]) {
+      for (const mealsLoggedToday of [0, 2]) {
+        for (const matchedMealSlotsToday of [0, 1]) {
+          const brief = buildCoachBrief({
+            hasDietPlan: true,
+            hasTrainingPlan: true,
+            todayTraining: true,
+            todaySessionStarted: false,
+            mealsLoggedToday,
+            plannedMealSlotsToday: 4,
+            matchedMealSlotsToday: Math.min(matchedMealSlotsToday, mealsLoggedToday),
+            proteinG: 20,
+            proteinTarget: 140,
+            hideCalories: mealsLoggedToday === 0,
+            completedSessionsThisWeek: 1,
+            plannedSessionsThisWeek: 4,
+            sessionsDueBeforeToday: 2,
+            medicationNames: ['Metformin'],
+            conditionIds: ['type2_diabetes'],
+            hour,
+          });
+          const rows = [...brief.wrong, ...brief.important, ...brief.onTrack];
+          const titles = [brief.headline, brief.nextAction!.title, ...rows.map((item) => item.title)];
+          expect(new Set(titles).size, titles.join(' | ')).toBe(titles.length);
+          expect([...titles, ...rows.map((item) => item.detail), ...brief.cards.flatMap((card) => [card.title, card.body])].join(' ')).not.toMatch(
+            /adherence|slot|committed|diary|on file|lifestyle context|never dosing|—/i,
+          );
+        }
+      }
+    }
   });
 
   it('attaches direct actions to meals, session, and meds brief rows', () => {

@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { Icon } from './kit';
 import { LivingPhoto } from './media';
@@ -12,7 +12,6 @@ type HeroCardProps = {
   subtitle: string;
   minutes: number;
   level?: string;
-  levelIcon?: ComponentProps<typeof Icon>['name'];
   /** Leave out when no photo shows what the title says; the copy then takes the full width. */
   image?: ImageSourcePropType;
   onPress?: () => void;
@@ -23,7 +22,7 @@ type HeroCardProps = {
  * True split layout: text column + photo column.
  * Photo never overlays copy. Title wraps inside the green zone only.
  */
-export function HeroCard({ title, subtitle, minutes, level, levelIcon = 'train', image, onPress, accent = true }: HeroCardProps) {
+export function HeroCard({ title, subtitle, minutes, level, image, onPress, accent = true }: HeroCardProps) {
   const theme = useTheme();
   const { isPhone, isTablet } = useResponsive();
   const height = isPhone ? 196 : isTablet ? 216 : 236;
@@ -96,7 +95,7 @@ export function HeroCard({ title, subtitle, minutes, level, levelIcon = 'train',
               maxWidth: '100%',
             }}
           >
-            <Icon name={levelIcon} color={chipColor} size={16} />
+            <Icon name="train" color={chipColor} size={16} />
             <Text style={{ color: chipColor, fontWeight: '700', fontSize: 12 }} numberOfLines={1}>{level}</Text>
           </View>
         ) : (
@@ -115,7 +114,7 @@ export function HeroCard({ title, subtitle, minutes, level, levelIcon = 'train',
             backgroundColor: accent ? 'rgba(0,0,0,0.08)' : theme.cardMuted,
           }}
         >
-          <LivingPhoto source={image} style={{ width: '100%', height: '100%' }} intensity={0.85} />
+          <LivingPhoto source={image} style={{ width: '100%', height: '100%' }} intensity={0.85} focusY={stillFocus(image)} />
         </View>
       ) : null}
     </View>

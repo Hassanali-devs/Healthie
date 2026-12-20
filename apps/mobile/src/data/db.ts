@@ -29,6 +29,7 @@ import {
 } from '@flex/fitness-engine';
 import * as SQLite from 'expo-sqlite';
 import { createId } from './auth';
+import type { CoachMessageMeta, CoachUndo } from './coachChat';
 import { currentWeek, readableWeekKeys } from './dates';
 
 export type Account = { id: string; email: string; verified: boolean };
@@ -88,6 +89,7 @@ export type MealItem = FoodRow extends never ? never : {
   fatG: number;
   snapId?: string | null;
   plannedRecipeId?: string | null;
+  createdAt?: string;
 };
 
 export type SnapRow = {
@@ -453,12 +455,24 @@ CREATE TABLE IF NOT EXISTS daily_metric_aggregates (
 );
 CREATE TABLE IF NOT EXISTS notification_prefs (
   user_id TEXT PRIMARY KEY,
-  workouts INTEGER NOT NULL DEFAULT 0,
-  meals INTEGER NOT NULL DEFAULT 0,
-  health INTEGER NOT NULL DEFAULT 0,
+  workouts INTEGER NOT NULL DEFAULT 1,
+  meals INTEGER NOT NULL DEFAULT 1,
+  health INTEGER NOT NULL DEFAULT 1,
   quiet_start TEXT,
   quiet_end TEXT,
   permission TEXT NOT NULL DEFAULT 'notRequested'
+);
+CREATE TABLE IF NOT EXISTS inbox_nudges (
+  user_id TEXT NOT NULL,
+  nudge_id TEXT NOT NULL,
+  local_date TEXT NOT NULL,
+  sent_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, nudge_id, local_date)
+);
+CREATE TABLE IF NOT EXISTS inbox_state (
+  user_id TEXT PRIMARY KEY,
+  synced_at TEXT NOT NULL,
+  seen_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS feedback_prefs (
   user_id TEXT PRIMARY KEY,
@@ -676,7 +690,7 @@ async function ensureProfileColumns(db: Db): Promise<void> {
   const nudgeCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(notification_prefs)');
   const nudgeNames = new Set(nudgeCols.map((col) => col.name));
   if (!nudgeNames.has('health')) {
-    await db.runAsync(`ALTER TABLE notification_prefs ADD COLUMN health INTEGER NOT NULL DEFAULT 0`);
+    await db.runAsync(`ALTER TABLE notification_prefs ADD COLUMN health INTEGER NOT NULL DEFAULT 1`);
   }
   const feedbackCols = await db.getAllAsync<{ name: string }>('PRAGMA table_info(feedback_prefs)');
   const feedbackNames = new Set(feedbackCols.map((col) => col.name));
@@ -718,6 +732,9 @@ async function ensureCoachMessageColumns(db: Db): Promise<void> {
   }
   if (!names.has('duration_ms')) {
     await db.runAsync('ALTER TABLE coach_messages ADD COLUMN duration_ms INTEGER');
+  }
+  if (!names.has('meta_json')) {
+    await db.runAsync('ALTER TABLE coach_messages ADD COLUMN meta_json TEXT');
   }
 }
 
@@ -1068,6 +1085,18 @@ export async function getCurrentPlan(db: Db, userId: string): Promise<StoredPlan
   return { id: row.id, version: row.version, status: row.status, rationale: row.rationale, acceptedAt: row.accepted_at, plan: json<WeeklyPlan>(row.schedule_json, { version: 1, days: [], rationale: '' }) };
 }
 
+/** An earlier version of a plan, for putting it back. */
+export async function planVersion<Plan extends WeeklyPlan | WeeklyDietPlan>(db: Db, userId: string, table: 'plans' | 'diet_plans', id: string): Promise<Plan | null> {
+  const row = await db.getFirstAsync<{ schedule_json: string }>(`SELECT schedule_json FROM ${table} WHERE user_id = ? AND id = ?`, userId, id);
+  return row ? json<Plan | null>(row.schedule_json, null) : null;
+}
+
+/** When they accepted their first plan, which is the day they started. */
+export async function firstPlanAcceptedAt(db: Db, userId: string): Promise<string | null> {
+  const row = await db.getFirstAsync<{ at: string | null }>('SELECT MIN(accepted_at) AS at FROM plans WHERE user_id = ?', userId);
+  return row?.at ?? null;
+}
+
 export type StoredDietPlan = {
   id: string;
   version: number;
@@ -1114,7 +1143,7 @@ export async function acceptDietPlan(
   await upsertCoachMemory(db, userId, {
     kind: 'follow_up',
     key: 'follow_up_diet_log',
-    value: 'Log today’s planned meals against the accepted diet plan.',
+    value: 'Today’s planned meals still need logging.',
     source: 'system',
   });
   const stored: StoredDietPlan = {
@@ -1236,12 +1265,13 @@ export async function logDietSlotAsMeals(
   db: Db,
   userId: string,
   input: { localDate: string; mealType: MealType; recipeId: string; servings: number },
-): Promise<void> {
+): Promise<string[]> {
   const recipe = recipeById(input.recipeId);
   if (!recipe) throw new Error('Recipe not found.');
   const scaled = scaleRecipe(recipe, input.servings);
+  const ids: string[] = [];
   for (const item of scaled.items) {
-    await addMeal(db, userId, {
+    const id = await addMeal(db, userId, {
       localDate: input.localDate,
       mealType: input.mealType,
       food: {
@@ -1257,8 +1287,10 @@ export async function logDietSlotAsMeals(
       nutrients: item.nutrients,
       plannedRecipeId: input.recipeId,
     });
+    ids.push(id);
   }
   await refreshDietFollowUps(db, userId, input.localDate);
+  return ids;
 }
 
 export async function deleteCoachMemoryByKey(db: Db, userId: string, key: string): Promise<void> {
@@ -1288,7 +1320,7 @@ export async function refreshDietFollowUps(db: Db, userId: string, localDate: st
     await upsertCoachMemory(db, userId, {
       kind: 'follow_up',
       key: 'follow_up_diet_log',
-      value: `Diet plan: ${adherence.matchedSlots}/${adherence.plannedSlots} planned slots matched today — close the gap.`,
+      value: `${adherence.matchedSlots} of ${adherence.plannedSlots} planned meals logged today.`,
       source: 'system',
     });
   }
@@ -1315,14 +1347,16 @@ export async function recordCoachCommitment(
   });
 }
 
+/** Promises they made to the coach. The app's own records of accepted plans aren't promises. */
 export async function listCoachCommitments(db: Db, userId: string): Promise<string[]> {
   const rows = await listCoachMemories(db, userId, 60);
-  return rows.filter((row) => row.kind === 'commitment').map((row) => row.value).slice(0, 8);
+  return rows.filter((row) => row.kind === 'commitment' && row.source !== 'system').map((row) => row.value).slice(0, 8);
 }
 
+/** What the coach wants to ask about later. The app's own meal count isn't one of them. */
 export async function listCoachFollowUpsDue(db: Db, userId: string): Promise<string[]> {
   const rows = await listCoachMemories(db, userId, 60);
-  return rows.filter((row) => row.kind === 'follow_up').map((row) => row.value).slice(0, 8);
+  return rows.filter((row) => row.kind === 'follow_up' && row.source !== 'system').map((row) => row.value).slice(0, 8);
 }
 
 export type JourneyEnrollment = {
@@ -1680,6 +1714,97 @@ export async function discardSession(db: Db, sessionId: string): Promise<void> {
   await db.runAsync(`UPDATE workout_sessions SET status = 'discarded', finished_at = ?, rest_deadline = NULL WHERE id = ?`, nowIso(), sessionId);
 }
 
+/** A workout that already happened, with every set done. `at` is when it's filed under. */
+export async function addCompletedSession(
+  db: Db,
+  userId: string,
+  input: { label: string; localDate: string; at: string; exercises: { exerciseId: string; sets: number; reps: number; kg: number }[] },
+): Promise<string> {
+  const sessionId = createId();
+  // "Bench 3 × 8 at 60, then 1 × 5 at 70" is one exercise with four sets.
+  const blocks = new Map<string, { reps: number; kg: number }[]>();
+  for (const group of input.exercises) {
+    const sets = blocks.get(group.exerciseId) ?? [];
+    for (let index = 0; index < group.sets; index += 1) sets.push({ reps: group.reps, kg: group.kg });
+    blocks.set(group.exerciseId, sets);
+  }
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      `INSERT INTO workout_sessions (id, user_id, label, status, started_at, finished_at, local_date, rest_deadline) VALUES (?, ?, ?, 'completed', ?, ?, ?, NULL)`,
+      sessionId,
+      userId,
+      input.label,
+      input.at,
+      input.at,
+      input.localDate,
+    );
+    let position = 0;
+    for (const [exerciseId, sets] of blocks) {
+      const exercise = exerciseById(exerciseId);
+      if (!exercise) throw new Error('That exercise is not in the catalog.');
+      const blockId = createId();
+      await db.runAsync(
+        'INSERT INTO session_exercises (id, session_id, exercise_id, position, target_sets, rep_low, rep_high, rest_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        blockId,
+        sessionId,
+        exerciseId,
+        position,
+        sets.length,
+        exercise.repLow,
+        exercise.repHigh,
+        exercise.restSeconds,
+      );
+      position += 1;
+      for (const [index, set] of sets.entries()) {
+        await db.runAsync(
+          'INSERT INTO workout_sets (id, session_exercise_id, set_index, weight_kg, reps, completed_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          createId(),
+          blockId,
+          index + 1,
+          set.kg,
+          set.reps,
+          input.at,
+          input.at,
+        );
+      }
+    }
+  });
+  await bumpGamification(db, userId);
+  return sessionId;
+}
+
+/** Finished workouts with every set that was done, newest first. One query, so months of history stay quick. */
+export async function listFinishedWorkouts(
+  db: Db,
+  userId: string,
+  from: string,
+): Promise<{ id: string; localDate: string; label: string; exercises: { exerciseId: string; sets: { kg: number; reps: number }[] }[] }[]> {
+  const rows = await db.getAllAsync<{ id: string; local_date: string; label: string; exercise_id: string | null; weight_kg: number | null; reps: number | null }>(
+    `SELECT s.id, s.local_date, s.label, se.exercise_id, ws.weight_kg, ws.reps
+     FROM workout_sessions s
+     LEFT JOIN session_exercises se ON se.session_id = s.id
+     LEFT JOIN workout_sets ws ON ws.session_exercise_id = se.id AND ws.completed_at IS NOT NULL
+     WHERE s.user_id = ? AND s.status = 'completed' AND s.local_date >= ?
+     ORDER BY s.local_date DESC, s.started_at DESC, s.id, se.position, ws.set_index`,
+    userId,
+    from,
+  );
+  const sessions = new Map<string, { id: string; localDate: string; label: string; exercises: { exerciseId: string; sets: { kg: number; reps: number }[] }[] }>();
+  for (const row of rows) {
+    const session = sessions.get(row.id) ?? { id: row.id, localDate: row.local_date, label: row.label, exercises: [] };
+    sessions.set(row.id, session);
+    // An exercise nobody did a set of wasn't part of the workout.
+    if (!row.exercise_id || !row.reps) continue;
+    let exercise = session.exercises.find((item) => item.exerciseId === row.exercise_id);
+    if (!exercise) {
+      exercise = { exerciseId: row.exercise_id, sets: [] };
+      session.exercises.push(exercise);
+    }
+    exercise.sets.push({ kg: row.weight_kg ?? 0, reps: row.reps });
+  }
+  return [...sessions.values()];
+}
+
 export async function listSessions(db: Db, userId: string): Promise<{ id: string; label: string; status: string; localDate: string; finishedAt: string | null }[]> {
   const rows = await db.getAllAsync<{ id: string; label: string; status: string; local_date: string; finished_at: string | null }>(
     `SELECT id, label, status, local_date, finished_at FROM workout_sessions WHERE user_id = ? AND status != 'discarded' ORDER BY local_date DESC, started_at DESC`,
@@ -1827,9 +1952,10 @@ export async function listMeals(db: Db, userId: string, from: string, to: string
       fat_g: number;
       snap_id?: string | null;
       planned_recipe_id?: string | null;
+      created_at: string;
     }
   >(
-    'SELECT id, local_date, meal_type, food_id, food_name, grams, kcal, protein_g, carbs_g, fat_g, snap_id, planned_recipe_id FROM meal_items WHERE user_id = ? AND local_date >= ? AND local_date <= ? ORDER BY created_at',
+    'SELECT id, local_date, meal_type, food_id, food_name, grams, kcal, protein_g, carbs_g, fat_g, snap_id, planned_recipe_id, created_at FROM meal_items WHERE user_id = ? AND local_date >= ? AND local_date <= ? ORDER BY created_at',
     userId,
     from,
     to,
@@ -1847,6 +1973,7 @@ export async function listMeals(db: Db, userId: string, from: string, to: string
     fatG: row.fat_g,
     snapId: row.snap_id ?? null,
     plannedRecipeId: row.planned_recipe_id ?? null,
+    createdAt: row.created_at,
   }));
 }
 
@@ -1855,35 +1982,34 @@ export async function deleteMealsForSnap(db: Db, userId: string, snapId: string)
   await bumpGamification(db, userId);
 }
 
+const ESTIMATED_FOODS = {
+  snap: { source: 'snap-estimate', note: 'Estimated from a Snap photo. Not a verified database record.' },
+  coach: { source: 'coach-estimate', note: 'Estimated from what you told your coach. Not a verified database record.' },
+} as const;
+
 /** Upsert a snap-derived food so diary rows keep working offline. */
 export async function upsertSnapFood(
   db: Db,
   userId: string,
   input: { name: string; per100g: Nutrients; allergens: string[] },
+  from: keyof typeof ESTIMATED_FOODS = 'snap',
 ): Promise<FoodRow> {
-  const id = `snap-${createId()}`;
+  const id = `${from}-${createId()}`;
+  const { source, note } = ESTIMATED_FOODS[from];
   await db.runAsync(
     'INSERT INTO foods (id, name, source, kcal, protein, carbs, fat, allergens_json, note, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     id,
     input.name.trim(),
-    'snap-estimate',
+    source,
     input.per100g.kcal,
     input.per100g.proteinG,
     input.per100g.carbsG,
     input.per100g.fatG,
     JSON.stringify(input.allergens),
-    'Estimated from a Snap photo. Not a verified database record.',
+    note,
     userId,
   );
-  return {
-    id,
-    name: input.name.trim(),
-    source: 'snap-estimate',
-    per100g: input.per100g,
-    allergens: input.allergens,
-    note: 'Estimated from a Snap photo. Not a verified database record.',
-    userId,
-  };
+  return { id, name: input.name.trim(), source, per100g: input.per100g, allergens: input.allergens, note, userId };
 }
 
 export async function addSnap(
@@ -1993,9 +2119,42 @@ export async function deleteMeal(db: Db, userId: string, id: string): Promise<vo
   await bumpGamification(db, userId);
 }
 
-export async function addWater(db: Db, userId: string, localDate: string, milliliters: number): Promise<void> {
-  await db.runAsync('INSERT INTO hydration_logs (id, user_id, local_date, milliliters, created_at) VALUES (?, ?, ?, ?, ?)', createId(), userId, localDate, milliliters, nowIso());
+const LOG_TABLES = {
+  meal: 'meal_items',
+  food: 'foods',
+  water: 'hydration_logs',
+  weight: 'weight_logs',
+  measurements: 'measurements',
+  'check-in': 'recovery_checkins',
+  glucose: 'glucose_logs',
+  bp: 'bp_logs',
+  sleep: 'sleep_logs',
+  meds: 'med_checkins',
+} as const;
+
+/** One row the person logged, kept so it can be taken back. */
+export type LogRef = { log: keyof typeof LOG_TABLES; id: string };
+
+export async function deleteLogs(db: Db, userId: string, refs: LogRef[]): Promise<void> {
+  for (const ref of refs) await db.runAsync(`DELETE FROM ${LOG_TABLES[ref.log]} WHERE id = ? AND user_id = ?`, ref.id, userId);
   await bumpGamification(db, userId);
+}
+
+export async function addWater(db: Db, userId: string, localDate: string, milliliters: number): Promise<string> {
+  const id = createId();
+  await db.runAsync('INSERT INTO hydration_logs (id, user_id, local_date, milliliters, created_at) VALUES (?, ?, ?, ?, ?)', id, userId, localDate, milliliters, nowIso());
+  await bumpGamification(db, userId);
+  return id;
+}
+
+/** What they drank per day, for the days they logged any. */
+export async function waterByDay(db: Db, userId: string, from: string, to: string): Promise<{ localDate: string; ml: number }[]> {
+  return db.getAllAsync<{ localDate: string; ml: number }>(
+    'SELECT local_date AS localDate, SUM(milliliters) AS ml FROM hydration_logs WHERE user_id = ? AND local_date >= ? AND local_date <= ? GROUP BY local_date',
+    userId,
+    from,
+    to,
+  );
 }
 
 export async function waterTotal(db: Db, userId: string, localDate: string): Promise<{ total: number; lastId: string | null }> {
@@ -2029,11 +2188,12 @@ export async function saveTargets(db: Db, userId: string, targets: Targets): Pro
   );
 }
 
-export async function addWeight(db: Db, userId: string, weightKg: number, loggedAt: string, localDate: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+export async function addWeight(db: Db, userId: string, weightKg: number, loggedAt: string, localDate: string): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
   const duplicate = await db.getFirstAsync<{ id: string }>('SELECT id FROM weight_logs WHERE user_id = ? AND logged_at = ?', userId, loggedAt);
   if (duplicate) return { ok: false, reason: 'A weight entry already uses that time.' };
-  await db.runAsync('INSERT INTO weight_logs (id, user_id, weight_kg, logged_at, local_date) VALUES (?, ?, ?, ?, ?)', createId(), userId, weightKg, loggedAt, localDate);
-  return { ok: true };
+  const id = createId();
+  await db.runAsync('INSERT INTO weight_logs (id, user_id, weight_kg, logged_at, local_date) VALUES (?, ?, ?, ?, ?)', id, userId, weightKg, loggedAt, localDate);
+  return { ok: true, id };
 }
 
 export async function listWeights(db: Db, userId: string): Promise<WeightRow[]> {
@@ -2041,10 +2201,11 @@ export async function listWeights(db: Db, userId: string): Promise<WeightRow[]> 
   return rows.map((row) => ({ id: row.id, weightKg: row.weight_kg, loggedAt: row.logged_at, localDate: row.local_date }));
 }
 
-export async function addMeasurement(db: Db, userId: string, localDate: string, values: { waistCm: number | null; chestCm: number | null; hipsCm: number | null }): Promise<void> {
+export async function addMeasurement(db: Db, userId: string, localDate: string, values: { waistCm: number | null; chestCm: number | null; hipsCm: number | null }): Promise<string> {
+  const id = createId();
   await db.runAsync(
     'INSERT INTO measurements (id, user_id, local_date, waist_cm, chest_cm, hips_cm, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    createId(),
+    id,
     userId,
     localDate,
     values.waistCm,
@@ -2052,6 +2213,7 @@ export async function addMeasurement(db: Db, userId: string, localDate: string, 
     values.hipsCm,
     nowIso(),
   );
+  return id;
 }
 
 export async function listMeasurements(db: Db, userId: string): Promise<{ id: string; localDate: string; waistCm: number | null; chestCm: number | null; hipsCm: number | null }[]> {
@@ -2072,10 +2234,11 @@ export async function deletePhoto(db: Db, userId: string, id: string): Promise<v
   await db.runAsync('DELETE FROM progress_photos WHERE id = ? AND user_id = ?', id, userId);
 }
 
-export async function saveCheckIn(db: Db, userId: string, input: { localDate: string; energy: number; soreness: number; stress: number; note: string }): Promise<void> {
+export async function saveCheckIn(db: Db, userId: string, input: { localDate: string; energy: number; soreness: number; stress: number; note: string }): Promise<string> {
+  const id = createId();
   await db.runAsync(
     'INSERT INTO recovery_checkins (id, user_id, local_date, energy, soreness, stress, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    createId(),
+    id,
     userId,
     input.localDate,
     input.energy,
@@ -2085,6 +2248,15 @@ export async function saveCheckIn(db: Db, userId: string, input: { localDate: st
     nowIso(),
   );
   await bumpGamification(db, userId);
+  return id;
+}
+
+export async function listCheckIns(db: Db, userId: string, limit = 10): Promise<CheckInRow[]> {
+  return db.getAllAsync<CheckInRow>(
+    'SELECT id, local_date AS localDate, energy, soreness, stress, note FROM recovery_checkins WHERE user_id = ? ORDER BY created_at DESC LIMIT ?',
+    userId,
+    limit,
+  );
 }
 
 export async function latestCheckIn(db: Db, userId: string): Promise<CheckInRow | null> {
@@ -2096,18 +2268,20 @@ export async function latestCheckIn(db: Db, userId: string): Promise<CheckInRow 
 export async function addGlucoseLog(
   db: Db,
   userId: string,
-  input: { mgDl: number; context: string; note?: string; localDate: string },
-): Promise<void> {
+  input: { mgDl: number; context: string; note?: string; localDate: string; loggedAt?: string },
+): Promise<string> {
+  const id = createId();
   await db.runAsync(
     'INSERT INTO glucose_logs (id, user_id, mg_dl, context, note, logged_at, local_date) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    createId(),
+    id,
     userId,
     input.mgDl,
     input.context,
     input.note ?? '',
-    nowIso(),
+    input.loggedAt ?? nowIso(),
     input.localDate,
   );
+  return id;
 }
 
 export async function listGlucoseLogs(db: Db, userId: string, limit = 20): Promise<GlucoseRow[]> {
@@ -2137,19 +2311,21 @@ export async function latestGlucose(db: Db, userId: string): Promise<GlucoseRow 
 export async function addBpLog(
   db: Db,
   userId: string,
-  input: { systolic: number; diastolic: number; context: string; note?: string; localDate: string },
-): Promise<void> {
+  input: { systolic: number; diastolic: number; context: string; note?: string; localDate: string; loggedAt?: string },
+): Promise<string> {
+  const id = createId();
   await db.runAsync(
     'INSERT INTO bp_logs (id, user_id, systolic, diastolic, context, note, logged_at, local_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    createId(),
+    id,
     userId,
     input.systolic,
     input.diastolic,
     input.context,
     input.note ?? '',
-    nowIso(),
+    input.loggedAt ?? nowIso(),
     input.localDate,
   );
+  return id;
 }
 
 export async function listBpLogs(db: Db, userId: string, limit = 20): Promise<BpRow[]> {
@@ -2181,19 +2357,21 @@ export async function latestBp(db: Db, userId: string): Promise<BpRow | null> {
 export async function addSleepLog(
   db: Db,
   userId: string,
-  input: { hours: number; quality: number; note?: string; localDate: string },
-): Promise<void> {
+  input: { hours: number; quality: number; note?: string; localDate: string; loggedAt?: string },
+): Promise<string> {
+  const id = createId();
   await db.runAsync(
     'INSERT INTO sleep_logs (id, user_id, hours, quality, note, logged_at, local_date) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    createId(),
+    id,
     userId,
     input.hours,
     input.quality,
     input.note ?? '',
-    nowIso(),
+    input.loggedAt ?? nowIso(),
     input.localDate,
   );
   await bumpGamification(db, userId);
+  return id;
 }
 
 export async function listSleepLogs(db: Db, userId: string, limit = 20): Promise<SleepRow[]> {
@@ -2223,17 +2401,19 @@ export async function latestSleep(db: Db, userId: string): Promise<SleepRow | nu
 export async function addMedCheckIn(
   db: Db,
   userId: string,
-  input: { status: MedCheckInRow['status']; note?: string; localDate: string },
-): Promise<void> {
+  input: { status: MedCheckInRow['status']; note?: string; localDate: string; loggedAt?: string },
+): Promise<string> {
+  const id = createId();
   await db.runAsync(
     'INSERT INTO med_checkins (id, user_id, status, note, logged_at, local_date) VALUES (?, ?, ?, ?, ?, ?)',
-    createId(),
+    id,
     userId,
     input.status,
     input.note ?? '',
-    nowIso(),
+    input.loggedAt ?? nowIso(),
     input.localDate,
   );
+  return id;
 }
 
 export async function listMedCheckIns(db: Db, userId: string, limit = 20): Promise<MedCheckInRow[]> {
@@ -2300,6 +2480,9 @@ export type CoachMessageRow = {
   kind: 'text' | 'voice';
   audioUri: string | null;
   durationMs: number | null;
+  createdAt: string;
+  /** The cards and quick replies that came with a coach message. */
+  meta: CoachMessageMeta | null;
 };
 
 export async function addMessage(
@@ -2307,25 +2490,38 @@ export async function addMessage(
   userId: string,
   role: 'user' | 'coach',
   body: string,
-  extras?: { kind?: 'text' | 'voice'; audioUri?: string | null; durationMs?: number | null; id?: string },
+  extras?: { kind?: 'text' | 'voice'; audioUri?: string | null; durationMs?: number | null; id?: string; createdAt?: string; meta?: CoachMessageMeta | null },
 ): Promise<string> {
   const id = extras?.id ?? createId();
   await db.runAsync(
-    `INSERT INTO coach_messages (id, user_id, role, body, created_at, kind, audio_uri, duration_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO coach_messages (id, user_id, role, body, created_at, kind, audio_uri, duration_ms, meta_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     userId,
     role,
     body,
-    nowIso(),
+    extras?.createdAt ?? nowIso(),
     extras?.kind ?? 'text',
     extras?.audioUri ?? null,
     extras?.durationMs ?? null,
+    extras?.meta ? JSON.stringify(extras.meta) : null,
   );
   return id;
 }
 
-export async function listMessages(db: Db, userId: string): Promise<CoachMessageRow[]> {
+/** A reply, saved as the separate texts it is. Its cards hang off the last one. */
+export async function addCoachTexts(db: Db, userId: string, texts: string[], meta?: CoachMessageMeta | null): Promise<string[]> {
+  const sent = Date.now();
+  const ids: string[] = [];
+  for (const [index, body] of texts.entries()) {
+    const last = index === texts.length - 1;
+    ids.push(await addMessage(db, userId, 'coach', body, { createdAt: new Date(sent + index).toISOString(), meta: last ? meta : null }));
+  }
+  return ids;
+}
+
+/** The conversation, oldest first. With a limit, the most recent part of it. */
+export async function listMessages(db: Db, userId: string, limit = -1): Promise<CoachMessageRow[]> {
   const rows = await db.getAllAsync<{
     id: string;
     role: string;
@@ -2333,18 +2529,31 @@ export async function listMessages(db: Db, userId: string): Promise<CoachMessage
     kind: string | null;
     audio_uri: string | null;
     duration_ms: number | null;
+    created_at: string;
+    meta_json: string | null;
   }>(
-    'SELECT id, role, body, kind, audio_uri, duration_ms FROM coach_messages WHERE user_id = ? ORDER BY created_at',
+    'SELECT id, role, body, kind, audio_uri, duration_ms, created_at, meta_json FROM coach_messages WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
     userId,
+    limit,
   );
-  return rows.map((row) => ({
+  return rows.reverse().map((row) => ({
     id: row.id,
     role: row.role,
     body: row.body,
     kind: row.kind === 'voice' ? 'voice' : 'text',
     audioUri: row.audio_uri,
     durationMs: row.duration_ms,
+    createdAt: row.created_at,
+    meta: row.meta_json ? json<CoachMessageMeta | null>(row.meta_json, null) : null,
   }));
+}
+
+export async function setMessageMeta(db: Db, userId: string, id: string, meta: CoachMessageMeta): Promise<void> {
+  await db.runAsync('UPDATE coach_messages SET meta_json = ? WHERE id = ? AND user_id = ?', JSON.stringify(meta), id, userId);
+}
+
+export async function setMessageBody(db: Db, userId: string, id: string, body: string): Promise<void> {
+  await db.runAsync('UPDATE coach_messages SET body = ? WHERE id = ? AND user_id = ?', body, id, userId);
 }
 
 export async function clearCoachMessages(db: Db, userId: string): Promise<void> {
@@ -2387,7 +2596,13 @@ export async function upsertCoachMemory(
   const key = input.key.trim().toLowerCase().replace(/\s+/g, '_').slice(0, 64);
   const value = input.value.trim().slice(0, key === 'intake_brief' ? 800 : 280);
   if (!key || !value) return;
-  const existing = await db.getFirstAsync<{ id: string }>('SELECT id FROM coach_memory WHERE user_id = ? AND key = ?', userId, key);
+  const existing = await db.getFirstAsync<{ id: string; kind: string; value: string; source: string }>(
+    'SELECT id, kind, value, source FROM coach_memory WHERE user_id = ? AND key = ?',
+    userId,
+    key,
+  );
+  // Hearing the same thing again isn't news, so it keeps the date it was first said.
+  if (existing?.value === value && existing.kind === input.kind.slice(0, 32) && existing.source === (input.source ?? 'coach').slice(0, 32)) return;
   const id = existing?.id ?? createId();
   await db.runAsync(
     `INSERT INTO coach_memory (id, user_id, kind, key, value, source, updated_at)
@@ -2468,6 +2683,17 @@ export async function getProposal(db: Db, userId: string, id: string): Promise<P
 
 export async function setProposalStatus(db: Db, userId: string, id: string, status: 'accepted' | 'rejected'): Promise<void> {
   await db.runAsync('UPDATE proposals SET status = ? WHERE id = ? AND user_id = ? AND status = ?', status, id, userId, 'open');
+}
+
+/** A change that has been made, kept with what it takes to put things back. */
+export async function acceptProposal(db: Db, userId: string, proposal: ProposalRow, undo: CoachUndo | null): Promise<void> {
+  await db.runAsync(
+    'UPDATE proposals SET status = ?, payload_json = ? WHERE id = ? AND user_id = ?',
+    'accepted',
+    JSON.stringify(undo ? { ...proposal.payload, undo } : proposal.payload),
+    proposal.id,
+    userId,
+  );
 }
 
 export async function setHealthStatus(db: Db, userId: string, provider: string, state: AccessState, detail: string): Promise<void> {
@@ -2769,12 +2995,13 @@ export async function clearImportedHealth(db: Db, userId: string): Promise<void>
   await db.runAsync('DELETE FROM health_status WHERE user_id = ?', userId);
 }
 
+/** Every reminder is on until the person turns it off. */
 export async function getNotificationPrefs(db: Db, userId: string): Promise<{ workouts: boolean; meals: boolean; health: boolean; quietStart: string; quietEnd: string; permission: string }> {
   const row = await db.getFirstAsync<{ workouts: number; meals: number; health?: number; quiet_start: string | null; quiet_end: string | null; permission: string }>('SELECT * FROM notification_prefs WHERE user_id = ?', userId);
   return {
-    workouts: row?.workouts === 1,
-    meals: row?.meals === 1,
-    health: row?.health === 1,
+    workouts: row ? row.workouts === 1 : true,
+    meals: row ? row.meals === 1 : true,
+    health: row ? row.health === 1 : true,
     quietStart: row?.quiet_start ?? '22:00',
     quietEnd: row?.quiet_end ?? '07:00',
     permission: row?.permission ?? 'notRequested',
@@ -2913,6 +3140,13 @@ export async function deleteAccount(db: Db, userId: string): Promise<void> {
   for (const snap of snaps) {
     await deleteSnapPhotoFile(snap.localUri);
   }
+  const voiceNotes = await db.getAllAsync<{ audio_uri: string }>('SELECT audio_uri FROM coach_messages WHERE user_id = ? AND audio_uri IS NOT NULL', userId);
+  const { deleteCoachVoiceFile } = await import('./coachVoiceFiles');
+  for (const note of voiceNotes) {
+    await deleteCoachVoiceFile(note.audio_uri);
+  }
+  const { cancelCoachReminders } = await import('./coachReminders');
+  await cancelCoachReminders(userId);
 
   const tables = [
     'profiles',
@@ -2940,6 +3174,8 @@ export async function deleteAccount(db: Db, userId: string): Promise<void> {
     'imported_samples',
     'daily_metric_aggregates',
     'notification_prefs',
+    'inbox_nudges',
+    'inbox_state',
     'feedback_prefs',
     'voice_line_history',
     'templates',
@@ -2962,10 +3198,18 @@ export async function exportAccount(db: Db, userId: string): Promise<Record<stri
   const weights = await listWeights(db, userId);
   const sessions = await listSessions(db, userId);
   const snaps = await listSnaps(db, userId, 200);
+  const coachChat = await db.getAllAsync<{ id: string; role: string; body: string; kind: string | null; duration_ms: number | null; created_at: string }>(
+    'SELECT id, role, body, kind, duration_ms, created_at FROM coach_messages WHERE user_id = ? ORDER BY created_at ASC, rowid ASC',
+    userId,
+  );
+  const coachNotes = await db.getAllAsync<{ kind: string; key: string; value: string; source: string | null; updated_at: string }>(
+    'SELECT kind, key, value, source, updated_at FROM coach_memory WHERE user_id = ? ORDER BY updated_at DESC',
+    userId,
+  );
   return {
     exportedAt: nowIso(),
     notice:
-      'Local device export. Daily health aggregates may be included; raw HealthKit/Health Connect payloads are not uploaded to the coach API. Snap photo files stay on device unless you share them separately.',
+      'Local device export. Daily health aggregates may be included; raw HealthKit/Health Connect payloads are not uploaded to the coach API. Snap photos and coach voice recordings stay on device; the chat includes what each voice note said.',
     profile,
     plan,
     dietPlan,
@@ -2973,6 +3217,15 @@ export async function exportAccount(db: Db, userId: string): Promise<Record<stri
     weights,
     sessions,
     dailyHealthAggregates: await listDailyAggregates(db, userId, '1970-01-01', '2999-01-01'),
+    coachChat: coachChat.map((row) => ({
+      id: row.id,
+      from: row.role === 'user' ? 'you' : 'coach',
+      text: row.body,
+      voiceNote: row.kind === 'voice',
+      durationMs: row.kind === 'voice' ? row.duration_ms : undefined,
+      at: row.created_at,
+    })),
+    coachNotes: coachNotes.map((row) => ({ kind: row.kind, key: row.key, note: row.value, source: row.source, updatedAt: row.updated_at })),
     snaps: snaps.map((snap) => ({
       id: snap.id,
       localDate: snap.localDate,

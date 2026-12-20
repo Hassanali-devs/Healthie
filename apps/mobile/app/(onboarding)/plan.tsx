@@ -1,12 +1,15 @@
-import { buildWeeklyDietPlan, buildWeeklyPlan, exerciseById, type WeeklyPlan } from '@flex/fitness-engine';
-import { router } from 'expo-router';
+import { exerciseById, type WeeklyPlan } from '@flex/fitness-engine';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { acceptDietPlan, acceptPlan, addMessage, getCoachMemoryByKey, saveProfile, saveTargets } from '@/src/data/db';
+import { welcomeTexts } from '@/src/data/coachChat';
+import { weekdayIndex } from '@/src/data/dates';
+import { acceptDietPlan, acceptPlan, addCoachTexts, getCoachMemoryByKey, saveProfile, saveTargets } from '@/src/data/db';
 import { INTAKE_BRIEF_KEY } from '@/src/data/intakeBrief';
-import { currentWeek } from '@/src/data/dates';
+import { firstDietPlan, firstTrainingPlan } from '@/src/data/firstWeek';
 import { useApp } from '@/src/state/app';
+import { formatWeight, unitsOf } from '@/src/units/prefs';
 import {
   Beat,
   FinePrint,
@@ -37,22 +40,10 @@ const SAVE_OPTIONS: ChoiceOption<'save' | 'skip'>[] = [
 
 export default function PlanPreview() {
   const { db, account, profile, refresh } = useApp();
+  // The building scene ends on this screen's photo, in this screen's frame.
+  const { carry } = useLocalSearchParams<{ carry?: string }>();
   const [saveCalories, setSaveCalories] = useState(false);
-  const built = useMemo(() => {
-    if (!profile?.goal || !profile.daysPerWeek || !profile.sessionMinutes || !profile.experience) return null;
-    try {
-      return buildWeeklyPlan({
-        goal: profile.goal,
-        daysPerWeek: profile.daysPerWeek,
-        equipment: profile.equipment,
-        experience: profile.experience === 'advanced' ? 'intermediate' : profile.experience,
-        sessionMinutes: profile.sessionMinutes,
-        limitationTags: profile.limitationTags,
-      });
-    } catch (cause) {
-      return cause instanceof Error ? cause.message : 'Plan failed';
-    }
-  }, [profile]);
+  const built = useMemo(() => firstTrainingPlan(profile), [profile]);
   const energy = energyEstimate(profile);
   const estimate = energy?.status === 'estimate' ? energy : null;
   const hasEstimate = estimate !== null;
@@ -81,43 +72,28 @@ export default function PlanPreview() {
         source: 'mifflin-estimate-confirmed',
       });
     }
-    const week = currentWeek();
-    const diet = buildWeeklyDietPlan({
-      allergens: profile.allergens,
-      dietPattern: profile.dietPattern,
-      goal: profile.goal ?? 'fitness',
-      conditionIds: profile.conditionIds,
-      targetKcal,
-      proteinG,
-      hideCalories: profile.hideCalorieTargets,
-      trainingPlan: built,
-      weekKey: `${week.from}_${week.to}`,
-      mealsPerDay: 4,
-    });
+    const diet = firstDietPlan(profile, built, { kcal: targetKcal, proteinG });
     await acceptDietPlan(
       db,
       account.id,
       diet,
-      'Coach locked your first diet plan with training. Open Coach or Diet plan for today’s meals.',
+      'Meals to go with your training week.',
     );
-    const name = profile.displayName?.trim();
-    const gaps: string[] = [];
-    if (!profile.allergens.length) gaps.push('confirm allergens');
-    if (!profile.conditionIds.length) gaps.push('add any lifestyle conditions that matter');
-    const gapLine = gaps.length ? ` Next: ${gaps.join(' and ')}.` : '';
-    const brief = await getCoachMemoryByKey(db, account.id, INTAKE_BRIEF_KEY);
-    const briefLine = brief ? ' I kept the notes you gave me before we started.' : '';
-    await addMessage(
+    const askAllergies = !profile.allergens.length;
+    await addCoachTexts(
       db,
       account.id,
-      'coach',
-      `${name ? `Welcome, ${name}.` : 'Welcome.'} Your training and diet plans are locked.${briefLine}${
-        profile.timelineChosen
-          ? profile.timelineWeeks
-            ? ` We’ll work this in weekly rhythm across ${profile.timelineWeeks} weeks.`
-            : ' The goal stays ongoing — each week is just the current rhythm.'
-          : ''
-      }${gapLine} Open today’s Diet plan, log meals against it, and train when the schedule says so — I won’t ease the plan unless you ask.`,
+      welcomeTexts({
+        name: profile.displayName?.trim().split(/\s+/)[0] || null,
+        days: built.days.filter((day) => day.kind === 'training').length,
+        minutes: profile.sessionMinutes ?? 45,
+        first: firstSession(built),
+        target: profile.targetWeightKg ? formatWeight(profile.targetWeightKg, unitsOf(profile).weightUnit) : null,
+        weeks: profile.timelineChosen ? profile.timelineWeeks : null,
+        wroteNote: !!(await getCoachMemoryByKey(db, account.id, INTAKE_BRIEF_KEY)),
+        askAllergies,
+      }),
+      { quickReplies: askAllergies ? ['No allergies, nothing hurts', 'I’ve got an allergy', 'Something hurts'] : ['Mornings', 'After work', 'It changes'] },
     );
     await refresh();
     router.replace('/(tabs)/coach');
@@ -140,7 +116,7 @@ export default function PlanPreview() {
       echo={intake.echo(beat, story)}
       atStart={pager.atStart}
       onBack={pager.atStart ? leaveStage : pager.back}
-      chapterCard={!profile?.onboardingComplete}
+      carryPhoto={carry === '1' && beat === 'week'}
       footer={<StageCTA id={beat} {...intake.cta(beat, story, pager.atEnd)} onPress={advance} disabled={!plan} />}
     >
       <Beat id={beat} direction={pager.direction}>
@@ -157,6 +133,17 @@ export default function PlanPreview() {
       </Beat>
     </Stage>
   );
+}
+
+/** The next session from today on, and when it is. */
+function firstSession(plan: WeeklyPlan): { when: string; label: string } | null {
+  const today = weekdayIndex();
+  for (let ahead = 0; ahead < 7; ahead += 1) {
+    const weekday = (today + ahead) % 7;
+    const day = plan.days.find((entry) => entry.weekday === weekday);
+    if (day?.kind === 'training') return { when: ahead === 0 ? 'today' : ahead === 1 ? 'tomorrow' : WEEKDAY_NAMES[weekday]!, label: day.label };
+  }
+  return null;
 }
 
 /** The week as a strip of film frames — one still per session. */

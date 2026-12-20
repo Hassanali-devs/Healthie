@@ -11,3 +11,5 @@ export { ReadingTiles, type Reading } from './ReadingTiles';
 export { RecentLog, type RecentEntry } from './RecentLog';
 export { Backdrop, ChapterCard, Stage, StageCTA, StageError, StageLink, leaveStage, useChapterCard, type StageFrame } from './Stage';
 export * from './narrative';
+export { assemblyCopy, assemblyDays, assemblyTimeline, type AssemblyAct } from './assembly';
+export { AssemblyExit, AssemblyScene, AssemblyWeek, STRIP_HEIGHT, useAssembly, useAssemblyCopyHeight, type AssemblyShot } from './PlanAssembly';

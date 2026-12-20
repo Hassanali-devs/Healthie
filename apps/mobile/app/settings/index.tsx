@@ -36,8 +36,8 @@ const GROUPS: { title: string; items: Link[] }[] = [
   {
     title: 'Account',
     items: [
+      { label: 'Reminders', href: '/settings/reminders' },
       { label: 'Health connections', href: '/settings/health' },
-      { label: 'Notifications', href: '/settings/notifications' },
       { label: 'Sound & haptics', href: '/settings/sense' },
       { label: 'Coach voice', href: '/settings/voice' },
       { label: 'Snap preferences', href: '/settings/snap' },

@@ -9,6 +9,7 @@ import {
   roundTo,
   type ConditionId,
   type EnergyEstimate,
+  type EnergyInput,
   type Equipment,
   type Experience,
   type Goal,
@@ -231,10 +232,10 @@ export function storyOf(profile: Profile | null | undefined, account?: Pick<Acco
   };
 }
 
-/** The plan's optional energy estimate; `null` until sex, age, height and weight are all known. */
-export function energyEstimate(profile: Profile | null | undefined): EnergyEstimate | null {
+/** What an energy estimate is worked out from; `null` until sex, age, height and weight are all known. */
+export function energyInput(profile: Profile | null | undefined): EnergyInput | null {
   if (!profile?.sex || !profile.ageYears || !profile.heightCm || !profile.weightKg) return null;
-  return estimateAdultEnergy({
+  return {
     sex: profile.sex,
     ageYears: profile.ageYears,
     heightCm: profile.heightCm,
@@ -243,7 +244,13 @@ export function energyEstimate(profile: Profile | null | undefined): EnergyEstim
     goal: profile.goal ?? 'fitness',
     targetWeightKg: profile.targetWeightKg,
     timelineWeeks: profile.timelineChosen ? profile.timelineWeeks : null,
-  });
+  };
+}
+
+/** The plan's optional energy estimate. */
+export function energyEstimate(profile: Profile | null | undefined): EnergyEstimate | null {
+  const input = energyInput(profile);
+  return input && estimateAdultEnergy(input);
 }
 
 export function timelineLine(story: Pick<Story, 'timelineChosen' | 'timelineWeeks'>): string | null {
@@ -295,7 +302,8 @@ export function parseClock(text: string): number | null {
   return hours * 60 + minutes;
 }
 
-function listOf(items: string[]): string {
+/** "a, b and c" */
+export function listOf(items: string[]): string {
   if (items.length <= 1) return items[0] ?? '';
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
@@ -529,7 +537,7 @@ function conditionsReply(story: Story): string | undefined {
 }
 
 /** The person's own words for what they'd like to protect, e.g. "knees and lower back". */
-function guardrailParts(tags: string[]): string {
+export function guardrailParts(tags: string[]): string {
   return listOf(tags.map((tag) => GUARDRAIL_PART[tag]).filter((part): part is string => !!part));
 }
 
@@ -940,6 +948,13 @@ export const intake = {
       case 'energy':
         return commit('Start my week');
     }
+  },
+
+  /** Every answer worth showing back, in the order it was given, for the building scene. */
+  facts(story: Story, limit = 8): string[] {
+    const all = ECHO.map((item) => item.fact(story)).filter((fact): fact is string => !!fact);
+    if (story.brief?.trim()) return [...all.slice(0, limit - 1), 'Your note'];
+    return all.slice(0, limit);
   },
 
   /** "So far": the person's name, then the three most recent facts they've given — newest last. */

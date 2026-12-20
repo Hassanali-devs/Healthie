@@ -2,10 +2,12 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { displaySpeed, mphToKmh, speedToKmh } from '@flex/fitness-engine';
-import { runStill } from '@/src/run/assets';
-import { EffortGraph, effortColor } from '@/src/run/components/EffortGraph';
+import { EffortGraph, effortColor, effortName } from '@/src/run/components/EffortGraph';
 import { getRunPrefs, saveRunPrefs } from '@/src/run/db';
 import { formatSpeed, speedUnit } from '@/src/run/metrics';
+import { RunHeroPage } from '@/src/run/components/RunHeroPage';
+import { RunMark } from '@/src/run/components/RunMark';
+import { runScene } from '@/src/run/stills';
 import { useRunStore } from '@/src/run/store';
 import type { RunKind } from '@/src/run/types';
 import { runTypeById } from '@/src/run/workouts/catalog';
@@ -14,8 +16,7 @@ import { isBeginner, runNotes } from '@/src/run/workouts/recommend';
 import type { RunLength, RunType } from '@/src/run/workouts/types';
 import { useRunner } from '@/src/run/workouts/useRunner';
 import { useApp } from '@/src/state/app';
-import { HeroCard } from '@/src/ui/HeroCard';
-import { Button, Card, Screen, Section, Segment, StackHeader } from '@/src/ui/kit';
+import { Card, Section, Segment } from '@/src/ui/kit';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
 import { TypedValue } from '@/src/ui/TypedValue';
@@ -58,6 +59,9 @@ function Workout({ type, kind }: { type: RunType; kind: RunKind }) {
   const steps = useMemo(() => describeBlocks(type, length, { beginner }), [type, length, beginner]);
   const notes = useMemo(() => runNotes(type, length, runner, runs, now), [type, length, runner, runs, now]);
   const minutes = Math.round(workoutSeconds(workout) / 60);
+  // The part the run is about; plain runs and walks are one effort throughout.
+  const main = workout.phases.find((phase) => phase.work) ?? workout.phases[0]!;
+  const reps = main.reps ?? 1;
   // Fixed-speed workouts (walks) have nothing to scale.
   const scales = indoor && workout.phases.some((phase) => phase.effort !== 'walk') && !type.walking;
 
@@ -84,26 +88,37 @@ function Workout({ type, kind }: { type: RunType; kind: RunKind }) {
   };
 
   return (
-    <Screen footer={<Button label={type.walking ? 'Start walk' : 'Start run'} onPress={start} />}>
-      <StackHeader title={indoor ? 'Indoor run' : 'Outdoor run'} />
-
-      <StaggerItem index={0}>
-        <HeroCard
-          title={type.name}
-          subtitle={type.tagline}
-          minutes={minutes}
-          level={type.term !== type.name ? type.term : undefined}
-          levelIcon="bolt"
-          image={runStill(type, kind, profile?.sex)}
-        />
+    <RunHeroPage
+      id="workout"
+      tall
+      photo={runScene(type, kind, profile?.sex)}
+      aspect={3 / 4}
+      focusY={0.3}
+      eyebrow={type.term !== type.name ? type.term : undefined}
+      title={type.name}
+      subtitle={type.tagline}
+      onBack={() => (router.canGoBack() ? router.back() : router.replace('/run'))}
+      footer={
+        <PressScale accessibilityRole="button" sense="commit" onPress={start} style={[styles.start, { backgroundColor: theme.primary }]}>
+          <RunMark name="play" tone="white" size={18} style={{ tintColor: theme.onPrimary }} />
+          <Text style={[styles.startText, { color: theme.onPrimary }]}>{type.walking ? 'Start walk' : 'Start run'}</Text>
+        </PressScale>
+      }
+    >
+      <StaggerItem index={0} style={styles.stats}>
+        <Stat value={`${minutes} min`} label="Total time" />
+        {reps > 1 ? <Stat value={`${reps}×`} label="Repeats" /> : null}
+        <Stat value={effortName[main.effort]} label="Effort" />
       </StaggerItem>
 
+      <Section title="How long" />
       <Segment
         options={LENGTHS.map((id) => type.lengths[id])}
         value={type.lengths[length]}
         onChange={(label) => setLength(LENGTHS.find((id) => type.lengths[id] === label) ?? 'standard')}
       />
 
+      <Section title="What you do" />
       <Card index={1} style={styles.plan}>
         {workout.phases.length > 1 ? <EffortGraph phases={workout.phases} height={72} /> : null}
         {steps.map((item, i) => (
@@ -156,11 +171,27 @@ function Workout({ type, kind }: { type: RunType; kind: RunKind }) {
       <Text style={[styles.body, { color: theme.muted }]}>{type.feel}</Text>
       <Section title="Good for" />
       <Text style={[styles.body, { color: theme.muted }]}>{type.goodFor}</Text>
-    </Screen>
+    </RunHeroPage>
+  );
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  const theme = useTheme();
+  return (
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={[styles.stat, { backgroundColor: theme.card }]}>
+      <Text style={[styles.statValue, { color: theme.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{value}</Text>
+      <Text style={[styles.statLabel, { color: theme.muted }]} numberOfLines={1}>{label}</Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  stats: { flexDirection: 'row', gap: 8 },
+  stat: { flex: 1, minWidth: 0, borderRadius: 22, paddingHorizontal: 14, paddingVertical: 14 },
+  statValue: { fontSize: 22, lineHeight: 28, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: 13, marginTop: 2 },
+  start: { height: 60, borderRadius: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  startText: { fontSize: 18, fontWeight: '800' },
   plan: { padding: 18, gap: 14 },
   step: { flexDirection: 'row', gap: 12 },
   dot: { width: 10, height: 10, borderRadius: 5, marginTop: 5 },

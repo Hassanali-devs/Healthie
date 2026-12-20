@@ -67,7 +67,8 @@ export async function loadCoachBrief(input: {
 
   const jsDay = new Date(`${today}T12:00:00`).getDay();
   const weekday = jsDay === 0 ? 6 : jsDay - 1;
-  const todayTraining = plan?.plan.days.find((day) => day.weekday === weekday)?.kind === 'training';
+  const trainingDays = plan?.plan.days.filter((day) => day.kind === 'training') ?? [];
+  const todayTraining = trainingDays.some((day) => day.weekday === weekday);
   const proteinG = meals.reduce((sum, meal) => sum + meal.proteinG, 0);
   const dayPlan = dietPlan ? dietDayForWeekday(dietPlan.plan, weekday) : null;
   const planned = dayPlan?.slots.length ?? adherence.plannedSlots;
@@ -77,7 +78,7 @@ export async function loadCoachBrief(input: {
   return buildCoachBrief({
     hasDietPlan: !!dietPlan,
     hasTrainingPlan: !!plan,
-    todayTraining: !!todayTraining,
+    todayTraining,
     todaySessionStarted,
     mealsLoggedToday: meals.length,
     plannedMealSlotsToday: planned,
@@ -86,7 +87,8 @@ export async function loadCoachBrief(input: {
     proteinTarget: targets?.proteinG ?? null,
     hideCalories: !!(profile?.hideCalorieTargets || targets?.hideCalories),
     completedSessionsThisWeek: completed,
-    plannedSessionsThisWeek: plan?.plan.days.filter((day) => day.kind === 'training').length ?? 0,
+    plannedSessionsThisWeek: trainingDays.length,
+    sessionsDueBeforeToday: trainingDays.filter((day) => day.weekday < weekday).length,
     conditionIds: profile?.conditionIds,
     medRhythmToday: !!medCheck && medCheck.localDate === today,
     medicationNames: (profile?.medications ?? []).map((item) => item.name),
@@ -98,12 +100,12 @@ export async function loadCoachBrief(input: {
           : null,
     latestSleepLabel:
       sleepAgg && sleepAgg.value > 0
-        ? `${Math.round(sleepAgg.value * 10) / 10}h`
-        : sleep
-          ? `${sleep.hours}h`
+        ? `${Math.round(sleepAgg.value * 10) / 10} h last night`
+        : sleep?.localDate === today
+          ? `${sleep.hours} h last night`
           : null,
     latestStepsLabel:
-      stepsAgg && stepsAgg.value > 0 ? `${Math.round(stepsAgg.value).toLocaleString()} today` : null,
+      stepsAgg && stepsAgg.value > 0 ? Math.round(stepsAgg.value).toLocaleString() : null,
     commitments,
     followUpsDue,
   });

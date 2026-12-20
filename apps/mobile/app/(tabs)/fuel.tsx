@@ -18,10 +18,10 @@ import { useApp } from '@/src/state/app';
 import { formatFoodMass, formatWater, unitsOf } from '@/src/units/prefs';
 import { BalanceHero } from '@/src/ui/BalanceHero';
 import { Icon, MacroBar, Ring, Segment, TabScreen } from '@/src/ui/kit';
-import { LivingPhoto } from '@/src/ui/media';
 import { PressScale, ProgressFill, StaggerItem } from '@/src/ui/motion';
 import { FoodThumb } from '@/src/ui/food/FoodThumb';
-import { photos } from '@/src/ui/photos';
+import { FuelShortcuts } from '@/src/ui/food/FuelShortcuts';
+import { SnapHero } from '@/src/ui/food/SnapHero';
 import { useTheme } from '@/src/ui/theme';
 import { refreshHomeWidgets } from '@/src/widgets/sync';
 
@@ -113,26 +113,7 @@ export default function Fuel() {
       </StaggerItem>
 
       <StaggerItem index={1}>
-        <PressScale
-          accessibilityRole="button"
-          accessibilityLabel="Log a meal with camera"
-          onPress={() => router.push('/snap')}
-          style={styles.hero}
-        >
-          <View style={[styles.heroCopy, { backgroundColor: theme.primary }]}>
-            <Text style={[styles.heroKicker, { color: theme.onPrimary }]}>Snap</Text>
-            <Text style={[styles.heroTitle, { color: theme.onPrimary }]}>Log anything</Text>
-            <Text style={[styles.heroBody, { color: 'rgba(10,10,10,0.68)' }]}>
-              Plate, product, or label.
-            </Text>
-            <View style={styles.heroCta}>
-              <Text style={[styles.heroCtaText, { color: theme.primary }]}>Open Snap</Text>
-            </View>
-          </View>
-          <View style={styles.heroMedia}>
-            <LivingPhoto source={photos.meal_scan} style={StyleSheet.absoluteFill} intensity={0.45} />
-          </View>
-        </PressScale>
+        <SnapHero meatFree={/vegetarian|vegan/i.test(profile?.dietPattern ?? '')} onPress={() => router.push('/snap')} />
       </StaggerItem>
 
       <StaggerItem index={2}>
@@ -153,11 +134,7 @@ export default function Fuel() {
             {!hasDietPlan ? 'Build diet plan' : 'Open diet plan'}
           </Text>
         </PressScale>
-        <View style={styles.actions}>
-          <Action icon="search" label="Search" onPress={() => router.push('/nutrition/search')} />
-          <Action icon="snaps" label="Snaps" onPress={() => router.push('/snaps')} />
-          <Action icon="fuel" label="Custom" onPress={() => router.push('/nutrition/custom-food')} />
-        </View>
+        <FuelShortcuts />
       </StaggerItem>
 
       <StaggerItem index={3}>
@@ -313,81 +290,9 @@ export default function Fuel() {
   );
 }
 
-function Action({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: 'search' | 'snaps' | 'fuel';
-  label: string;
-  onPress: () => void;
-}) {
-  const theme = useTheme();
-  return (
-    <PressScale
-      accessibilityRole="button"
-      onPress={onPress}
-      style={[styles.action, { backgroundColor: theme.card }]}
-    >
-      <View style={[styles.actionIcon, { backgroundColor: theme.primarySoft }]}>
-        <Icon name={icon} color={theme.primary} size={18} />
-      </View>
-      <Text style={{ color: theme.ink, fontWeight: '700', fontSize: 13.5 }}>{label}</Text>
-    </PressScale>
-  );
-}
-
 const styles = StyleSheet.create({
   date: { fontSize: 13, fontWeight: '600', marginBottom: 4 },
   title: { fontSize: 34, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1.2, marginBottom: 18 },
-  hero: {
-    height: 196,
-    borderRadius: 32,
-    overflow: 'hidden',
-    marginBottom: 14,
-    flexDirection: 'row',
-    width: '100%',
-  },
-  heroCopy: {
-    flex: 1.25,
-    minWidth: 0,
-    maxWidth: '58%',
-    paddingTop: 16,
-    paddingBottom: 16,
-    paddingLeft: 18,
-    paddingRight: 12,
-    justifyContent: 'space-between',
-  },
-  heroMedia: { flex: 1, minWidth: 0, overflow: 'hidden' },
-  heroKicker: { fontSize: 12, fontWeight: '800', letterSpacing: 0.2 },
-  heroTitle: { fontSize: 24, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.7, lineHeight: 28 },
-  heroBody: { fontSize: 13, lineHeight: 18, marginTop: 4 },
-  heroCta: {
-    alignSelf: 'flex-start',
-    marginTop: 10,
-    backgroundColor: 'rgba(0,0,0,0.88)',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-  },
-  heroCtaText: { fontWeight: '800', fontSize: 13 },
-  actions: { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  action: {
-    flex: 1,
-    minHeight: 76,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
-  },
-  actionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   surface: {
     borderRadius: 28,
     padding: 18,

@@ -83,7 +83,7 @@ export default function JourneyDetail() {
         await regenDietPlanForJourneyWeek(db, account.id, {
           week: activeEnrollment.currentWeek,
           journeyId: journey.id,
-          rationale: `Diet plan refreshed for journey “${journey.title}”. Coach will hold the new fuel focus.`,
+          rationale: `Meals to go with “${journey.title}”.`,
         });
       }
 

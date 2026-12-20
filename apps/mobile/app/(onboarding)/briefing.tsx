@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Keyboard, StyleSheet, View } from 'react-native';
+import { Alert, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import { transcribeCoachAudio } from '@/src/data/coachClient';
+import { setVoiceNotesAllowed, voiceNotesAllowed } from '@/src/data/coachConsent';
 import { deleteCoachMemoryByKey, getCoachMemoryByKey, upsertCoachMemory } from '@/src/data/db';
 import { INTAKE_BRIEF_KEY } from '@/src/data/intakeBrief';
 import { useApp } from '@/src/state/app';
@@ -21,6 +22,11 @@ import { HoldToTalkMic, RecordingStrip, type VoiceDraft } from '@/src/ui/coach/C
 
 const BRIEF_LIMIT = 800;
 
+const VOICE_ASK = {
+  title: 'Send voice notes to OpenAI?',
+  body: 'To turn what you say into text, FLEX sends the recording to OpenAI. Nothing else goes with it, and you can always type instead.',
+};
+
 export default function CoachBriefing() {
   const { db, account, profile } = useApp();
   const [brief, setBrief] = useState('');
@@ -29,6 +35,8 @@ export default function CoachBriefing() {
   const [transcribing, setTranscribing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [voiceOk, setVoiceOk] = useState(false);
+  const [voiceJustAllowed, setVoiceJustAllowed] = useState(false);
   const story = { ...storyOf(profile, account), brief };
   const omit = energyEstimate(profile)?.status === 'estimate' ? [] : (['energy'] as const);
   const { chapter, step } = intake.position('briefing', [...omit]);
@@ -39,6 +47,11 @@ export default function CoachBriefing() {
     void getCoachMemoryByKey(db, account.id, INTAKE_BRIEF_KEY).then((saved) => {
       if (saved) setBrief((current) => current || saved);
     });
+  }, [account, db]);
+
+  useEffect(() => {
+    if (!db || !account) return;
+    void voiceNotesAllowed(db, account.id).then(setVoiceOk);
   }, [account, db]);
 
   useEffect(() => {
@@ -85,6 +98,25 @@ export default function CoachBriefing() {
     } finally {
       setSaving(false);
     }
+  }
+
+  /** Nothing is recorded or sent until they say yes: the recording goes to OpenAI to be written out. */
+  function askVoice() {
+    if (!db || !account) return;
+    const allow = () => {
+      void setVoiceNotesAllowed(db, account.id, true).then(() => {
+        setVoiceOk(true);
+        setVoiceJustAllowed(true);
+      });
+    };
+    if (Platform.OS === 'web') {
+      if (globalThis.confirm?.(`${VOICE_ASK.title}\n\n${VOICE_ASK.body}`)) allow();
+      return;
+    }
+    Alert.alert(VOICE_ASK.title, VOICE_ASK.body, [
+      { text: 'Type instead', style: 'cancel' },
+      { text: 'Allow', onPress: allow },
+    ]);
   }
 
   async function onRecorded(draft: VoiceDraft) {
@@ -146,6 +178,8 @@ export default function CoachBriefing() {
         </View>
         <HoldToTalkMic
           disabled={transcribing || saving}
+          blocked={!voiceOk}
+          onBlocked={askVoice}
           recording={holdingVoice}
           onRecordingChange={(active) => {
             if (active) {
@@ -162,7 +196,9 @@ export default function CoachBriefing() {
       <FinePrint title="Optional">
         {transcribing
           ? 'Turning that voice note into text…'
-          : 'Type it, or hold the mic. Skip if you are ready for the week.'}
+          : voiceJustAllowed
+            ? 'Now hold the mic and talk. Let go when you’re done.'
+            : 'Type it, or hold the mic. Skip if you are ready for the week.'}
       </FinePrint>
       <StageError message={error ?? undefined} />
     </Stage>

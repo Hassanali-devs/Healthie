@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { getNotificationPrefs, saveNotificationPrefs } from '@/src/data/db';
+import { syncInbox } from '@/src/data/inbox';
 import { syncLocalNudges } from '@/src/data/notifications';
 import { useApp } from '@/src/state/app';
 import {
@@ -28,12 +29,12 @@ const NUDGES: ChoiceOption<'workouts' | 'meals' | 'health'>[] = [
 
 const CLOCK = { min: 0, max: 1425, step: 15, spacing: 14, majorEvery: 60, labelEvery: 120, format: formatClock, tickLabel: formatClock, typed: 'clock' as const };
 
-export default function Notifications() {
+export default function Reminders() {
   const { db, account, profile } = useApp();
   const pager = useBeats(BEATS);
-  const [workouts, setWorkouts] = useState(false);
-  const [meals, setMeals] = useState(false);
-  const [health, setHealth] = useState(false);
+  const [workouts, setWorkouts] = useState(true);
+  const [meals, setMeals] = useState(true);
+  const [health, setHealth] = useState(true);
   const [quietStart, setQuietStart] = useState('22:00');
   const [quietEnd, setQuietEnd] = useState('07:00');
   const [saved, setSaved] = useState(false);
@@ -84,6 +85,7 @@ export default function Notifications() {
       { workouts, meals, health, quietStart, quietEnd },
       { dietFollowUp },
     );
+    await syncInbox(db, account.id);
     await saveNotificationPrefs(db, account.id, {
       workouts,
       meals,

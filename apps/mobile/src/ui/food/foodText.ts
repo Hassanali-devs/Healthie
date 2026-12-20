@@ -4,6 +4,7 @@ export function foodSourceLabel(source: string): string {
   if (source === 'usda-fdc') return 'USDA';
   if (source === 'custom') return 'Your food';
   if (source === 'snap-estimate') return 'Snap estimate';
+  if (source === 'coach-estimate') return 'Coach estimate';
   return source;
 }
 

@@ -1,6 +1,7 @@
 import { fallbackPlate, type MealVisionResult } from '@flex/fitness-engine';
 import { EncodingType, readAsStringAsync } from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
+import { apiHeaders } from './apiAuth';
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://127.0.0.1:8787').replace(/\/$/, '');
 
@@ -45,7 +46,7 @@ export async function estimateMealFromPhoto(input: {
     const timer = setTimeout(() => controller.abort(), 20000);
     const response = await fetch(`${API_URL}/v1/meals/vision`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await apiHeaders(),
       body: JSON.stringify({
         imageBase64: file.base64,
         mimeType: file.mimeType,

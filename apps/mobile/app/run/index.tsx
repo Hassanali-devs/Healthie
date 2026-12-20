@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FlexMark } from '@/src/brand';
 import { runPhotosFor } from '@/src/run/assets';
 import {
   CinematicPhoto,
@@ -28,6 +29,7 @@ import { useRunStore } from '@/src/run/store';
 import type { RunSession } from '@/src/run/types';
 import { useApp } from '@/src/state/app';
 import { PressScale } from '@/src/ui/motion';
+import { athleteSex } from '@/src/ui/photos';
 
 export default function RunHub() {
   const insets = useSafeAreaInsets();
@@ -61,7 +63,9 @@ export default function RunHub() {
 
   const heroH = Math.round(Math.min(Math.max(winH * 0.38, 280), 360));
   const cardW = winW - 32;
-  const cardH = Math.round(Math.min(Math.max(winH * 0.22, 168), 200));
+  const cardH = Math.round(Math.min(Math.max(winH * 0.235, 176), 216));
+  // The women's photos sit a little lower in their frames.
+  const drop = athleteSex(profile?.sex) === 'female' ? 0.05 : 0;
   const inMemory = status === 'active' || status === 'paused';
   const hasLive = !!activeRun || inMemory;
   const paused = status === 'paused';
@@ -77,6 +81,8 @@ export default function RunHub() {
       >
         <View style={{ height: heroH }}>
           <CinematicPhoto source={runPhotos.runnerBack} width={winW} height={heroH} focusY={0.42} />
+          <Vignette id="hubVig" strength={0.5} />
+          {/* Last, so the hero ends in exactly the page colour with no seam above the cards. */}
           <Fade
             id="hubFade"
             stops={[
@@ -86,7 +92,6 @@ export default function RunHub() {
               [1, '#06090A', 1],
             ]}
           />
-          <Vignette id="hubVig" strength={0.5} />
 
           <View style={[styles.heroTop, { paddingTop: insets.top + 8 }]}>
             <PressScale accessibilityRole="button" accessibilityLabel="Back" onPress={back} style={styles.roundBtn}>
@@ -103,7 +108,7 @@ export default function RunHub() {
           </View>
 
           <View style={styles.heroCopy}>
-            <Eyebrow color={cine.soft}>FLEX · Running</Eyebrow>
+            <FlexMark size={36} flush />
             <Text style={styles.brand}>Run</Text>
             <Text style={styles.subtitle}>Outdoor or indoor. Pick one.</Text>
           </View>
@@ -138,8 +143,9 @@ export default function RunHub() {
           <ModePoster
             width={cardW}
             height={cardH}
-            source={runPhotos.runnerBack}
-            focusY={0.4}
+            source={runPhotos.runnerFront}
+            aspect={9 / 16}
+            focusY={0.28 + drop}
             accent={cine.lime}
             title="Outdoor"
             subtitle="Easy, hills, intervals and more"
@@ -151,7 +157,8 @@ export default function RunHub() {
             width={cardW}
             height={cardH}
             source={runPhotos.runnerIndoor}
-            focusY={0.45}
+            aspect={3 / 4}
+            focusY={0.32 + drop}
             accent={cine.cyan}
             title="Indoor"
             subtitle="Guided treadmill runs and walks"
@@ -178,10 +185,12 @@ export default function RunHub() {
   );
 }
 
+/** Photo card for one way to run. The photo keeps to the right, so the runner stays whole and clear of the text. */
 function ModePoster({
   width,
   height,
   source,
+  aspect,
   focusY,
   accent,
   title,
@@ -193,6 +202,8 @@ function ModePoster({
   width: number;
   height: number;
   source: ImageSourcePropType;
+  /** Photo width / height. */
+  aspect: number;
   focusY: number;
   accent: string;
   title: string;
@@ -201,30 +212,36 @@ function ModePoster({
   dimmed?: boolean;
   onPress: () => void;
 }) {
+  // One framing at every screen width: sizing the photo from the card's height keeps the crop the same.
+  const photoW = Math.round(height * 1.3);
   return (
-    <PressScale accessibilityRole="button" sense="commit" onPress={onPress} style={[styles.poster, { height, opacity: dimmed ? 0.92 : 1 }]}>
-      <CinematicPhoto source={source} width={width} height={height} focusY={focusY} opacity={dimmed ? 0.75 : 1} />
-      <Fade
-        id={`posterFade${title}`}
-        direction="horizontal"
-        stops={[
-          [0, '#06090A', 0.92],
-          [0.48, '#06090A', 0.55],
-          [0.82, '#06090A', 0.12],
-          [1, '#06090A', 0.04],
-        ]}
-      />
-      <Fade
-        id={`posterFloor${title}`}
-        stops={[
-          [0, '#06090A', 0],
-          [0.55, '#06090A', 0.1],
-          [1, '#06090A', 0.55],
-        ]}
-      />
-      <View style={[styles.posterEdge, { backgroundColor: accent }]} />
+    <PressScale
+      accessibilityRole="button"
+      sense="commit"
+      onPress={onPress}
+      style={[styles.poster, { height, opacity: dimmed ? 0.92 : 1, borderColor: accent, boxShadow: `0 0 22px ${accent}47` }]}
+    >
+      <View style={[styles.posterPhoto, { width: photoW }]}>
+        <CinematicPhoto source={source} width={photoW} height={height} aspect={aspect} focusY={focusY} opacity={dimmed ? 0.75 : 1} />
+        <Fade
+          id={`posterFade${title}`}
+          direction="horizontal"
+          stops={[
+            [0, '#06090A', 1],
+            [0.1, '#06090A', 0.88],
+            [0.22, '#06090A', 0.54],
+            [0.36, '#06090A', 0.18],
+            [0.5, '#06090A', 0],
+          ]}
+        />
+      </View>
+      {/* Carries the photo's warm light past its left edge, so it blends into the card at any width. */}
+      <Glow id={`posterSpill${title}`} color="#B9783F" cx={1.04 - photoW / width} cy={0.3} r={0.5} opacity={0.34} />
+      {/* Dark only behind the text, so the rest of the photo keeps its light. */}
+      <Glow id={`posterShade${title}`} color="#06090A" cx={0.2} cy={1} r={0.8} opacity={0.95} />
+      <Glow id={`posterGlow${title}`} color={accent} cx={0} cy={1} r={0.9} opacity={0.22} />
       <View style={styles.posterCopy}>
-        <Eyebrow color={accent}>{dimmed ? 'Coming soon' : title === 'Indoor' ? 'No GPS needed' : 'GPS route'}</Eyebrow>
+        {dimmed ? <Eyebrow color={accent}>Coming soon</Eyebrow> : null}
         <Text style={styles.posterTitle}>{title}</Text>
         <Text style={styles.posterSub}>{subtitle}</Text>
       </View>
@@ -269,7 +286,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 16,
   },
   subtitle: { color: cine.soft, fontSize: 15, fontWeight: '600', marginTop: 2 },
-  body: { paddingHorizontal: 16, marginTop: -8, gap: 12 },
+  body: { paddingHorizontal: 16, marginTop: 4, gap: 16 },
   liveCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -292,17 +309,9 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     overflow: 'hidden',
     backgroundColor: '#06090A',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: cine.hairline,
+    borderWidth: 1.5,
   },
-  posterEdge: {
-    position: 'absolute',
-    left: 0,
-    top: 22,
-    bottom: 22,
-    width: 3,
-    borderRadius: 2,
-  },
+  posterPhoto: { position: 'absolute', top: 0, bottom: 0, right: 0 },
   posterCopy: {
     position: 'absolute',
     left: 20,

@@ -446,7 +446,7 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden', position: 'relative' },
   fillImage: { width: '120%', height: '120%', marginLeft: '-10%', marginTop: '-10%' },
   fillTop: { marginTop: 0 },
-  fitWidth: { position: 'absolute', left: '-6%', width: '112%', height: 'auto', aspectRatio: 3 / 4 },
+  fitWidth: { position: 'absolute', left: '-6%', width: '112%', height: 'auto', minHeight: '100%', aspectRatio: 3 / 4 },
   pinTop: { transformOrigin: 'top' },
   videoShell: {
     overflow: 'hidden',

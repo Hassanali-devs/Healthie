@@ -1,7 +1,9 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import type * as SQLite from 'expo-sqlite';
-import { getNotificationPrefs } from './db';
+import { todayISO } from './dates';
+import { getDietPlanAdherence, getNotificationPrefs, saveNotificationPrefs } from './db';
+import { activeNudges, type NudgePrefs } from './nudges';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -12,39 +14,10 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export type NudgePrefs = {
-  workouts: boolean;
-  meals: boolean;
-  health: boolean;
-  quietStart: string;
-  quietEnd: string;
-};
-
 export type NudgeOptions = {
   /** Mid-afternoon diet follow-up when planned slots remain unmatched. */
   dietFollowUp?: boolean;
 };
-
-function parseHourMinute(clock: string): { hour: number; minute: number } | null {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(clock.trim());
-  if (!match) return null;
-  const hour = Number(match[1]);
-  const minute = Number(match[2]);
-  if (hour > 23 || minute > 59) return null;
-  return { hour, minute };
-}
-
-/** Quiet hours as minutes-from-midnight; supports overnight ranges. */
-export function inQuietHours(nowMinutes: number, quietStart: string, quietEnd: string): boolean {
-  const start = parseHourMinute(quietStart);
-  const end = parseHourMinute(quietEnd);
-  if (!start || !end) return false;
-  const s = start.hour * 60 + start.minute;
-  const e = end.hour * 60 + end.minute;
-  if (s === e) return false;
-  if (s < e) return nowMinutes >= s && nowMinutes < e;
-  return nowMinutes >= s || nowMinutes < e;
-}
 
 export async function requestNotificationPermission(): Promise<'granted' | 'denied' | 'undetermined'> {
   if (Platform.OS === 'web') return 'denied';
@@ -56,9 +29,12 @@ export async function requestNotificationPermission(): Promise<'granted' | 'deni
   return 'undetermined';
 }
 
+/** Reminders the person asked their coach for have ids that start with this. See `coachReminders.ts`. */
+export const COACH_REMINDER_PREFIX = 'coach.';
+
 /**
- * Cancels prior FLEX local schedules, then registers daily meal / workout / health nudges.
- * Skips scheduling when permission is missing. Quiet hours are honored by shifting meal nudge out of the window.
+ * Cancels prior daily nudges, then registers daily meal / workout / health nudges. The coach's reminders stay.
+ * Skips scheduling when permission is missing. Nudges inside quiet hours are not scheduled.
  * Remote APNs/FCM stays off until store push credentials exist.
  */
 export async function syncLocalNudges(
@@ -66,54 +42,26 @@ export async function syncLocalNudges(
   options?: NudgeOptions,
 ): Promise<{ scheduled: number; permission: string }> {
   if (Platform.OS === 'web') return { scheduled: 0, permission: 'unsupported' };
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  for (const { identifier } of await Notifications.getAllScheduledNotificationsAsync()) {
+    if (!identifier.startsWith(COACH_REMINDER_PREFIX)) await Notifications.cancelScheduledNotificationAsync(identifier);
+  }
 
   const permission = await requestNotificationPermission();
   if (permission !== 'granted') return { scheduled: 0, permission };
 
   let scheduled = 0;
-
-  async function daily(id: string, title: string, body: string, hour: number, minute: number) {
-    const stamp = hour * 60 + minute;
-    if (inQuietHours(stamp, prefs.quietStart, prefs.quietEnd)) return;
+  for (const nudge of activeNudges(prefs)) {
+    if (nudge.needsDietGap && !options?.dietFollowUp) continue;
     await Notifications.scheduleNotificationAsync({
-      identifier: id,
-      content: { title, body, sound: undefined },
+      identifier: nudge.id,
+      content: { title: nudge.title, body: nudge.body, sound: undefined },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour,
-        minute,
+        hour: nudge.hour,
+        minute: nudge.minute,
       },
     });
     scheduled += 1;
-  }
-
-  if (prefs.meals) {
-    await daily('flex.meals.lunch', 'Fuel check', 'Snap or log a meal when you can — nothing counts until you confirm.', 12, 30);
-    await daily('flex.meals.evening', 'Evening plate?', 'A quick log keeps today’s balance honest.', 18, 30);
-    if (options?.dietFollowUp) {
-      await daily(
-        'flex.meals.diet_followup',
-        'Diet plan gap',
-        'Planned meals still unmatched today — open Diet plan and log or swap.',
-        15,
-        0,
-      );
-    }
-  }
-  if (prefs.workouts) {
-    await daily('flex.workouts.morning', 'Train today?', 'Open FLEX when you’re ready.', 9, 0);
-  }
-  if (prefs.health) {
-    await daily('flex.health.midday', 'Health habit', 'After eating, a short walk is a lifestyle nudge — not a medical reading.', 13, 15);
-    await daily(
-      'flex.health.meds',
-      'Meds rhythm?',
-      'Optional check-in for timing habits only — FLEX never doses or changes meds.',
-      20,
-      0,
-    );
-    await daily('flex.health.sleep', 'Sleep log', 'How many hours did you sleep last night?', 8, 0);
   }
 
   return { scheduled, permission: 'granted' };
@@ -140,4 +88,25 @@ export async function rescheduleNudgesFromPrefs(
     },
     options,
   );
+}
+
+let arming = false;
+
+/**
+ * Reminders start switched on, but the phone still has to allow them. Asks once, on the first visit Home,
+ * and records the answer so it never asks again by itself.
+ */
+export async function armDefaultNudges(db: SQLite.SQLiteDatabase, userId: string): Promise<void> {
+  if (Platform.OS === 'web' || arming) return;
+  arming = true;
+  try {
+    const prefs = await getNotificationPrefs(db, userId);
+    if (prefs.permission !== 'notRequested' || !(prefs.workouts || prefs.meals || prefs.health)) return;
+    const adherence = await getDietPlanAdherence(db, userId, todayISO());
+    const { permission } = await syncLocalNudges(prefs, { dietFollowUp: adherence.matchedSlots < adherence.plannedSlots });
+    // Re-read: the system prompt can stay open while preferences change underneath it.
+    await saveNotificationPrefs(db, userId, { ...(await getNotificationPrefs(db, userId)), permission });
+  } finally {
+    arming = false;
+  }
 }

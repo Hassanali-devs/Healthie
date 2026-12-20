@@ -17,12 +17,15 @@ export const effortName: Record<Effort, string> = { walk: 'Walk', easy: 'Easy', 
 /** The shape of a run: width is time, height is effort. Phases before `activeIndex` dim once done. */
 export function EffortGraph({ phases, height = 64, activeIndex }: { phases: WorkoutPhase[]; height?: number; activeIndex?: number }) {
   const dense = phases.length > 24;
+  const barHeight = (phase: WorkoutPhase) => Math.max(3, Math.round(height * LEVEL[phase.effort]));
+  // Only as tall as the hardest part, so easy runs leave no empty band on top.
+  const tallest = Math.max(...phases.map(barHeight));
   return (
     <View
       accessible
       accessibilityRole="image"
       accessibilityLabel={`Effort graph with ${phases.length} ${phases.length === 1 ? 'part' : 'parts'}`}
-      style={[styles.row, { height, gap: dense ? 1 : 2 }]}
+      style={[styles.row, { height: tallest, gap: dense ? 1 : 2 }]}
     >
       {phases.map((phase, i) => {
         const past = activeIndex != null && i < activeIndex;
@@ -34,7 +37,7 @@ export function EffortGraph({ phases, height = 64, activeIndex }: { phases: Work
               flexGrow: Math.max(1, phase.seconds),
               flexBasis: 0,
               minWidth: 1.5,
-              height: Math.max(3, Math.round(height * LEVEL[phase.effort])),
+              height: barHeight(phase),
               borderRadius: dense ? 1 : 3,
               backgroundColor: current ? cine.ink : effortColor[phase.effort],
               opacity: past ? 0.3 : 1,

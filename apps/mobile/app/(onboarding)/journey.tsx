@@ -74,7 +74,7 @@ export default function JourneyOfferScreen() {
           db,
           account.id,
           diet,
-          `Diet plan refreshed for journey “${pick.title}”. Coach will hold the new fuel focus.`,
+          `Meals to go with “${pick.title}”.`,
         );
       }
       await refresh();

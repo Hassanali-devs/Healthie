@@ -1,8 +1,8 @@
 import { distanceToMeters, displayDistance } from '@flex/fitness-engine';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { createId } from '@/src/data/auth';
 import { todayISO } from '@/src/data/dates';
+import { addManualRun } from '@/src/run/db';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import { BigInput, NumberDial, ReadingTiles, Stage, StageCTA, StageError, leaveStage } from '@/src/ui/cinematic';
@@ -31,26 +31,14 @@ export default function ManualRun() {
 
   async function save() {
     if (!db || !account || meters === null || distance === null || min === null) return;
-    const stamp = new Date().toISOString();
     try {
-      await db.runAsync(
-        `INSERT INTO run_sessions (
-          id, user_id, status, goal_kind, goal_value, audio_cues, pace_goal_sec_per_km, route_visible,
-          started_at, finished_at, paused_ms, local_date, distance_m, duration_ms, calories, steps,
-          avg_hr, elev_gain_m, sync_state, title, created_at, updated_at
-        ) VALUES (?, ?, 'finished', 'open', NULL, 0, NULL, 0, ?, ?, 0, ?, ?, ?, ?, 0, NULL, 0, 'skipped', ?, ?, ?)`,
-        createId(),
-        account.id,
-        stamp,
-        stamp,
-        todayISO(),
-        Math.round(meters),
-        min * 60_000,
-        Math.round((meters / 1000) * 65),
-        notes.trim() || `Manual · ${distance.toFixed(2)} ${unit}`,
-        stamp,
-        stamp,
-      );
+      await addManualRun(db, account.id, {
+        meters,
+        durationMs: min * 60_000,
+        title: notes.trim() || `Manual · ${distance.toFixed(2)} ${unit}`,
+        localDate: todayISO(),
+        at: new Date().toISOString(),
+      });
     } catch {
       return setError('That didn’t save. Please try again.');
     }

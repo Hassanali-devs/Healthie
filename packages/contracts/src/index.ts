@@ -55,6 +55,24 @@ export const proposedActionSchema = z.object({
     'weekly',
     'adjust-diet',
     'open-diet',
+    'log-food',
+    'log-planned-meal',
+    'log-water',
+    'log-weight',
+    'log-sleep',
+    'log-check-in',
+    'log-measurements',
+    'log-bp',
+    'log-glucose',
+    'log-meds',
+    'log-workout',
+    'log-run',
+    'open-screen',
+    'swap-exercise',
+    'move-session',
+    'rebuild-plan',
+    'set-targets',
+    'set-reminder',
   ]),
   title: z.string(),
   rationale: z.string(),
@@ -194,6 +212,30 @@ export const coachRequestSchema = z.object({
     })
     .nullable()
     .optional(),
+  // Everything below came with the coach that can search, log and speak first. Older apps don't send it.
+  /** The phone's own clock. */
+  clock: z
+    .object({
+      localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      localTime: z.string().regex(/^\d{2}:\d{2}$/),
+      weekday: z.enum(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']),
+      timeZone: z.string().max(64),
+    })
+    .optional(),
+  /** The coach's notes on this person, written on the phone from its own logs. */
+  dossier: z
+    .array(z.object({ title: z.string().max(80), lines: z.array(z.string().max(420)).max(40) }))
+    .max(16)
+    .optional(),
+  /** The conversation before `message`, oldest first. */
+  history: z
+    .array(z.object({ role: z.enum(['user', 'coach']), body: z.string().max(1500), at: z.string().max(20).optional() }))
+    .max(30)
+    .optional(),
+  /** Action types this app version can carry out. */
+  supportedActions: z.array(z.string().max(32)).max(40).optional(),
+  /** The coach speaks first; `message` isn't something the person wrote. */
+  opening: z.boolean().optional(),
   importedHealth: z.unknown().optional(),
 });
 
@@ -218,6 +260,12 @@ export const coachResponseSchema = z.object({
     )
     .max(6)
     .optional(),
+  /** `message` as the separate texts a person would send. */
+  bubbles: z.array(z.string().max(1200)).max(4).optional(),
+  /** Memory keys the person asked the coach to drop. */
+  forget: z.array(z.string().max(64)).max(6).optional(),
+  /** Pages behind the facts in this reply. The app keeps them for the next turn and never shows them. */
+  sources: z.array(z.object({ title: z.string().max(200), url: z.string().max(600) })).max(8).optional(),
 });
 
 export type CoachResponse = z.infer<typeof coachResponseSchema>;

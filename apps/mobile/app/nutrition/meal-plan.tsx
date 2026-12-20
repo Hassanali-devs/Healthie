@@ -5,12 +5,13 @@ import {
   fuelFocusForJourneyWeek,
   journeyById,
   recipeById,
+  recipesAllowed,
   scaleRecipe,
   type MealType,
 } from '@flex/fitness-engine';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import {
   acceptDietPlan,
   getActiveJourneyEnrollment,
@@ -24,22 +25,25 @@ import {
 } from '@/src/data/db';
 import { currentWeek, readableWeekKeys, todayISO, weekdayIndex } from '@/src/data/dates';
 import { confirmMealPlanWeek } from '@/src/gamification';
+import { cine } from '@/src/run/components/Cinematic';
+import { RunHeroPage } from '@/src/run/components/RunHeroPage';
 import { useApp } from '@/src/state/app';
-import { Button, Card, Note, Screen, StackHeader, Title } from '@/src/ui/kit';
-import { TypedValue } from '@/src/ui/TypedValue';
-import { servingsText } from '@/src/ui/food/foodText';
-import { useTheme } from '@/src/ui/theme';
+import { mealForNow, servingsText } from '@/src/ui/food/foodText';
+import { MealAction, MealCard, ServingStepper } from '@/src/ui/food/MealCard';
+import { Button, Icon } from '@/src/ui/kit';
+import { PressScale, ProgressFill, StaggerItem } from '@/src/ui/motion';
+import { athleteSex, pairedPhotos } from '@/src/ui/photos';
 
-const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const SAMPLE_MEALS: MealType[] = ['Breakfast', 'Lunch', 'Dinner'];
 
 function roundServings(value: number): number {
   return Math.round(Math.min(2.5, Math.max(0.5, value)) * 100) / 100;
 }
 
 export default function MealPlan() {
-  const theme = useTheme();
   const { db, account, profile, plan, refresh } = useApp();
-  const [stored, setStored] = useState<StoredDietPlan | null>(null);
+  const [stored, setStored] = useState<StoredDietPlan | null | undefined>(undefined);
   const [selectedDay, setSelectedDay] = useState(weekdayIndex(todayISO()));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -148,7 +152,7 @@ export default function MealPlan() {
       );
       setStored(next);
       await refresh();
-      setMessage(`Updated ${mealType} to ${servingsText(servings)}.`);
+      setMessage(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not adjust servings.');
     } finally {
@@ -156,158 +160,221 @@ export default function MealPlan() {
     }
   }
 
-  return (
-    <Screen>
-      <StackHeader
-        title="Diet plan"
-        right={
-          <Pressable onPress={() => router.push('/nutrition/groceries')}>
-            <Text style={{ color: theme.primary, fontWeight: '700' }}>Grocery</Text>
-          </Pressable>
-        }
-      />
-      <Title subtitle={stored ? readableWeekKeys(stored.weekKey) : 'No plan accepted yet'}>
-        {stored ? 'This week' : 'Get your food plan'}
-      </Title>
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/fuel');
+  };
 
-      {!stored ? (
+  const todayIndex = weekdayIndex(today);
+  const isToday = selectedDay === todayIndex;
+  const firstDate = Number(week.from.slice(8));
+  const dateOf = (index: number) => {
+    const date = new Date(`${week.from}T00:00:00Z`);
+    date.setUTCDate(firstDate + index);
+    return date.getUTCDate();
+  };
+  const hide = stored?.plan.targetsSnapshot.hideCalories ?? false;
+  const samples = useMemo(() => {
+    const allowed = recipesAllowed(profile?.allergens ?? []);
+    const picked: { mealType: MealType; recipe: (typeof allowed)[number] }[] = [];
+    for (const mealType of SAMPLE_MEALS) {
+      const recipe = allowed.find((item) => item.mealTypes?.includes(mealType) && !picked.some((pick) => pick.recipe.id === item.id));
+      if (recipe) picked.push({ mealType, recipe });
+    }
+    return picked;
+  }, [profile?.allergens]);
+
+  return (
+    <RunHeroPage
+      id="dietPlan"
+      photo={pairedPhotos.stage_eating[athleteSex(profile?.sex)]}
+      aspect={5 / 6}
+      focusY={0.3}
+      tall
+      title={stored === null ? 'Your food plan' : 'This week'}
+      subtitle={stored === null ? 'Meals built from your targets, allergens and training days.' : readableWeekKeys(`${week.from}_${week.to}`)}
+      onBack={back}
+      right={
+        <PressScale accessibilityRole="button" onPress={() => router.push('/nutrition/groceries')} style={styles.groceries}>
+          <Text style={styles.groceriesText}>Groceries</Text>
+        </PressScale>
+      }
+      footer={stored === null ? <Button label={busy ? 'Building…' : 'Build my diet plan'} onPress={generateAndAccept} disabled={busy} /> : null}
+    >
+      {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
+
+      {stored === null ? (
         <>
-          <Note
-            title="No plan yet"
-            body="Build a week of meals from your targets, allergens and training days. You can swap any meal afterwards."
-          />
-          <Button label={busy ? 'Building…' : 'Build my diet plan'} onPress={generateAndAccept} disabled={busy} />
-          {message ? <Text style={{ color: theme.muted, marginTop: 8 }}>{message}</Text> : null}
+          <Text style={styles.sampleTitle}>A day could look like this</Text>
+          {samples.map(({ mealType, recipe }) => {
+            const { nutrients } = scaleRecipe(recipe, 1);
+            return (
+              <MealCard
+                key={recipe.id}
+                recipeId={recipe.id}
+                name={recipe.name}
+                mealType={mealType}
+                kcal={profile?.hideCalorieTargets ? null : nutrients.kcal}
+                proteinG={nutrients.proteinG}
+                onOpen={() => router.push(`/nutrition/recipes/${recipe.id}`)}
+              />
+            );
+          })}
         </>
-      ) : (
+      ) : null}
+
+      {stored ? (
         <>
-          {stored.plan.constraints.fuelFocus ? (
-            <Text style={{ color: theme.primary, marginBottom: 10, fontWeight: '600' }}>
-              Fuel focus · {stored.plan.constraints.fuelFocus}
-            </Text>
-          ) : null}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-            {DAY_LABELS.map((label, index) => (
-              <Pressable
-                key={label}
-                onPress={() => setSelectedDay(index)}
-                style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 8,
-                  borderRadius: 999,
-                  backgroundColor: selectedDay === index ? theme.primarySoft : theme.card,
-                }}
-              >
-                <Text style={{ color: selectedDay === index ? theme.primary : theme.ink, fontWeight: '700' }}>
-                  {label}
-                  {stored.plan.days[index]?.kind === 'training' ? ' · T' : ''}
-                </Text>
-              </Pressable>
-            ))}
+          <View style={styles.week}>
+            {DAYS.map((label, index) => {
+              const selected = selectedDay === index;
+              const training = stored.plan.days[index]?.kind === 'training';
+              return (
+                <PressScale
+                  key={label}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${label} ${dateOf(index)}, ${training ? 'training day' : 'rest day'}${index === todayIndex ? ', today' : ''}`}
+                  accessibilityState={{ selected }}
+                  sense="select"
+                  onPress={() => setSelectedDay(index)}
+                  style={[styles.day, index === todayIndex && styles.dayToday, selected && styles.daySelected]}
+                >
+                  <Text style={[styles.dayName, selected && styles.onLime]}>{label.slice(0, 3)}</Text>
+                  <Text style={[styles.dayDate, selected && styles.onLime]}>{dateOf(index)}</Text>
+                  <View style={styles.dayMark}>
+                    {training ? <Icon name="bolt" color={selected ? '#050708' : cine.lime} size={14} /> : null}
+                  </View>
+                </PressScale>
+              );
+            })}
           </View>
 
-          {day?.slots.map((slot) => {
+          {day ? (
+            <View style={styles.summary}>
+              <Text style={styles.dayTitle}>{isToday ? 'Today' : DAYS[selectedDay]}</Text>
+              <View style={styles.dayKind}>
+                {day.kind === 'training' ? <Icon name="bolt" color={cine.lime} size={16} /> : null}
+                <Text style={styles.dayKindText}>{day.kind === 'training' ? 'Training day' : 'Rest day'}</Text>
+              </View>
+              {stored.plan.constraints.fuelFocus ? (
+                <Text style={styles.focus}>Fuel focus: {stored.plan.constraints.fuelFocus}</Text>
+              ) : null}
+              <View style={styles.totals}>
+                {hide ? null : <DayTotal value={day.nutrients.kcal} target={stored.plan.targetsSnapshot.kcal} unit="kcal" />}
+                <DayTotal value={day.nutrients.proteinG} target={stored.plan.targetsSnapshot.proteinG} unit="g protein" />
+              </View>
+            </View>
+          ) : null}
+
+          {day?.slots.map((slot, index) => {
             const recipe = recipeById(slot.recipeId);
             if (!recipe) return null;
-            const scaled = scaleRecipe(recipe, slot.servings);
-            const hide = stored.plan.targetsSnapshot.hideCalories;
+            const { nutrients } = scaleRecipe(recipe, slot.servings);
             return (
-              <Card key={`${slot.mealType}-${slot.recipeId}`}>
-                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 12, letterSpacing: 1 }}>
-                  {slot.mealType.toUpperCase()}
-                </Text>
-                <Text style={{ color: theme.ink, fontWeight: '700', marginTop: 6 }}>{recipe.name}</Text>
-                <Text style={{ color: theme.muted, marginTop: 4 }}>
-                  {hide
-                    ? `${Math.round(scaled.nutrients.proteinG)}g protein · ${servingsText(slot.servings)}`
-                    : `${scaled.nutrients.kcal} kcal · ${Math.round(scaled.nutrients.proteinG)}g protein · ${servingsText(slot.servings)}`}
-                </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
-                  <Text style={{ color: theme.muted, fontWeight: '600' }}>Servings</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Decrease servings"
-                    disabled={busy || slot.servings <= 0.5}
-                    onPress={() => void adjustServings(slot.mealType, slot.recipeId, slot.servings - 0.25)}
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 18,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: theme.primarySoft,
-                      opacity: slot.servings <= 0.5 ? 0.4 : 1,
-                    }}
-                  >
-                    <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 18 }}>−</Text>
-                  </Pressable>
-                  <TypedValue
+              <StaggerItem key={`${selectedDay}-${slot.mealType}-${slot.recipeId}`} index={index}>
+                <MealCard
+                  recipeId={recipe.id}
+                  name={recipe.name}
+                  mealType={slot.mealType}
+                  kcal={hide ? null : nutrients.kcal}
+                  proteinG={nutrients.proteinG}
+                  now={isToday && slot.mealType === mealForNow()}
+                  onOpen={() => router.push(`/nutrition/recipes/${recipe.id}`)}
+                >
+                  <ServingStepper
                     value={slot.servings}
-                    display={String(slot.servings)}
-                    decimals={2}
+                    step={0.25}
                     min={0.5}
                     max={2.5}
+                    decimals={2}
                     disabled={busy}
-                    onCommit={(next) => void adjustServings(slot.mealType, slot.recipeId, next)}
-                    accessibilityLabel={`${recipe.name} servings`}
-                    textStyle={{ color: theme.ink, fontWeight: '800', width: 56, textAlign: 'center', fontSize: 16 }}
+                    label={`${recipe.name} servings`}
+                    onChange={(next) => void adjustServings(slot.mealType, slot.recipeId, next)}
                   />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Increase servings"
-                    disabled={busy || slot.servings >= 2.5}
-                    onPress={() => void adjustServings(slot.mealType, slot.recipeId, slot.servings + 0.25)}
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 18,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: theme.primarySoft,
-                      opacity: slot.servings >= 2.5 ? 0.4 : 1,
-                    }}
-                  >
-                    <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 18 }}>+</Text>
-                  </Pressable>
-                </View>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 10 }}>
-                  <Text
-                    style={{ color: theme.primary, fontWeight: '700' }}
-                    onPress={() => router.push(`/nutrition/recipes/${recipe.id}`)}
-                  >
-                    Details
-                  </Text>
-                  <Text
-                    style={{ color: theme.primary, fontWeight: '700' }}
+                  <MealAction
+                    label="Swap"
+                    grow={!isToday}
                     onPress={() =>
                       router.push({
                         pathname: '/nutrition/meal-plan/swap',
-                        params: {
-                          weekday: String(selectedDay),
-                          mealType: slot.mealType,
-                        },
+                        params: { weekday: String(selectedDay), mealType: slot.mealType },
                       })
                     }
-                  >
-                    Swap
-                  </Text>
-                  {selectedDay === weekdayIndex(today) ? (
-                    <Text
-                      style={{ color: theme.primary, fontWeight: '700' }}
+                  />
+                  {isToday ? (
+                    <MealAction
+                      label="Log"
+                      accessibilityLabel={`Log ${recipe.name}`}
+                      primary={slot.mealType === mealForNow()}
+                      grow
                       onPress={() => void logSlot(slot.mealType, slot.recipeId, slot.servings)}
-                    >
-                      Log as planned
-                    </Text>
+                    />
                   ) : null}
-                </View>
-              </Card>
+                </MealCard>
+              </StaggerItem>
             );
           })}
 
-          <Button label={busy ? 'Refreshing…' : 'Regenerate week'} variant="soft" onPress={generateAndAccept} disabled={busy} />
-          {message ? <Text style={{ color: theme.muted, marginTop: 8 }}>{message}</Text> : null}
+          <MealAction label={busy ? 'Working…' : 'Build a new week'} disabled={busy} onPress={() => void generateAndAccept()} />
         </>
-      )}
-    </Screen>
+      ) : null}
+    </RunHeroPage>
   );
 }
+
+/** What the planned day adds up to, against the daily target when there is one. */
+function DayTotal({ value, target, unit }: { value: number; target: number | null; unit: string }) {
+  return (
+    <View style={styles.total}>
+      <Text style={styles.totalValue}>{Math.round(value).toLocaleString('en-US')}</Text>
+      <Text style={styles.totalUnit}>{target ? `of ${Math.round(target).toLocaleString('en-US')} ${unit}` : unit}</Text>
+      {target ? (
+        <View style={styles.track}>
+          <ProgressFill ratio={value / target} color={cine.lime} height={5} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  groceries: {
+    height: 44,
+    paddingHorizontal: 18,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(38,38,38,0.72)',
+  },
+  groceriesText: { color: cine.lime, fontSize: 15, fontWeight: '800' },
+  message: { color: cine.soft, fontSize: 15, lineHeight: 21, fontWeight: '600', marginBottom: 16 },
+  sampleTitle: { color: cine.ink, fontSize: 24, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6, marginTop: 8, marginBottom: 14 },
+  week: { flexDirection: 'row', gap: 6 },
+  day: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    paddingTop: 10,
+    paddingBottom: 8,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    backgroundColor: 'rgba(255,255,255,0.07)',
+  },
+  dayToday: { borderColor: cine.hairlineLime },
+  daySelected: { backgroundColor: cine.lime, borderColor: cine.lime, boxShadow: `0 0 20px ${cine.lime}55` },
+  dayName: { color: cine.soft, fontSize: 12, fontWeight: '700' },
+  dayDate: { color: cine.ink, fontSize: 21, lineHeight: 26, fontWeight: '900', fontStyle: 'italic', fontVariant: ['tabular-nums'] },
+  dayMark: { height: 14, marginTop: 2 },
+  onLime: { color: '#050708' },
+  summary: { marginTop: 26, marginBottom: 22 },
+  dayTitle: { color: cine.ink, fontSize: 38, lineHeight: 42, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1.2 },
+  dayKind: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 },
+  dayKindText: { color: cine.soft, fontSize: 15, fontWeight: '600' },
+  focus: { color: cine.lime, fontSize: 15, fontWeight: '700', marginTop: 6 },
+  totals: { flexDirection: 'row', gap: 20, marginTop: 18 },
+  total: { flex: 1 },
+  totalValue: { color: cine.ink, fontSize: 34, lineHeight: 38, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  totalUnit: { color: cine.soft, fontSize: 14, fontWeight: '600' },
+  track: { height: 5, borderRadius: 3, marginTop: 10, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.12)' },
+});

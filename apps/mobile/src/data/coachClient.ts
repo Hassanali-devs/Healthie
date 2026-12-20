@@ -1,100 +1,69 @@
-import { coachConversation, sanitizeCoachMessage, type CoachContext, type CoachReply } from '@flex/fitness-engine';
-import { getSupabase } from './supabase';
+import { coachConversation, coachFixedReply, type CoachContext, type CoachProposedAction, type CoachReply } from '@flex/fitness-engine';
+import { coachWirePayload, replyTexts } from './coachChat';
+import { apiHeaders } from './apiAuth';
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://127.0.0.1:8787').replace(/\/$/, '');
 
-export type CoachClientResult = CoachReply & {
-  provider: 'local' | 'openai' | 'anthropic' | 'api-local';
-  memoryUpdates?: { key: string; value: string; kind?: string }[];
-  apiReachable?: boolean;
+/** The server gives up at 50 seconds, and a reply that needed looking something up can come close. */
+const REPLY_TIMEOUT_MS = 60_000;
+
+export type CoachAnswer = {
+  /** What the coach says, as separate texts. */
+  texts: string[];
+  actions: CoachProposedAction[];
+  quickReplies: string[];
+  memoryUpdates: { key: string; value: string; kind?: string }[];
+  forget: string[];
+  sources: { title: string; url: string }[];
+  /** True when these are the phone's own words, because there was no connection or no permission to use it. */
+  onPhone: boolean;
 };
 
-async function authHeaders(): Promise<Record<string, string>> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  try {
-    const supabase = getSupabase();
-    const session = supabase ? (await supabase.auth.getSession()).data.session : null;
-    if (session?.access_token) {
-      headers.Authorization = `Bearer ${session.access_token}`;
-    }
-  } catch {
-    // Anon LAN / hosted testing is allowed by the API when configured.
-  }
-  return headers;
+function fromPhone(reply: CoachReply): CoachAnswer {
+  return { texts: replyTexts(reply), actions: reply.proposedActions, quickReplies: reply.followUpQuestions, memoryUpdates: [], forget: [], sources: [], onPhone: true };
 }
 
-const SNAP_KINDS = new Set([
-  'meal',
-  'drink',
-  'packaged_product',
-  'nutrition_label',
-  'menu',
-  'grocery_shelf',
-  'not_food',
-  'unclear',
-]);
-const SNAP_VERDICTS = new Set(['great', 'ok', 'caution', 'avoid']);
+/**
+ * The coach's answer. Emergencies and medicine doses get a fixed one that never leaves the phone.
+ * Without permission, a connection or a usable reply, the phone answers from what it knows itself.
+ */
+export async function askCoach(context: CoachContext, options: { remote: boolean }): Promise<CoachAnswer> {
+  const fixed = context.opening ? null : coachFixedReply(context);
+  if (fixed) return fromPhone(fixed);
+  if (!options.remote) return fromPhone(coachConversation(context));
 
-/** Drop fields that would 400 the API so we still reach the LLM. */
-function scrubCoachPayload(context: CoachContext): CoachContext {
-  const recentSnaps = (context.recentSnaps ?? []).filter(
-    (snap) => SNAP_KINDS.has(snap.kind) && SNAP_VERDICTS.has(snap.verdict) && snap.title && snap.localDate,
-  );
-  return {
-    ...context,
-    recentSnaps: recentSnaps.length ? recentSnaps.slice(0, 8) : undefined,
-    conversationTail: (context.conversationTail ?? []).slice(-12).map((item) => ({
-      role: item.role,
-      body: String(item.body ?? '').slice(0, 500),
-    })),
-    memoryNotes: (context.memoryNotes ?? []).map((note) => String(note).slice(0, 200)).slice(0, 24),
-  };
-}
-
-/** Prefer API (Claude/OpenAI). Always fall back to on-device conversation. */
-export async function askCoach(context: CoachContext): Promise<CoachClientResult> {
-  const local = coachConversation(context);
-  if (local.safety.level !== 'normal') return { ...local, provider: 'local', apiReachable: true };
-
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REPLY_TIMEOUT_MS);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25_000);
     const response = await fetch(`${API_URL}/v1/coach/reply`, {
       method: 'POST',
-      headers: await authHeaders(),
-      body: JSON.stringify(scrubCoachPayload(context)),
+      headers: await apiHeaders(),
+      body: JSON.stringify(coachWirePayload(context)),
       signal: controller.signal,
     });
-    clearTimeout(timer);
-    if (!response.ok) return { ...local, provider: 'local', apiReachable: true };
-    const json = (await response.json()) as CoachReply & {
-      provider?: 'openai' | 'anthropic' | 'local';
-      memoryUpdates?: { key: string; value: string; kind?: string }[];
-    };
-    const cleaned = sanitizeCoachMessage(json?.message ?? '');
-    if (!cleaned) return { ...local, provider: 'local', apiReachable: true };
-    const cloud =
-      json.provider === 'openai' || json.provider === 'anthropic' ? json.provider : 'api-local';
+    if (!response.ok) throw new Error(`Coach API ${response.status}`);
+    const reply = (await response.json()) as Partial<CoachReply> & Partial<Pick<CoachAnswer, 'memoryUpdates' | 'forget' | 'sources'>> & { provider?: string };
+    const texts = replyTexts(reply);
+    // "local" is the server's version of what the phone can say better, with its own numbers.
+    if (!texts.length || reply.provider === 'local') throw new Error('No model reply');
     return {
-      ...local,
-      message: sanitizeCoachMessage(cleaned) || local.message,
-      proposedActions: Array.isArray(json.proposedActions)
-        ? json.proposedActions
-            .slice(0, 1)
-            .map((action) => ({ ...action, requiresConfirmation: true as const }))
-        : [],
-      followUpQuestions: Array.isArray(json.followUpQuestions) ? json.followUpQuestions.slice(0, 1) : [],
-      safety: json.safety ?? local.safety,
-      dataCoverage: json.dataCoverage ?? local.dataCoverage,
-      confidence: json.confidence ?? local.confidence,
-      observations: Array.isArray(json.observations) ? json.observations : local.observations,
-      memoryUpdates: Array.isArray(json.memoryUpdates) ? json.memoryUpdates : [],
-      provider: cloud,
-      apiReachable: true,
+      texts,
+      actions: list(reply.proposedActions),
+      quickReplies: list(reply.followUpQuestions).slice(0, 3),
+      memoryUpdates: list(reply.memoryUpdates),
+      forget: list(reply.forget),
+      sources: list(reply.sources),
+      onPhone: false,
     };
   } catch {
-    return { ...local, provider: 'local', apiReachable: false };
+    return fromPhone(coachConversation(context));
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+function list<T>(value: T[] | undefined): T[] {
+  return Array.isArray(value) ? value : [];
 }
 
 export function coachApiBaseUrl(): string {
@@ -113,13 +82,13 @@ export async function transcribeCoachAudio(input: {
   try {
     const { EncodingType, readAsStringAsync } = await import('expo-file-system/legacy');
     const base64 = await readAsStringAsync(input.uri, { encoding: EncodingType.Base64 });
-    if (!base64?.trim()) return { ok: false, message: 'Couldn’t read that recording.' };
+    if (!base64?.trim()) return { ok: false, message: 'I couldn’t open that recording. Try it once more.' };
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 45_000);
     const response = await fetch(`${API_URL}/v1/coach/transcribe`, {
       method: 'POST',
-      headers: await authHeaders(),
+      headers: await apiHeaders(),
       body: JSON.stringify({
         audioBase64: base64,
         mimeType: input.mimeType ?? 'audio/m4a',
@@ -128,14 +97,13 @@ export async function transcribeCoachAudio(input: {
     });
     clearTimeout(timer);
 
-    const json = (await response.json().catch(() => ({}))) as { text?: string; message?: string; error?: string };
-    if (!response.ok) {
-      return { ok: false, message: json.message || 'Couldn’t transcribe that voice note.' };
-    }
+    const json = (await response.json().catch(() => ({}))) as { text?: string };
+    if (response.status === 429) return { ok: false, message: 'That’s a lot of voice notes for now. Type it, or try again later.' };
+    if (!response.ok) return { ok: false, message: 'I couldn’t make that voice note out. Say it again, or type it.' };
     const text = String(json.text ?? '').trim();
-    if (!text) return { ok: false, message: 'I couldn’t catch any words — try again.' };
+    if (!text) return { ok: false, message: 'I didn’t catch any words there. Try again, a bit closer to the mic.' };
     return { ok: true, text };
   } catch {
-    return { ok: false, message: 'Voice note couldn’t reach the coach. Check your connection.' };
+    return { ok: false, message: 'That voice note didn’t get through. Check your connection, or type it.' };
   }
 }

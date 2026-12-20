@@ -62,7 +62,7 @@ export default function MedsRhythmScreen() {
             entries={rows.map((row) => ({ id: row.id, title: STATUSES.find((item) => item.value === row.status)?.label ?? row.status, localDate: row.localDate }))}
           />
           <StageLink label="Edit medication list" onPress={() => router.push('/(onboarding)/medications')} />
-          <StageLink label="Reminder settings" onPress={() => router.push('/settings/notifications')} />
+          <StageLink label="Reminder settings" onPress={() => router.push('/settings/reminders')} />
         </>
       }
     >

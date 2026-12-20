@@ -1,4 +1,5 @@
 import type { ImageSourcePropType } from 'react-native';
+import { runStillFocus } from '@/src/run/stills';
 import { exercisePhotos, exercisePhotosFemale, journeyPhotos, type ExercisePhotoId, type JourneyPhotoId } from './photos';
 
 /**
@@ -67,5 +68,5 @@ for (const [id, focusY] of Object.entries(JOURNEY_FOCUS) as [JourneyPhotoId, num
 
 /** Undefined for photos that are not FLEX stills; those keep their centre crop. */
 export function stillFocus(source: ImageSourcePropType): number | undefined {
-  return bySource.get(source);
+  return bySource.get(source) ?? runStillFocus.get(source);
 }

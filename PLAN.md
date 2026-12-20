@@ -7,7 +7,7 @@ Updated 14 Dec 2026 after the first runnable slice. Reference IDs stay stable. P
 - Expo SDK 58 / React Native 0.88.2, pinned to the official tabs template. SDK 59 exists and is not the template default yet. See `docs/ADR.md`.
 - Local SQLite is the source of truth for accounts, plans, workouts, meals, and check-ins.
 - Health reads and writes are not implemented. Screens say so and do not fill missing steps or sleep.
-- Numbers come from `@flex/fitness-engine`. The coach does not call a remote model.
+- Numbers come from `@flex/fitness-engine`. The coach's words come from Claude through the FLEX API once the person allows it, otherwise from on-device rules. See `docs/ADR.md` ADR-8.
 
 ## Phase status
 
@@ -81,7 +81,7 @@ Updated 14 Dec 2026 after the first runnable slice. Reference IDs stay stable. P
 | 54 | `/settings/health/samsung` | Health Connect and direct SDK both described as unavailable. | Blocked |
 | 55 | `/settings/health/permissions` | Preferences are not OS grants. | Not device-tested |
 | 56 | `/settings/health/sync` | Retry stores the error. No fake samples. | Not device-tested |
-| 57 | `/settings/notifications` | Local `expo-notifications` schedules meal/workout/health + diet follow-up nudges; reschedules on launch. Remote APNs/FCM blocked until store push credentials. | Partial (local only) |
+| 57 | `/settings/reminders` (settings, all on by default) and `/notifications` (bell inbox) | Local `expo-notifications` schedules meal/workout/health + diet follow-up nudges; reschedules on launch. Remote APNs/FCM blocked until store push credentials. | Partial (local only) |
 | 58 | `/coach/proposal/[id]` | Apply writes a new plan version. 7-day stale proposals cannot apply. | Not device-tested |
 | 59 | `/billing/subscribe` | No price and no purchase. | Blocked on store setup |
 | 60 | `/settings/privacy` | Local export and delete. | Not device-tested |

@@ -10,7 +10,7 @@ import { useTheme } from '@/src/ui/theme';
 
 const AVATAR = 52;
 
-function CoachPortrait({ ring }: { ring: boolean }) {
+export function CoachPortrait({ ring }: { ring: boolean }) {
   const theme = useTheme();
   const outer = ring ? AVATAR + 8 : AVATAR;
   return (
@@ -99,10 +99,13 @@ function BriefRow({
 
 export function CoachBriefCard({
   brief,
+  inChat = false,
   onOpenAction,
   onOpenItem,
 }: {
   brief: CoachBrief;
+  /** The chat already has the coach's photo and name at the top. */
+  inChat?: boolean;
   onOpenAction?: () => void;
   onOpenItem?: (item: CoachBriefItem) => void;
 }) {
@@ -121,15 +124,17 @@ export function CoachBriefCard({
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#briefGlow)" />
       </FillSvg>
-      <View style={styles.header}>
-        <CoachPortrait ring={hasPressure || Boolean(brief.nextAction)} />
-        <View style={styles.headerCopy}>
-          <Text style={styles.kicker}>COACH BRIEF</Text>
-          <Text style={styles.coachName}>{FLEX_IDENTITY.products.ai}</Text>
+      {inChat ? null : (
+        <View style={styles.header}>
+          <CoachPortrait ring={hasPressure || Boolean(brief.nextAction)} />
+          <View style={styles.headerCopy}>
+            <Text style={styles.kicker}>COACH BRIEF</Text>
+            <Text style={styles.coachName}>{FLEX_IDENTITY.products.ai}</Text>
+          </View>
         </View>
-      </View>
+      )}
 
-      <Text style={styles.headline}>{brief.headline}</Text>
+      <Text style={[styles.headline, inChat && styles.headlineFirst]}>{brief.headline}</Text>
 
       {focusItems.length ? (
         <View style={styles.list}>
@@ -183,6 +188,7 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     letterSpacing: -0.6,
   },
+  headlineFirst: { marginTop: 0 },
   list: {
     marginTop: 14,
     borderRadius: 18,

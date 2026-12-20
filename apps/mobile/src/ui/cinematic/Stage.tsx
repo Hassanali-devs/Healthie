@@ -113,6 +113,8 @@ type StageProps = StageScene & {
   poster?: boolean;
   /** Pulls a poster still up by this much, for steps whose copy starts high enough to meet the face. */
   posterLift?: number;
+  /** The previous screen already shows this photo in this frame: carry on from it instead of fading up from black. */
+  carryPhoto?: boolean;
   /** Picks the male or female version of a paired photo or exercise still. */
   sex?: AthleteSex | null;
   chapters: Chapter[];
@@ -157,6 +159,7 @@ export function Stage({
   backdrop,
   poster = false,
   posterLift = 0,
+  carryPhoto = false,
   sex,
   chapters,
   active,
@@ -215,7 +218,7 @@ export function Stage({
   const heroVeil = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, scrolled.value / 180)) * 0.94 }));
 
   function scene() {
-    if (!backdrop) return <Backdrop photo={photo} sex={sex} poster={poster} posterLift={posterLift} quiet={quiet} />;
+    if (!backdrop) return <Backdrop photo={photo} sex={sex} poster={poster} posterLift={posterLift} quiet={quiet} carried={carryPhoto} />;
     if (copyY === null) return null;
     return backdrop({
       hero: dual
@@ -347,6 +350,7 @@ export function Backdrop({
   video,
   playing = true,
   full = false,
+  carried = false,
 }: {
   photo: PhotoKey | string;
   sex?: AthleteSex | null;
@@ -360,6 +364,8 @@ export function Backdrop({
   /** Looping muted demo clip animated from the same still; plays over it once the first frame lands. */
   video?: number | null;
   playing?: boolean;
+  /** Skips this photo's own fade-in. */
+  carried?: boolean;
 }) {
   const source = stillSource(photo, sex);
   const insets = useSafeAreaInsets();
@@ -399,7 +405,7 @@ export function Backdrop({
 
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, styles.clip]}>
-      <Animated.View key={photo} entering={backdropIn} exiting={backdropOut} style={StyleSheet.absoluteFill}>
+      <Animated.View key={photo} entering={carried ? undefined : backdropIn} exiting={backdropOut} style={StyleSheet.absoluteFill}>
         <Image source={source} blurRadius={quiet ? 40 : 28} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.ambient, Platform.OS === 'web' ? ({ filter: 'blur(28px)' } as ImageStyle) : null]} />
         {full && !dual ? <View style={[StyleSheet.absoluteFill, styles.ambientVeil]} /> : null}
         <LivingPhoto
@@ -428,7 +434,7 @@ export function Backdrop({
   );
 }
 
-function BackdropVideo({ source, playing, style }: { source: number; playing: boolean; style: StyleProp<ViewStyle> }) {
+export function BackdropVideo({ source, playing, style }: { source: number; playing: boolean; style: StyleProp<ViewStyle> }) {
   const player = useVideoPlayer(source, (instance) => {
     instance.loop = true;
     instance.muted = true;
