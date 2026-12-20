@@ -1,4 +1,4 @@
-import { exerciseById } from './catalog';
+import { exerciseById, isHighImpact, lowImpactSwap } from './catalog';
 
 export type ProgramCategory =
   | 'full-body'
@@ -740,4 +740,36 @@ export function searchPrograms(query: string): WorkoutProgram[] {
     const haystack = [program.title, program.subtitle, program.focus, ...program.tags, ...program.equipment].join(' ').toLowerCase();
     return haystack.includes(q);
   });
+}
+
+/** How well a program suits someone: 0 best. Gentle starts push high-impact and intense programs down. */
+export function programFitRank(program: WorkoutProgram, care: { lowImpact: boolean; beginner: boolean }): number {
+  let rank = 0;
+  if (care.beginner && program.level === 'Advanced') rank += 2;
+  if (care.beginner && program.level === 'Intermediate') rank += 1;
+  if (care.lowImpact) {
+    if (program.intensity === 'Intense' || program.category === 'hiit') rank += 2;
+    if (program.exerciseIds.some(isHighImpact)) rank += 1;
+    if (program.intensity === 'Easy' || program.category === 'mobility') rank -= 1;
+  }
+  return rank;
+}
+
+/** Programs in the order that suits someone best; the order within a rank stays as authored. */
+export function programsForBody<T extends WorkoutProgram>(programs: readonly T[], care: { lowImpact: boolean; beginner: boolean }): T[] {
+  return programs
+    .map((program, index) => ({ program, index, rank: programFitRank(program, care) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((item) => item.program);
+}
+
+/** The program with high-impact moves swapped out, plus whether anything changed. */
+export function lowImpactProgram(program: WorkoutProgram, limitationTags: readonly string[] = []): { program: WorkoutProgram; swapped: boolean } {
+  if (!program.exerciseIds.some(isHighImpact)) return { program, swapped: false };
+  const exerciseIds: string[] = [];
+  for (const id of program.exerciseIds) {
+    const swap = isHighImpact(id) ? lowImpactSwap(id, limitationTags, [...program.exerciseIds, ...exerciseIds]) : null;
+    exerciseIds.push(swap ?? id);
+  }
+  return { program: { ...program, exerciseIds }, swapped: true };
 }

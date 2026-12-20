@@ -73,7 +73,7 @@ export default function ActiveWorkout() {
   const insets = useSafeAreaInsets();
   const { width, dual, gutter, column, titleSize } = useStageMetrics();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, profile } = useApp();
+  const { db, profile, coachWatch } = useApp();
   const draftWeight = useUiStore((state) => state.draftWeight);
   const draftReps = useUiStore((state) => state.draftReps);
   const setDraft = useUiStore((state) => state.setDraft);
@@ -275,6 +275,7 @@ export default function ActiveWorkout() {
         text: 'Finish',
         onPress: async () => {
           await finishSession(db, session.id);
+          coachWatch('workout');
           voice.finished();
           endWorkoutLiveActivity(false);
           void sense.play('success');

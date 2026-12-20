@@ -11,6 +11,7 @@ import {
   type Nutrients,
 } from './nutrition';
 import { programById } from './programs';
+import { SUPPLEMENTS, SUPPLEMENT_CAUTION, isSupplementId, type SupplementId } from './supplements';
 import { buildWeeklyPlan, canUseExercise, type Experience, type Goal, type PlanDay, type WeeklyPlan } from './training';
 import {
   METRIC_PREFS,
@@ -58,6 +59,7 @@ export const COACH_ACTION_TYPES = [
   'rebuild-plan',
   'set-targets',
   'set-reminder',
+  'suggest-supplement',
 ] as const;
 
 export type CoachActionType = (typeof COACH_ACTION_TYPES)[number];
@@ -103,6 +105,7 @@ export const COACH_SCREENS = {
   challenges: { href: '/challenges', label: 'challenges' },
   reminders: { href: '/settings/reminders', label: 'reminders' },
   units: { href: '/settings/units', label: 'units' },
+  report: { href: '/coach/report', label: 'Send a report' },
 } as const;
 
 export type CoachScreen = keyof typeof COACH_SCREENS;
@@ -153,7 +156,9 @@ export type CoachMove =
   | { type: 'rebuild-plan'; daysPerWeek: number; sessionMinutes: number; equipment: Equipment[]; limitationTags: string[] }
   | { type: 'set-targets'; kcal: number | null; proteinG: number | null }
   | { type: 'adjust-diet'; weekday: number; mealType: MealType; recipeId: string; servings: number }
-  | { type: 'set-reminder'; text: string; hour: number; minute: number; date: string | null };
+  | { type: 'set-reminder'; text: string; hour: number; minute: number; date: string | null }
+  /** Only from the fixed list, and the phone checks it against their health answers before showing it. */
+  | { type: 'suggest-supplement'; supplement: SupplementId; hour: number; minute: number };
 
 type Fields = Record<string, unknown>;
 
@@ -396,6 +401,14 @@ export function readCoachMove(type: string, raw: Fields | null | undefined): Coa
       if (date !== null && !isRealDate(date)) return null;
       return { type, text: body, hour, minute, date };
     }
+    case 'suggest-supplement': {
+      const supplement = input.supplement ?? input.id;
+      if (!isSupplementId(supplement)) return null;
+      const [hour, minute] = typeof input.hour === 'number' ? [input.hour, Number(input.minute ?? 0)] : input.time ? clockTime(input.time) : [9, 0];
+      if (hour === null || minute === null || !Number.isInteger(hour) || !Number.isInteger(minute)) return null;
+      if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+      return { type, supplement, hour, minute };
+    }
     default:
       return null;
   }
@@ -577,6 +590,16 @@ export function describeCoachMove(move: CoachMove, options: { units?: UnitPrefs;
         done: `Reminder set for ${coachClock(move.hour, move.minute)}`,
         kind: 'reminder',
       };
+    case 'suggest-supplement': {
+      const def = SUPPLEMENTS[move.supplement];
+      return {
+        title: `Add ${def.name} to your day`,
+        lines: [def.amount, `Reminder at ${coachClock(move.hour, move.minute)}`, SUPPLEMENT_CAUTION],
+        cta: 'Add to my day',
+        done: `Reminder set for ${def.name} at ${coachClock(move.hour, move.minute)}`,
+        kind: 'reminder',
+      };
+    }
   }
 }
 
@@ -584,7 +607,7 @@ function shortDate(iso: string): string {
   return new Date(`${iso}T12:00:00.000Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 }
 
-export type CoachPlanProfile = { goal: Goal; experience: Experience; equipment: Equipment[]; limitationTags: string[] };
+export type CoachPlanProfile = { goal: Goal; experience: Experience; equipment: Equipment[]; limitationTags: string[]; /** Leave jumping moves out of a rebuilt week (from the body check). */ lowImpact?: boolean };
 
 export type CoachPlanChange =
   | { ok: true; plan: WeeklyPlan; /** Days that end up different, 0 = Monday. */ changed: number[] }
@@ -654,6 +677,7 @@ export function planAfterCoachMove(plan: WeeklyPlan, move: CoachMove, profile: C
         experience: profile.experience === 'advanced' ? 'intermediate' : profile.experience,
         sessionMinutes: move.sessionMinutes,
         limitationTags: move.limitationTags,
+        lowImpact: profile.lowImpact,
       });
       return { ok: true, plan: next, changed: next.days.map((entry) => entry.weekday) };
     } catch (cause) {

@@ -504,6 +504,59 @@ export const POOLS: Record<VoiceEvent, Template[]> = {
     ['Steady.', ['phase:steady', 'brief']],
     ['Fast!', ['phase:sprint', 'brief']],
   ]),
+  runPaceFast: pool('runPaceFast', [
+    'A touch fast for this part. Ease off a little.',
+    "Bit quick. Let it settle, you'll need it later.",
+    'Slow it down a notch. This one is about control.',
+    'Easy does it. Back off slightly.',
+  ]),
+  runPaceSlow: pool('runPaceSlow', [
+    'Pick it up a little.',
+    'A little more pace here. Quick feet.',
+    "You've got more. Lift it a touch.",
+    'Push a bit. Drive the arms.',
+  ]),
+  runPaceOn: pool('runPaceOn', [
+    'Right on pace.',
+    "That's the pace. Hold it there.",
+    'Spot on. Keep it right there.',
+  ]),
+  runHrHigh: pool('runHrHigh', [
+    'Your heart rate is high. Ease off and walk for a minute.',
+    "Heart rate's up there. Slow to a walk and let it come down.",
+    "Let's bring the heart rate down. Walk for a minute.",
+  ]),
+  runWalking: pool('runWalking', [
+    "Ease back into a jog when you're ready.",
+    "Take your time. Jog again when you've got your breath.",
+    "When you're ready, back to an easy jog.",
+  ]),
+  runWalkNow: pool('runWalkNow', [
+    'Walk now. The recovery counts.',
+    'This part is a walk. Save it for the next one.',
+    'Walk it out. Recovery is part of the plan.',
+  ]),
+  runAutoPause: pool('runAutoPause', [
+    "Looks like you've stopped. I've paused your run.",
+    "You've stopped, so I paused the clock.",
+    "Paused while you're stopped.",
+  ]),
+  runAutoResume: pool('runAutoResume', [
+    'Moving again. Run resumed.',
+    "And you're off. Run resumed.",
+    "Back on the move. I've resumed your run.",
+  ]),
+  runVehicle: pool('runVehicle', [
+    "Looks like you're in a vehicle. Your run is paused. Finish it when you're ready.",
+    "That's too fast for running. I've paused your run.",
+  ]),
+  runStillThere: pool('runStillThere', [
+    'Still running? Finish your run when you are done.',
+    "Your run is still open. Finish it when you're done.",
+  ]),
+  runSafety: pool('runSafety', [
+    'If you feel chest pain, dizziness or unusual breathlessness, stop and walk.',
+  ]),
   runWorkoutDone: pool('runWorkoutDone', [
     "That's the whole workout! Finish when you're ready.",
     'Workout done! Keep moving or call it.',
@@ -560,6 +613,17 @@ export const EVENTS: Record<VoiceEvent, EventSpec> = {
   runFinish: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
   runPhase: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
   runWorkoutDone: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runPaceFast: { kind: 'essential', priority: 'normal', order: 'poolFirst', pool: 'essential' },
+  runPaceSlow: { kind: 'essential', priority: 'normal', order: 'poolFirst', pool: 'essential' },
+  runPaceOn: { kind: 'hype', priority: 'hype', order: 'poolFirst', pool: 'essential' },
+  runHrHigh: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runWalking: { kind: 'essential', priority: 'normal', order: 'poolFirst', pool: 'essential' },
+  runWalkNow: { kind: 'essential', priority: 'normal', order: 'poolFirst', pool: 'essential' },
+  runAutoPause: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runAutoResume: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runVehicle: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runStillThere: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
+  runSafety: { kind: 'essential', priority: 'critical', order: 'poolFirst', pool: 'essential' },
 };
 
 /* ---------- Fact clips: whole phrases for common values, building blocks for the rest ---------- */

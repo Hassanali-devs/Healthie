@@ -1,14 +1,19 @@
-import { exerciseById, type WeeklyPlan } from '@flex/fitness-engine';
+import { exerciseById, goalPace, type WeeklyPlan } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { welcomeTexts } from '@/src/data/coachChat';
+import { bodyCareOf } from '@/src/data/bodyCare';
+import { saveReadiness } from '@/src/data/coachCare';
+import { coachStartingPackage, planRunWeek, startingWhy } from '@/src/data/coachSetup';
 import { weekdayIndex } from '@/src/data/dates';
 import { acceptDietPlan, acceptPlan, addCoachTexts, getCoachMemoryByKey, saveProfile, saveTargets } from '@/src/data/db';
 import { INTAKE_BRIEF_KEY } from '@/src/data/intakeBrief';
 import { firstDietPlan, firstTrainingPlan } from '@/src/data/firstWeek';
 import { useApp } from '@/src/state/app';
+import { CoachAssessment } from '@/src/ui/coach/CoachAssessment';
+import { readinessComplete, type ReadinessAnswers } from '@/src/ui/coach/ReadinessQuestions';
 import { formatWeight, unitsOf } from '@/src/units/prefs';
 import {
   Beat,
@@ -47,15 +52,32 @@ export default function PlanPreview() {
   const energy = energyEstimate(profile);
   const estimate = energy?.status === 'estimate' ? energy : null;
   const hasEstimate = estimate !== null;
-  const beats = useMemo<IntakeBeat[]>(() => (hasEstimate ? ['week', 'energy'] : ['week']), [hasEstimate]);
+  // The coach's assessment always comes last: from there it owns the plans.
+  const beats = useMemo<IntakeBeat[]>(() => (hasEstimate ? ['week', 'energy', 'assessment'] : ['week', 'assessment']), [hasEstimate]);
+  const [answers, setAnswers] = useState<ReadinessAnswers>({ chestPain: null, dizzy: null, supervised: null });
+  const care = useMemo(() => (profile ? bodyCareOf(profile) : null), [profile]);
   const pager = useBeats(beats);
   const plan = typeof built === 'object' && built ? built : null;
   const { beat } = pager;
   const story = storyOf(profile, account);
   const { chapter, step } = intake.position(beat, hasEstimate ? [] : ['energy']);
+  const units = unitsOf(profile);
+  const pace = profile ? goalPace(profile.weightKg, profile.targetWeightKg, profile.timelineChosen ? profile.timelineWeeks : null) : null;
+  const parts = useMemo(() => {
+    if (!profile || !care || !plan) return [];
+    const fuel = saveCalories && estimate ? { kcal: profile.hideCalorieTargets ? null : estimate.suggestedKcal, proteinG: estimate.proteinG } : { kcal: null, proteinG: null };
+    const why = startingWhy(profile, care, plan, fuel, planRunWeek(profile, care, plan));
+    return [
+      { label: 'Training', why: why.training },
+      { label: 'Food', why: why.food },
+      ...(why.runs ? [{ label: 'Runs', why: why.runs }] : []),
+    ];
+  }, [profile, care, plan, saveCalories, estimate]);
+  const blocked = !plan || (beat === 'assessment' && !readinessComplete(answers));
 
   async function confirm() {
-    if (!db || !account || !profile || typeof built !== 'object' || !built) return;
+    if (!db || !account || !profile || typeof built !== 'object' || !built || !care) return;
+    if (readinessComplete(answers)) await saveReadiness(db, account.id, { ...answers, careSignature: care.signature });
     await acceptPlan(db, account.id, built, built.rationale);
     await saveProfile(db, { ...profile, onboardingComplete: true });
     let targetKcal: number | null = null;
@@ -79,20 +101,24 @@ export default function PlanPreview() {
       diet,
       'Meals to go with your training week.',
     );
+    // The coach builds the rest of the starting package: a week of runs, and what the plan is fitted to.
+    const pack = await coachStartingPackage(db, account.id, profile, built, { kcal: targetKcal, proteinG });
+    const why = ['Here’s how I set it up for you:', pack.why.training, pack.why.food, pack.why.runs].filter(Boolean).join('\n• ').replace('\n• ', '\n\n• ');
     const askAllergies = !profile.allergens.length;
+    const welcome = welcomeTexts({
+      name: profile.displayName?.trim().split(/\s+/)[0] || null,
+      days: built.days.filter((day) => day.kind === 'training').length,
+      minutes: profile.sessionMinutes ?? 45,
+      first: firstSession(built),
+      target: profile.targetWeightKg ? formatWeight(profile.targetWeightKg, unitsOf(profile).weightUnit) : null,
+      weeks: profile.timelineChosen ? profile.timelineWeeks : null,
+      wroteNote: !!(await getCoachMemoryByKey(db, account.id, INTAKE_BRIEF_KEY)),
+      askAllergies,
+    });
     await addCoachTexts(
       db,
       account.id,
-      welcomeTexts({
-        name: profile.displayName?.trim().split(/\s+/)[0] || null,
-        days: built.days.filter((day) => day.kind === 'training').length,
-        minutes: profile.sessionMinutes ?? 45,
-        first: firstSession(built),
-        target: profile.targetWeightKg ? formatWeight(profile.targetWeightKg, unitsOf(profile).weightUnit) : null,
-        weeks: profile.timelineChosen ? profile.timelineWeeks : null,
-        wroteNote: !!(await getCoachMemoryByKey(db, account.id, INTAKE_BRIEF_KEY)),
-        askAllergies,
-      }),
+      [...welcome.slice(0, -1), why, ...welcome.slice(-1)],
       { quickReplies: askAllergies ? ['No allergies, nothing hurts', 'I’ve got an allergy', 'Something hurts'] : ['Mornings', 'After work', 'It changes'] },
     );
     await refresh();
@@ -117,12 +143,22 @@ export default function PlanPreview() {
       atStart={pager.atStart}
       onBack={pager.atStart ? leaveStage : pager.back}
       carryPhoto={carry === '1' && beat === 'week'}
-      footer={<StageCTA id={beat} {...intake.cta(beat, story, pager.atEnd)} onPress={advance} disabled={!plan} />}
+      footer={<StageCTA id={beat} {...intake.cta(beat, story, pager.atEnd)} onPress={advance} disabled={blocked} />}
     >
       <Beat id={beat} direction={pager.direction}>
         {beat === 'week' && plan ? <WeekStrip plan={plan} sex={profile?.sex} /> : null}
         {beat === 'week' && !plan ? (
           <FinePrint title="Could not build a plan">{(typeof built === 'string' && built) || 'Go back and choose equipment or fewer constraints.'}</FinePrint>
+        ) : null}
+        {beat === 'assessment' && care ? (
+          <CoachAssessment
+            care={care}
+            pace={pace}
+            parts={parts}
+            answers={answers}
+            onAnswers={setAnswers}
+            units={{ weight: (kg) => formatWeight(kg, units.weightUnit) }}
+          />
         ) : null}
         {beat === 'energy' && estimate ? (
           <>

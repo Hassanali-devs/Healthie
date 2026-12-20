@@ -36,6 +36,7 @@ const GROUPS: { title: string; items: Link[] }[] = [
   {
     title: 'Account',
     items: [
+      { label: 'Your coach', href: '/settings/coach' },
       { label: 'Reminders', href: '/settings/reminders' },
       { label: 'Health connections', href: '/settings/health' },
       { label: 'Sound & haptics', href: '/settings/sense' },

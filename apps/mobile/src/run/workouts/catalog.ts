@@ -38,9 +38,12 @@ export const RUN_TYPES: readonly RunType[] = [
     goodFor: 'Your first weeks of running, or coming back after a break. Walk breaks let you run more without wearing out.',
     feel: 'Jog slowly enough to talk. Walk when the coach says so, even if you feel fine.',
     lengths: { short: '6 jogs', standard: '8 jogs', long: '10 jogs' },
-    blocks: (length) => [
+    // A gentler start: half-minute jogs with longer walks, easier on joints while the body adapts.
+    blocks: (length, { gentle }) => [
       one(step('warmup', 'Warm-up walk', 'walk', 5 * MIN)),
-      reps(by(6, 8, 10)(length), step('jog', 'Jog', 'easy', 60, { work: true }), step('walk', 'Walk', 'walk', 90)),
+      gentle
+        ? reps(by(6, 8, 10)(length), step('jog', 'Jog', 'easy', 30, { work: true }), step('walk', 'Walk', 'walk', 120))
+        : reps(by(6, 8, 10)(length), step('jog', 'Jog', 'easy', 60, { work: true }), step('walk', 'Walk', 'walk', 90)),
       cooldown(5),
     ],
   },
@@ -131,9 +134,9 @@ export const RUN_TYPES: readonly RunType[] = [
     goodFor: 'Burning calories with less impact than running. It takes longer than a run to burn the same amount.',
     feel: 'Breathing hard but in control. Do not hold the rails; lower the incline instead.',
     lengths: { short: '20 min climb', standard: '30 min climb', long: '40 min climb' },
-    blocks: (length, { beginner }) => [
+    blocks: (length, { beginner, gentle }) => [
       one(step('warmup', 'Warm-up walk', 'walk', 3 * MIN, { kmh: 4.8, inclinePct: 1 })),
-      one(step('incline', 'Incline walk', 'steady', by(20, 30, 40)(length) * MIN, { kmh: 4.8, inclinePct: beginner ? 6 : 12, work: true })),
+      one(step('incline', 'Incline walk', 'steady', by(20, 30, 40)(length) * MIN, { kmh: 4.8, inclinePct: beginner || gentle ? 6 : 12, work: true })),
       one(step('cooldown', 'Cool down', 'walk', 3 * MIN, { kmh: 4, inclinePct: 0 })),
     ],
   },

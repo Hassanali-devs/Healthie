@@ -29,7 +29,14 @@ export type PlannedWorkout = Pick<ScheduledDay, 'label' | 'minutes' | 'exerciseI
 /** What the member put on one date instead of the weekly plan. Null is a day off. */
 export type DayChange = { date: string; workout: PlannedWorkout | null };
 
-export type PlannedRun = { date: string; km: number };
+export type PlannedRun = {
+  date: string;
+  km: number;
+  /** The guided run the coach planned, by id. Null for a plain distance. */
+  runType?: string | null;
+  /** Its name, such as "Easy Run". */
+  label?: string | null;
+};
 
 export type TrainingCalendar = {
   today: string;
@@ -170,8 +177,8 @@ export function canPlanRun(calendar: TrainingCalendar, date: string): boolean {
   return date >= calendar.today && ![...calendar.runs, ...calendar.plannedRuns].some((run) => run.date === date);
 }
 
-export function runLabel({ km }: Pick<PlannedRun, 'km'>): string {
-  return `${km} km run`;
+export function runLabel({ km, label }: Pick<PlannedRun, 'km' | 'label'>): string {
+  return label ? `${label}, ${km} km` : `${km} km run`;
 }
 
 /** What is still to do on a date, such as "Push + 5 km run". Null when nothing is left. */

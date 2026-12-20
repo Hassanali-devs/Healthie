@@ -1,9 +1,10 @@
-import { exerciseById, programById } from '@flex/fitness-engine';
+import { exerciseById, lowImpactProgram, programById } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
+import { useBodyCare } from '@/src/state/useBodyCare';
 import { HeroCard } from '@/src/ui/HeroCard';
 import { Button, Icon, Screen, Section, StackHeader, Title } from '@/src/ui/kit';
 import { StaggerItem } from '@/src/ui/motion';
@@ -16,7 +17,12 @@ export default function ProgramDetail() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, account, profile } = useApp();
-  const program = id ? programById(id) : undefined;
+  const care = useBodyCare();
+  const base = id ? programById(id) : undefined;
+  // Steer, don't lock: for a gentle start, jumping moves open already swapped for low-impact ones.
+  const fitted = base && care?.lowImpact ? lowImpactProgram(base, profile?.limitationTags ?? []) : null;
+  const program = fitted?.program ?? base;
+  const lowImpact = fitted?.swapped ?? false;
 
   async function start() {
     if (!db || !account || !program || program.exerciseIds.length === 0) return;
@@ -54,6 +60,11 @@ export default function ProgramDetail() {
 
       <StaggerItem index={2}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 10, width: '100%' }}>
+          {lowImpact ? (
+            <View style={{ backgroundColor: theme.primary, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 }}>
+              <Text style={{ color: theme.onPrimary, fontWeight: '800', fontSize: 12 }}>Low-impact version</Text>
+            </View>
+          ) : null}
           {[program.intensity, program.focus, ...program.equipment].map((tag) => (
             <View key={tag} style={{ backgroundColor: theme.card, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 }}>
               <Text style={{ color: theme.ink, fontWeight: '600', fontSize: 12 }}>{tag}</Text>

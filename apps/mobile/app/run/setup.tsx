@@ -47,6 +47,7 @@ export default function RunSetup() {
   const [goalValue, setGoalValue] = useState<number | null>(walk ? null : distanceUnit === 'mi' ? 3 : 5);
   const [audioCues, setAudioCues] = useState(true);
   const [routeVisible] = useState(true);
+  const [autoPause, setAutoPause] = useState(true);
   const [paceGoal, setPaceGoal] = useState<number | null>(360);
   const [gps, setGps] = useState<GpsLock>('unknown');
   const [source, setSource] = useState<IndoorSource>('treadmill');
@@ -92,6 +93,7 @@ export default function RunSetup() {
       indoor: indoor ? { source, speedKmh, inclinePct } : null,
       distanceUnit,
       lengthUnit: units.lengthUnit,
+      autoPause: !(indoor && source === 'treadmill') && autoPause,
     });
     router.push('/run/countdown');
   };
@@ -265,6 +267,15 @@ export default function RunSetup() {
           </Text>
           <SettingsRow icon="pace" title="Pace Target" value={paceLabel} onPress={() => setSheet('pace')} />
         </View>
+      )}
+
+      {indoor && source === 'treadmill' ? null : (
+        <SettingsRow
+          icon="clock"
+          title="Auto-pause"
+          value={autoPause ? 'On · pauses when you stop, resumes when you move' : 'Off'}
+          onPress={() => setAutoPause((on) => !on)}
+        />
       )}
 
       {gps === 'denied' ? (

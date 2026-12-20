@@ -220,3 +220,31 @@ export function buildGoalPath(input: GoalPathInput): GoalPath {
     levers: findLevers(input, direction, recent.length),
   };
 }
+
+export type GoalPace = {
+  direction: 'lose' | 'gain';
+  /** What the chosen timeline asks for, per week. Null without a timeline. */
+  neededKgPerWeek: number | null;
+  /** The most FLEX plans for, per week. */
+  safeKgPerWeek: number;
+  /** True when the timeline asks for no more than the safe rate. */
+  realistic: boolean;
+  /** Weeks it takes at the safe rate. */
+  safeWeeks: number;
+};
+
+/** Whether a weight goal and timeline are safe to aim for, and how long it takes when they aren't. Null without a weight change. */
+export function goalPace(currentKg: number | null | undefined, targetKg: number | null | undefined, timelineWeeks: number | null | undefined): GoalPace | null {
+  if (!currentKg || !targetKg || Math.abs(currentKg - targetKg) < 0.5) return null;
+  const direction = targetKg < currentKg ? 'lose' : 'gain';
+  const toGo = Math.abs(currentKg - targetKg);
+  const safeKgPerWeek = direction === 'lose' ? roundTo(Math.min(MAX_LOSS_KG, currentKg * 0.01), 2) : MAX_GAIN_KG;
+  const neededKgPerWeek = timelineWeeks && timelineWeeks > 0 ? roundTo(toGo / timelineWeeks, 2) : null;
+  return {
+    direction,
+    neededKgPerWeek,
+    safeKgPerWeek,
+    realistic: neededKgPerWeek === null || neededKgPerWeek <= safeKgPerWeek + 0.01,
+    safeWeeks: Math.ceil(toGo / safeKgPerWeek),
+  };
+}

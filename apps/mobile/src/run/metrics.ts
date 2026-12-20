@@ -168,34 +168,46 @@ export function formatElevationGain(meters: number, length: LengthUnit): string 
   return length === 'in' ? `+${Math.round(meters * 3.28084)} ft` : `+${Math.round(meters)} m`;
 }
 
+/** Gaps between fixes longer than this were pauses or stops, not running time. */
+const LAP_GAP_MS = 15_000;
+
+/**
+ * Splits from the route itself: each split's own time, from point timestamps, with pauses left out.
+ * Used when a run has no split times from the live clock (older runs, restored runs).
+ */
 export function buildAutoLaps(points: RunPoint[], durationMs: number, splitM = 1000): RunLap[] {
   if (points.length < 2 || durationMs <= 0) return [];
   const laps: RunLap[] = [];
-  let lapStartIdx = 0;
-  let lapStartDist = 0;
   let cumulative = 0;
-  const totalDist = pathDistanceM(points);
+  let activeMs = 0;
+  let lapStartDist = 0;
+  let lapStartMs = 0;
   for (let i = 1; i < points.length; i += 1) {
-    cumulative += haversineM(points[i - 1]!, points[i]!);
-    while (cumulative - lapStartDist >= splitM) {
-      const lapEndDist = lapStartDist + splitM;
-      const fraction = totalDist > 0 ? lapEndDist / totalDist : 0;
-      const elapsed = Math.round(durationMs * fraction);
-      const prevElapsed = laps.length ? laps[laps.length - 1]!.durationMs : 0;
-      const lapMs = Math.max(0, elapsed - prevElapsed);
-      laps.push({
-        index: laps.length + 1,
-        distanceM: splitM,
-        durationMs: lapMs,
-        paceSecPerKm: lapMs > 0 ? lapMs / 1000 : null,
-        recordedAt: points[i]!.recordedAt,
-      });
-      lapStartDist = lapEndDist;
-      lapStartIdx = i;
+    const prev = points[i - 1]!;
+    const point = points[i]!;
+    const step = haversineM(prev, point);
+    const gap = Date.parse(point.recordedAt) - Date.parse(prev.recordedAt);
+    const stepMs = Number.isFinite(gap) && gap > 0 && gap <= LAP_GAP_MS ? gap : 0;
+    while (step > 0 && cumulative + step - lapStartDist >= splitM) {
+      const need = lapStartDist + splitM - cumulative;
+      const crossMs = activeMs + stepMs * (need / step);
+      const lapMs = Math.max(0, Math.round(crossMs - lapStartMs));
+      laps.push({ index: laps.length + 1, distanceM: splitM, durationMs: lapMs, paceSecPerKm: lapMs > 0 ? lapMs / splitM : null, recordedAt: point.recordedAt });
+      lapStartDist += splitM;
+      lapStartMs = crossMs;
     }
+    cumulative += step;
+    activeMs += stepMs;
   }
-  void lapStartIdx;
   return laps;
+}
+
+/** Splits from the elapsed run time (pause-free) at which each one was completed. */
+export function lapsFromSplitTimes(splitTimesMs: readonly number[], splitM = 1000, finishedAt = new Date().toISOString()): RunLap[] {
+  return splitTimesMs.map((at, index) => {
+    const lapMs = Math.max(0, at - (index ? splitTimesMs[index - 1]! : 0));
+    return { index: index + 1, distanceM: splitM, durationMs: lapMs, paceSecPerKm: lapMs > 0 ? lapMs / splitM : null, recordedAt: finishedAt };
+  });
 }
 
 export function goalLabel(kind: 'open' | 'distance' | 'time', value: number | null, unit: DistanceUnit = 'km'): string {

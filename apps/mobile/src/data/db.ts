@@ -555,6 +555,8 @@ export async function openDatabase(): Promise<Db> {
   await ensureHealthImportSchema(db);
   const { ensureRunSchema } = await import('../run/db');
   await ensureRunSchema(db);
+  const { ensureCoachCareSchema } = await import('./coachCare');
+  await ensureCoachCareSchema(db);
   const { ensureGamificationSchema } = await import('../gamification');
   await ensureGamificationSchema(db);
   await seedCatalog(db);

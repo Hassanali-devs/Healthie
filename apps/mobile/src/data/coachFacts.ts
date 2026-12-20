@@ -5,6 +5,7 @@ import { listRuns } from '@/src/run/db';
 import { energyEstimate, GOAL_LABEL } from '@/src/ui/cinematic/narrative';
 import { mealForNow } from '@/src/ui/food/foodText';
 import { unitsOf } from '@/src/units/prefs';
+import { listDecisions } from './coachCare';
 import { messageDay, recentCards, recentSources, reminderWhen } from './coachChat';
 import { isToldToCoach } from './coachMemory';
 import { listCoachReminders } from './coachReminders';
@@ -36,6 +37,7 @@ import {
   type StoredPlan,
 } from './db';
 import { INTAKE_BRIEF_KEY } from './intakeBrief';
+import { supplementFacts } from './labs';
 
 /** Numbers that came from Apple Health or Health Connect. The coach hears that they exist, never what they are. */
 const KEPT_ON_PHONE: Record<string, string> = {
@@ -84,6 +86,8 @@ export async function loadCoachFacts(input: {
     note,
     reminders,
     startedAt,
+    decisions,
+    care,
   ] = await Promise.all([
     getCurrentDietPlan(db, userId),
     getTargets(db, userId),
@@ -109,6 +113,8 @@ export async function loadCoachFacts(input: {
     getCoachMemoryByKey(db, userId, INTAKE_BRIEF_KEY),
     listCoachReminders(userId),
     firstPlanAcceptedAt(db, userId),
+    listDecisions(db, userId, 12),
+    supplementFacts(db, userId, profile),
   ]);
 
   const hideCalories = !!(profile?.hideCalorieTargets || targets?.hideCalories);
@@ -187,6 +193,9 @@ export async function loadCoachFacts(input: {
     reminders: reminders.map((reminder) => `${reminder.text}: ${reminderWhen(reminder, today).toLowerCase()}`),
     cards: recentCards(messages, today, { units, hideCalories }),
     sources: recentSources(messages),
+    coachChanges: [...decisions].reverse().map((row) => ({ localDate: todayISO(new Date(row.createdAt)), reason: row.reason, status: row.status })),
+    labs: care.labs,
+    supplements: care.supplements,
   };
 }
 

@@ -114,3 +114,25 @@ for (const exercise of EXERCISES) {
 export function exerciseById(id: string): Exercise | undefined {
   return EXERCISES.find((exercise) => exercise.id === id);
 }
+
+/** Moves that land or bounce. People who need a gentler start get a low-impact swap instead. */
+export const HIGH_IMPACT_IDS: readonly string[] = ['jumping-jack', 'mountain-climber'];
+
+/** Low-impact swaps in order of preference; the first one that avoids the flagged areas wins. */
+const LOW_IMPACT_SWAPS: Record<string, string[]> = {
+  'jumping-jack': ['step-up', 'calf-raise', 'glute-bridge'],
+  'mountain-climber': ['dead-bug', 'bird-dog'],
+};
+
+export function isHighImpact(id: string): boolean {
+  return HIGH_IMPACT_IDS.includes(id);
+}
+
+/** The low-impact move to use instead of `id`, or null when `id` is already low impact. */
+export function lowImpactSwap(id: string, limitationTags: readonly string[] = [], taken: readonly string[] = []): string | null {
+  const options = LOW_IMPACT_SWAPS[id]?.filter((option) => !taken.includes(option));
+  if (!options?.length) return null;
+  const blocked = new Set(limitationTags);
+  const fits = options.find((option) => !exerciseById(option)?.contraindicationTags.some((tag) => blocked.has(tag)));
+  return fits ?? options[options.length - 1]!;
+}

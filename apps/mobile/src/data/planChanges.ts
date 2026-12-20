@@ -1,4 +1,5 @@
 import { moveWorkout, type DayChange, type PlannedRun, type PlannedWorkout, type TrainingCalendar } from '@flex/fitness-engine';
+import { runTypeById } from '../run/workouts/catalog';
 import { createId } from './auth';
 import type { Db } from './db';
 
@@ -23,6 +24,9 @@ export async function ensurePlanChangesSchema(db: Db): Promise<void> {
       PRIMARY KEY (user_id, local_date)
     );
   `);
+  // The coach plans a guided run, not just a distance.
+  const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(planned_runs)');
+  if (!columns.some((column) => column.name === 'run_type')) await db.execAsync('ALTER TABLE planned_runs ADD COLUMN run_type TEXT');
 }
 
 export async function listPlanChanges(db: Db, userId: string): Promise<DayChange[]> {
@@ -31,7 +35,8 @@ export async function listPlanChanges(db: Db, userId: string): Promise<DayChange
 }
 
 export async function listPlannedRuns(db: Db, userId: string): Promise<PlannedRun[]> {
-  return db.getAllAsync<PlannedRun>('SELECT local_date AS date, km FROM planned_runs WHERE user_id = ?', userId);
+  const rows = await db.getAllAsync<{ date: string; km: number; run_type: string | null }>('SELECT local_date AS date, km, run_type FROM planned_runs WHERE user_id = ?', userId);
+  return rows.map((row) => ({ date: row.date, km: row.km, runType: row.run_type, label: runTypeById(row.run_type)?.name ?? null }));
 }
 
 async function saveChanges(db: Db, userId: string, changes: DayChange[]): Promise<void> {
@@ -77,20 +82,21 @@ export async function undoChange(db: Db, userId: string, date: string): Promise<
 }
 
 /** Null removes the run from the plan. */
-export async function setPlannedRun(db: Db, userId: string, date: string, km: number | null): Promise<void> {
+export async function setPlannedRun(db: Db, userId: string, date: string, km: number | null, runType: string | null = null): Promise<void> {
   if (km === null) {
     await db.runAsync('DELETE FROM planned_runs WHERE user_id = ? AND local_date = ?', userId, date);
     return;
   }
   await db.runAsync(
-    'INSERT INTO planned_runs (user_id, local_date, km) VALUES (?, ?, ?) ON CONFLICT(user_id, local_date) DO UPDATE SET km = excluded.km',
+    'INSERT INTO planned_runs (user_id, local_date, km, run_type) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, local_date) DO UPDATE SET km = excluded.km, run_type = excluded.run_type',
     userId,
     date,
     km,
+    runType,
   );
 }
 
 export async function movePlannedRun(db: Db, userId: string, run: PlannedRun, to: string): Promise<void> {
-  await setPlannedRun(db, userId, to, run.km);
+  await setPlannedRun(db, userId, to, run.km, run.runType ?? null);
   await setPlannedRun(db, userId, run.date, null);
 }

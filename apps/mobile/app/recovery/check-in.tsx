@@ -20,7 +20,7 @@ import {
 const BEATS: readonly CheckInBeat[] = ['energy', 'soreness', 'stress', 'note'];
 
 export default function CheckIn() {
-  const { db, account, profile } = useApp();
+  const { db, account, profile, coachWatch } = useApp();
   const { past, logDate, dated } = useLogDate();
   const pager = useBeats(BEATS);
   const [energy, setEnergy] = useState(3);
@@ -35,6 +35,7 @@ export default function CheckIn() {
   async function save() {
     if (!db || !account) return;
     await saveCheckIn(db, account.id, { localDate: logDate(), energy, soreness, stress, note });
+    coachWatch('check-in');
     void sense.play('success');
     leaveStage();
   }

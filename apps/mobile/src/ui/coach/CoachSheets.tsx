@@ -54,6 +54,7 @@ export function ShortcutsSheet({ open, onClose, onMemory, sex, plan }: { open: b
     return { source, aspect, x: 0.5, y: focusY, zoom: 1 };
   };
   const tiles: { label: string; photo: CardPhoto; href?: string }[] = [
+    { label: 'Send a report', photo: bodyPhoto('stage_health', sex), href: '/coach/report' },
     { label: 'Snap a meal', photo: dish('chickpea-salad'), href: '/snap' },
     { label: 'Diet plan', photo: bodyPhoto('stage_eating', sex), href: '/nutrition/meal-plan' },
     { label: 'Train', photo: sessionPhoto(plan?.days.find((day) => day.kind === 'training'), sex), href: '/(tabs)/train' },

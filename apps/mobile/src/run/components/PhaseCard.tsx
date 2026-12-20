@@ -1,7 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { DistanceUnit } from '@flex/fitness-engine';
 import { PressScale } from '@/src/ui/motion';
-import { formatSpeed, speedUnit } from '../metrics';
+import { formatPaceFor, formatSpeed, paceUnit, speedUnit } from '../metrics';
+import type { PaceBand, PaceVerdict } from '../paceZones';
 import { clock, phaseAt, resultLabel } from '../workouts/engine';
 import type { RunWorkout, WorkoutPhase } from '../workouts/types';
 import { cine, Glass } from './Cinematic';
@@ -20,6 +21,7 @@ export function PhaseCard({
   disabled,
   belt = false,
   unit,
+  target,
   onSkip,
 }: {
   workout: RunWorkout;
@@ -29,6 +31,8 @@ export function PhaseCard({
   /** Treadmill runs also show the belt settings to dial in next. */
   belt?: boolean;
   unit: DistanceUnit;
+  /** This part's pace range and how the runner is doing against it; null when the part has no pace target. */
+  target?: { band: PaceBand; verdict: PaceVerdict | null } | null;
   onSkip: () => void;
 }) {
   const at = phaseAt(workout, durationMs);
@@ -52,6 +56,15 @@ export function PhaseCard({
         ) : null}
       </View>
       <EffortGraph phases={workout.phases} height={26} activeIndex={at.index} />
+      {target && phase ? (
+        <View style={styles.target} accessibilityLabel={`Target pace ${formatPaceFor(target.band.fastSecPerKm, unit)} to ${formatPaceFor(target.band.slowSecPerKm, unit)}${target.verdict === 'on' ? ', on pace' : target.verdict ? `, a bit ${target.verdict}` : ''}`}>
+          <View style={[styles.dot, { backgroundColor: target.verdict == null ? cine.muted : target.verdict === 'on' ? cine.lime : cine.amber }]} />
+          <Text style={styles.targetText} numberOfLines={1}>
+            Target {formatPaceFor(target.band.fastSecPerKm, unit)}–{formatPaceFor(target.band.slowSecPerKm, unit)} {paceUnit(unit)}
+            {target.verdict === 'fast' ? '  ·  a bit fast' : target.verdict === 'slow' ? '  ·  a bit slow' : target.verdict === 'on' ? '  ·  on pace' : ''}
+          </Text>
+        </View>
+      ) : null}
       <View style={styles.foot}>
         <Text style={styles.next} numberOfLines={1}>
           {at.next ? nextText(at.next, belt, unit) : phase ? 'Last part' : `${resultLabel(workout, durationMs)}. Keep going or finish.`}
@@ -83,4 +96,7 @@ const styles = StyleSheet.create({
   next: { flex: 1, color: cine.soft, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   skip: { height: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' },
   skipText: { color: cine.ink, fontSize: 13, fontWeight: '800' },
+  target: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  targetText: { flex: 1, color: cine.ink, fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
 });

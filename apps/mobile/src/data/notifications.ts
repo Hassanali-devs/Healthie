@@ -45,7 +45,8 @@ export async function syncLocalNudges(
 ): Promise<{ scheduled: number; permission: string }> {
   if (Platform.OS === 'web') return { scheduled: 0, permission: 'unsupported' };
   for (const { identifier } of await Notifications.getAllScheduledNotificationsAsync()) {
-    if (!identifier.startsWith(COACH_REMINDER_PREFIX)) await Notifications.cancelScheduledNotificationAsync(identifier);
+    // The coach's reminders and an open run's prompts are not nudges; they stay.
+    if (!identifier.startsWith(COACH_REMINDER_PREFIX) && !identifier.startsWith('run.')) await Notifications.cancelScheduledNotificationAsync(identifier);
   }
 
   const permission = await requestNotificationPermission();

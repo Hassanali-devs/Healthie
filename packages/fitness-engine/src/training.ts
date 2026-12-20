@@ -1,4 +1,4 @@
-import { exerciseById, EXERCISES, type Equipment, type Exercise } from './catalog';
+import { exerciseById, EXERCISES, isHighImpact, lowImpactSwap, type Equipment, type Exercise } from './catalog';
 import { roundTo } from './units';
 
 export type Goal = 'strength' | 'fitness' | 'composition' | 'consistency';
@@ -10,6 +10,8 @@ export type PlanDay = {
   kind: 'training' | 'rest';
   minutes: number;
   exerciseIds: string[];
+  /** Low-impact move → the move it replaced, so the swap can be undone when it is no longer needed. */
+  swappedFrom?: Record<string, string>;
 };
 
 export type WeeklyPlan = {
@@ -25,6 +27,8 @@ export type PlanInput = {
   experience: Experience;
   sessionMinutes: number;
   limitationTags: string[];
+  /** Leave out jumping and other high-impact moves (from `bodyCare`). */
+  lowImpact?: boolean;
 };
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -33,10 +37,11 @@ export function canUseExercise(exercise: Exercise, owned: Equipment[]): boolean 
   return exercise.equipment.every((item) => item === 'bodyweight' || owned.includes(item));
 }
 
-export function eligibleExercises(input: Pick<PlanInput, 'equipment' | 'experience' | 'limitationTags'>): Exercise[] {
+export function eligibleExercises(input: Pick<PlanInput, 'equipment' | 'experience' | 'limitationTags' | 'lowImpact'>): Exercise[] {
   const blocked = new Set(input.limitationTags);
   return EXERCISES.filter((exercise) => {
     if (!canUseExercise(exercise, input.equipment)) return false;
+    if (input.lowImpact && isHighImpact(exercise.id)) return false;
     if (input.experience === 'beginner' && exercise.difficulty !== 'beginner') return false;
     if (exercise.contraindicationTags.some((tag) => blocked.has(tag))) return false;
     return true;
@@ -119,6 +124,45 @@ export function buildWeeklyPlan(input: PlanInput): WeeklyPlan {
     days: schedule,
     rationale: `${days.length} training days (${names}) from the equipment you have. Movements you flagged are left out. Rest days are part of the plan. Confirm before this replaces your current plan.`,
   };
+}
+
+export type BodySwap = { weekday: number; from: string; to: string };
+
+/**
+ * Swaps high-impact moves for low-impact ones when `lowImpact` is on, and puts the originals back
+ * when it is off again. Returns the same plan object when nothing changes.
+ */
+export function adaptPlanForBody(plan: WeeklyPlan, lowImpact: boolean, limitationTags: readonly string[] = []): { plan: WeeklyPlan; swaps: BodySwap[] } {
+  const swaps: BodySwap[] = [];
+  const days = plan.days.map((day) => {
+    if (day.kind !== 'training') return day;
+    const from = { ...(day.swappedFrom ?? {}) };
+    let changed = false;
+    const exerciseIds = day.exerciseIds.map((id) => {
+      if (lowImpact && isHighImpact(id)) {
+        const to = lowImpactSwap(id, limitationTags, day.exerciseIds);
+        if (!to) return id;
+        from[to] = id;
+        swaps.push({ weekday: day.weekday, from: id, to });
+        changed = true;
+        return to;
+      }
+      const original = from[id];
+      if (!lowImpact && original && !day.exerciseIds.includes(original)) {
+        delete from[id];
+        swaps.push({ weekday: day.weekday, from: id, to: original });
+        changed = true;
+        return original;
+      }
+      return id;
+    });
+    if (!changed) return day;
+    const next: PlanDay = { ...day, exerciseIds };
+    if (Object.keys(from).length) next.swappedFrom = from;
+    else delete next.swappedFrom;
+    return next;
+  });
+  return swaps.length ? { plan: { ...plan, days }, swaps } : { plan, swaps };
 }
 
 export function planExercise(id: string): Exercise {

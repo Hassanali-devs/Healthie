@@ -12,7 +12,7 @@ import { useUnits } from '@/src/units/useUnits';
 const CHAPTERS = [{ id: 'weigh', label: 'Weigh-in' }];
 
 export default function LogWeight() {
-  const { db, account, profile } = useApp();
+  const { db, account, profile, coachWatch } = useApp();
   const { logDate, dated } = useLogDate();
   const units = useUnits();
   const unit = units.weightUnit;
@@ -40,6 +40,7 @@ export default function LogWeight() {
       const date = logDate();
       const result = await addWeight(db, account.id, weightKg, stampOn(date), date);
       if (!result.ok) return setError(result.reason);
+      coachWatch('weight');
       void sense.play('success');
       leaveStage();
     } catch {

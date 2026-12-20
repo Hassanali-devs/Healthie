@@ -33,7 +33,15 @@ export type CoachChangeUndo = {
 };
 
 /** What a tap created, so it can be taken back. */
-export type CoachUndo = { logs?: LogRef[]; workoutId?: string; runId?: string; reminderId?: string; change?: CoachChangeUndo };
+export type CoachUndo = {
+  logs?: LogRef[];
+  workoutId?: string;
+  runId?: string;
+  reminderId?: string;
+  change?: CoachChangeUndo;
+  /** A change the coach made on its own: undoing it means it's never made again. */
+  decisionId?: string;
+};
 
 /** A card under a coach message. Saved with the message, so it's still there tomorrow. */
 export type CoachCard = {
@@ -90,8 +98,15 @@ export function clockNow(now = new Date()): CoachClock {
 }
 
 /** Keeps the cards this app can really carry out, and puts the dish on "your planned lunch". */
-export function cardsFromReply(actions: CoachProposedAction[] | undefined, diet: WeeklyDietPlan | null, today: string): CoachCard[] {
+export function cardsFromReply(
+  actions: CoachProposedAction[] | undefined,
+  diet: WeeklyDietPlan | null,
+  today: string,
+  /** Supplements the rules allow for them. A supplement card for anything else is dropped. */
+  supplements: readonly string[] = [],
+): CoachCard[] {
   return sanitizeProposedActions(actions)
+    .filter((action) => action.type !== 'suggest-supplement' || supplements.includes(String(action.payload?.supplement)))
     .slice(0, 3)
     .map((action) => {
       let payload = action.payload ?? {};
@@ -105,6 +120,8 @@ export function cardsFromReply(actions: CoachProposedAction[] | undefined, diet:
 
 /** The words on a card, always from its checked numbers and in the person's own units. Null when it can't be read. */
 export function viewCard(card: CoachCard, options: { units?: UnitPrefs; hideCalories?: boolean } = {}): CoachCardView | null {
+  // A change the coach made on its own, outside the moves the chat coach can make. It's done or undone, never tapped.
+  if (card.type === 'coach-update') return { title: card.title, lines: [], cta: '', done: card.title, kind: 'change' };
   const link = LINKS[card.type];
   if (link) {
     const href = typeof card.payload.href === 'string' ? card.payload.href : link;
@@ -112,6 +129,10 @@ export function viewCard(card: CoachCard, options: { units?: UnitPrefs; hideCalo
   }
   const move = readCoachMove(card.type, card.payload);
   if (!move) return null;
+  if (move.type === 'suggest-supplement' && typeof card.payload.why === 'string') {
+    const view = describeCoachMove(move, options);
+    return { ...view, lines: [card.payload.why, ...view.lines] };
+  }
   return { ...describeCoachMove(move, options), ...(move.type === 'open-screen' ? { href: move.href } : {}) };
 }
 

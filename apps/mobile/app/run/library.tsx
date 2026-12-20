@@ -38,7 +38,7 @@ export default function RunLibrary() {
   const listed = types.filter((type) => type.group === group && type.id !== picked.id);
 
   const minutesOf = (type: RunType) => Math.round(workoutSeconds(buildWorkout(type, 'standard', { beginner })) / 60);
-  const open = (type: RunType) => router.push({ pathname: '/run/workout', params: { type: type.id, kind } });
+  const open = (type: RunType, length?: string) => router.push({ pathname: '/run/workout', params: { type: type.id, kind, ...(length ? { length } : {}) } });
 
   return (
     <RunHeroPage
@@ -56,7 +56,7 @@ export default function RunLibrary() {
           reason={pick.reason}
           minutes={minutesOf(picked)}
           image={runStill(picked, kind, profile?.sex)}
-          onPress={() => open(picked)}
+          onPress={() => open(picked, pick.length)}
         />
       </StaggerItem>
 

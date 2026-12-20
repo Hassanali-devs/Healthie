@@ -73,6 +73,7 @@ export const proposedActionSchema = z.object({
     'rebuild-plan',
     'set-targets',
     'set-reminder',
+    'suggest-supplement',
   ]),
   title: z.string(),
   rationale: z.string(),

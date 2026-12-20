@@ -40,6 +40,8 @@ export type OutdoorRunLiveProps = LiveBrandUris & {
   detail: string;
   /** `OUTDOOR RUN` / `INDOOR RUN`; older builds fall back to outdoor. */
   kindLabel?: string;
+  /** Live heart rate from the Watch. Shown in place of calories only while it's set. */
+  heartValue?: string;
 };
 
 export type SnapAnalysisLiveProps = LiveBrandUris & {

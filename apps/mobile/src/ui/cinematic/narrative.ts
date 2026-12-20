@@ -487,7 +487,8 @@ export type IntakeBeat =
   | 'briefing'
   | 'building'
   | 'week'
-  | 'energy';
+  | 'energy'
+  | 'assessment';
 
 const INTAKE_FLOW: [IntakeBeat, number][] = [
   ['sex', 0],
@@ -513,6 +514,7 @@ const INTAKE_FLOW: [IntakeBeat, number][] = [
   ['building', 6],
   ['week', 6],
   ['energy', 6],
+  ['assessment', 6],
 ];
 
 /** Body chapter beats after the shared name/units/age/height/weight — goal-specific. */
@@ -832,6 +834,13 @@ export const intake = {
           title: call ? `Want a *fuel* estimate, ${call}?` : 'Want a *fuel* estimate?',
           subtitle: 'Optional.',
         };
+      case 'assessment':
+        return {
+          key: 'assessment',
+          eyebrow,
+          title: call ? `${call}, here’s my *read.*` : 'Here’s my *read.*',
+          subtitle: 'Your coach’s assessment. From here I keep an eye on things and adjust your plan as you go.',
+        };
     }
   },
 
@@ -876,6 +885,7 @@ export const intake = {
         return 'stage_connect';
       case 'briefing':
       case 'building':
+      case 'assessment':
         return 'coach_hd';
       case 'week':
       case 'goal':
@@ -946,7 +956,9 @@ export const intake = {
       case 'week':
         return commit(last ? 'Start my week' : 'Looks right');
       case 'energy':
-        return commit('Start my week');
+        return commit(last ? 'Start my week' : 'Looks right');
+      case 'assessment':
+        return commit('Start with my coach');
     }
   },
 

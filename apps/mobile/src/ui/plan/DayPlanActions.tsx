@@ -1,4 +1,4 @@
-import { addDays, canMoveWorkout, canPlanRun, plannedRunOn, runLabel, scheduledDay, trainingStatus, type TrainingCalendar } from '@flex/fitness-engine';
+import { addDays, canMoveWorkout, easyRunKmCap, canPlanRun, plannedRunOn, runLabel, scheduledDay, trainingStatus, type TrainingCalendar } from '@flex/fitness-engine';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -6,12 +6,15 @@ import { formatDayMonth, formatShortDay, relativeDay } from '@/src/data/dates';
 import { movePlannedRun, saveWorkoutMove, setPlannedRun, setWorkout, undoChange } from '@/src/data/planChanges';
 import { useApp } from '@/src/state/app';
 import { changePlan } from '@/src/state/training';
+import { useBodyCare } from '@/src/state/useBodyCare';
 import { act } from '@/src/ui/activity/primitives';
 import { PressScale } from '@/src/ui/motion';
 
 /** How far ahead a workout or run can move. */
 const MOVE_DAYS = 14;
 const RUN_KM = [3, 5, 8, 10];
+/** A shorter first step for new runners the body check asks to build up gently. */
+const GENTLE_RUN_KM = [2, 3, 5, 8, 10];
 
 type Choosing = 'workout' | 'run' | 'distance';
 
@@ -19,6 +22,10 @@ type Choosing = 'workout' | 'run' | 'distance';
 export function DayPlanActions({ calendar, date, onSelect }: { calendar: TrainingCalendar; date: string; onSelect: (date: string) => void }) {
   const { db, account, profile } = useApp();
   const [choosing, setChoosing] = useState<Choosing | null>(null);
+  const care = useBodyCare();
+  const beginner = !profile?.experience || profile.experience === 'beginner';
+  // Steer, don't lock: every distance stays, the longer ones are marked as something to build up to.
+  const kmCap = care ? easyRunKmCap(care, beginner) : null;
   const { today } = calendar;
   const status = trainingStatus(calendar, date);
   const day = scheduledDay(calendar, date);
@@ -74,12 +81,12 @@ export function DayPlanActions({ calendar, date, onSelect }: { calendar: Trainin
               onPress: () => change(({ db: at, userId }) => movePlannedRun(at, userId, run, to), to),
             }))
         : choosing === 'distance'
-          ? RUN_KM.map((km) => ({
+          ? (kmCap === null ? RUN_KM : GENTLE_RUN_KM).map((km) => ({
               key: String(km),
               label: `${km} km`,
-              detail: null,
-              spoken: runLabel({ km }),
-              onPress: () => change(({ db: at, userId }) => setPlannedRun(at, userId, date, km)),
+              detail: kmCap === null ? null : km <= kmCap ? 'Good start' : 'Build up to it',
+              spoken: kmCap === null ? runLabel({ km }) : `${runLabel({ km })}, ${km <= kmCap ? 'good start' : 'build up to it'}`,
+              onPress: () => change(({ db: at, userId }) => setPlannedRun(at, userId, date, km, run?.runType ?? null)),
             }))
           : [];
 

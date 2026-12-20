@@ -113,6 +113,8 @@ export function cardPhoto(card: Pick<CoachCard, 'type' | 'payload'>, { sex, plan
     // Someone checking the time.
     case 'set-reminder':
       return bodyPhoto('stage_connect', sex);
+    case 'suggest-supplement':
+      return bodyPhoto('stage_meds', sex);
   }
 }
 

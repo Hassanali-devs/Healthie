@@ -21,6 +21,7 @@ import {
 import Fastify, { type FastifyInstance } from 'fastify';
 import { requireCaller } from './auth.js';
 import { generateCoachReply } from './llmCoach.js';
+import { labReportRequestSchema, readLabReport } from './labReport.js';
 import { analyzeMealPhoto } from './mealVision.js';
 import { analyzeSnap, lookupBarcodeProduct } from './snapVision.js';
 import { transcribeCoachAudio } from './transcribe.js';
@@ -177,6 +178,20 @@ export function buildApp(): FastifyInstance {
       sources: written?.sources ?? [],
     });
     return { ...answer, provider: written?.provider ?? 'local' };
+  });
+
+  /** A blood test report, read into marker values. The file isn't kept: it goes to the model and back. */
+  app.post('/v1/coach/report', async (request, reply) => {
+    const userId = await requireCaller(request, reply, 'report');
+    if (!userId) return;
+    const parsed = labReportRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      const tooLarge = parsed.error.issues.some((issue) => issue.code === 'too_big');
+      return reply.code(tooLarge ? 413 : 400).send(tooLarge ? { error: 'too_large', message: 'That file is too large. Send a photo of the results page instead.' } : { error: 'invalid_request', message: 'Send a photo or PDF of the report.' });
+    }
+    const outcome = await readLabReport(parsed.data);
+    if (!outcome.ok) return reply.code(outcome.status).send({ error: outcome.error, message: outcome.message });
+    return outcome.report;
   });
 
   /** Legacy meal vision — kept for older clients; prefer /v1/snap/analyze. */

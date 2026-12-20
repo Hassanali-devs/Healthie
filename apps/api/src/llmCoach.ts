@@ -7,6 +7,7 @@ import {
   recipeAllergens,
   recipeById,
   withoutDosing,
+  withoutOffListSupplements,
   type CoachContext,
   type CoachMove,
   type CoachProposedAction,
@@ -156,6 +157,8 @@ function finish({ provider, reply, pages }: Written, input: CoachContext): Coach
   const base = { provider, followUpQuestions: [], memoryUpdates: [], forget: [], sources: [], proposedActions: [] };
   const noDose = withoutDosing(bubbles.join('\n'));
   if (noDose) return { ...base, bubbles: [noDose], safety: { level: 'caution', reason: 'A reply about medicine doses was held back.' } };
+  const offList = withoutOffListSupplements(bubbles.join('\n'));
+  if (offList) return { ...base, bubbles: [offList], safety: { level: 'caution', reason: 'A supplement outside the checked list was held back.' } };
 
   const legacy = !input.supportedActions;
   const types = modelActionTypes(input.supportedActions);

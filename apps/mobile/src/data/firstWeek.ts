@@ -1,4 +1,5 @@
 import { buildWeeklyDietPlan, buildWeeklyPlan, type WeeklyDietPlan, type WeeklyPlan } from '@flex/fitness-engine';
+import { bodyCareOf } from './bodyCare';
 import { currentWeek } from './dates';
 import type { Profile } from './db';
 
@@ -13,6 +14,7 @@ export function firstTrainingPlan(profile: Profile | null | undefined): WeeklyPl
       experience: profile.experience === 'advanced' ? 'intermediate' : profile.experience,
       sessionMinutes: profile.sessionMinutes,
       limitationTags: profile.limitationTags,
+      lowImpact: bodyCareOf(profile).lowImpact,
     });
   } catch (cause) {
     return cause instanceof Error ? cause.message : 'Plan failed';

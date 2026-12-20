@@ -8,6 +8,7 @@ import { runPhotosFor } from '@/src/run/assets';
 import { CinematicPhoto, cine, Eyebrow, Fade, Glow, Vignette } from '@/src/run/components/Cinematic';
 import { RunMark } from '@/src/run/components/RunMark';
 import { TerrainWave } from '@/src/run/components/TerrainWave';
+import { runCoaching } from '@/src/run/coaching';
 import { getRunPrefs } from '@/src/run/db';
 import { isGpsLocked, readCurrentPoint, requestRunLocationPermission } from '@/src/run/location';
 import { formatSpeed, goalLabel, speedUnit } from '@/src/run/metrics';
@@ -77,6 +78,11 @@ export default function RunCountdown() {
         try {
           const prefs = indoor ? await getRunPrefs(db, account.id) : null;
           const units = unitsOf(profile);
+          const current = useRunStore.getState().setup;
+          if (profile && current) {
+            const coach = await runCoaching(db, profile, current.workout?.typeId ?? null).catch(() => null);
+            useRunStore.getState().configure({ ...current, coach });
+          }
           await begin(db, account.id, profile?.weightKg ?? null, { heightCm: profile?.heightCm ?? null, strideM: prefs?.strideM ?? null, distanceUnit: units.distanceUnit, lengthUnit: units.lengthUnit });
           router.replace('/run/active');
         } catch (err) {
@@ -89,7 +95,7 @@ export default function RunCountdown() {
     if (count === 3 && setup?.audioCues !== false) voiceCoach.cue('runCountdown');
     const id = setTimeout(() => setCount((value) => value - 1), 1000);
     return () => clearTimeout(id);
-  }, [ready, count, db, account, begin, profile?.weightKg, profile?.heightCm, indoor, setup?.audioCues]);
+  }, [ready, count, db, account, begin, profile, indoor, setup?.audioCues]);
 
   const goal = setup?.goal ?? { kind: 'open' as const, value: null };
   const workout = setup?.workout ?? null;

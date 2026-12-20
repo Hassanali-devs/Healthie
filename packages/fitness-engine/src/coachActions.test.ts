@@ -43,6 +43,7 @@ const ASKED: [string, Record<string, unknown>][] = [
   ['set-targets', { kcal: 0, protein_g: 0 }],
   ['adjust-diet', { weekday: 'Monday', meal: 'Lunch', recipe: 'chicken-bowl', servings: 1 }],
   ['set-reminder', { text: 'Pack the gym bag', time: '21:30', date: '' }],
+  ['suggest-supplement', { supplement: 'vitamin_d3', time: '08:00' }],
 ];
 
 describe('coach actions', () => {
@@ -73,6 +74,8 @@ describe('coach actions', () => {
     expect(readCoachMove('log-food', { meal: 'Dinner', items: [chicken, { name: 'Mystery' }] })).toBeNull();
     expect(readCoachMove('set-targets', { kcal: 700 })).toBeNull();
     expect(readCoachMove('set-reminder', { text: 'Walk', time: '25:00' })).toBeNull();
+    expect(readCoachMove('suggest-supplement', { supplement: 'ashwagandha', time: '08:00' })).toBeNull();
+    expect(readCoachMove('suggest-supplement', { supplement: 'iron', time: '08:00' })).toBeNull();
     expect(readCoachMove('set-reminder', { text: 'Walk', time: '08:00', date: '2026-02-31' })).toBeNull();
     expect(readCoachMove('delete-account', {})).toBeNull();
     expect(readCoachMove('log-food', null)).toBeNull();

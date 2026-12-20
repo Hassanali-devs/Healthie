@@ -64,7 +64,18 @@ export type VoiceEvent =
   | 'runResumed'
   | 'runFinish'
   | 'runPhase'
-  | 'runWorkoutDone';
+  | 'runWorkoutDone'
+  | 'runPaceFast'
+  | 'runPaceSlow'
+  | 'runPaceOn'
+  | 'runHrHigh'
+  | 'runWalking'
+  | 'runWalkNow'
+  | 'runAutoPause'
+  | 'runAutoResume'
+  | 'runVehicle'
+  | 'runStillThere'
+  | 'runSafety';
 
 export type VoicePriority = 'critical' | 'normal' | 'hype';
 

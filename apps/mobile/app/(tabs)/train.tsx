@@ -1,4 +1,5 @@
-import { journeyById, journeyWeekOn, phaseForWeek, PROGRAM_CATEGORIES, programsByCategory, recommendedJourneys, searchJourneys, searchPrograms, JOURNEYS, type ProgramCategory } from '@flex/fitness-engine';
+import { journeyById, journeyWeekOn, phaseForWeek, PROGRAM_CATEGORIES, programsByCategory, programsForBody, recommendedJourneys, searchJourneys, searchPrograms, JOURNEYS, type ProgramCategory } from '@flex/fitness-engine';
+import { useBodyCare } from '@/src/state/useBodyCare';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -46,7 +47,14 @@ export default function Plan() {
     const found = searchJourneys(query);
     return ranked.filter((journey) => found.includes(journey) && (searching || journey.id !== current?.id));
   }, [ranked, query, searching, current?.id]);
-  const workouts = useMemo(() => (searching ? searchPrograms(query) : programsByCategory(category)), [category, query, searching]);
+  const care = useBodyCare();
+  const lowImpact = care?.lowImpact ?? false;
+  const beginner = !profile?.experience || profile.experience === 'beginner';
+  // Best fit first: a gentle start sees easy, low-impact programs before intense ones.
+  const workouts = useMemo(() => {
+    const list = searching ? searchPrograms(query) : programsByCategory(category);
+    return programsForBody(list, { lowImpact, beginner });
+  }, [category, query, searching, lowImpact, beginner]);
   const shownWorkouts = showAll || searching ? workouts : workouts.slice(0, WORKOUTS_SHOWN);
 
   return (

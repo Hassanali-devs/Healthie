@@ -83,7 +83,8 @@ export type RunWorkout = {
   phases: WorkoutPhase[];
 };
 
-export type BuildOptions = { beginner?: boolean };
+/** `gentle`: the body check asks for a gentler start (shorter jogs, lower incline). */
+export type BuildOptions = { beginner?: boolean; gentle?: boolean };
 
 export type RunType = {
   id: RunTypeId;

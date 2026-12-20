@@ -1,7 +1,8 @@
-import { addDays, dietDayForWeekday, roundTo, type CoachMove } from '@flex/fitness-engine';
+import { SUPPLEMENTS, addDays, checkSupplement, dietDayForWeekday, roundTo, type CoachMove } from '@flex/fitness-engine';
 import type * as SQLite from 'expo-sqlite';
 import { addManualRun, discardRunSession } from '@/src/run/db';
 import { undoCoachChange, type CoachNo } from './coachChanges';
+import { undoCoachDecision } from './coachCare';
 import { messageDay, type CoachUndo } from './coachChat';
 import { addCoachReminder, cancelCoachReminder } from './coachReminders';
 import { todayISO, weekdayIndex } from './dates';
@@ -18,6 +19,7 @@ import {
   deleteLogs,
   discardSession,
   getCurrentDietPlan,
+  getProfile,
   latestMedCheckIn,
   listMeals,
   logDietSlotAsMeals,
@@ -26,6 +28,7 @@ import {
   upsertSnapFood,
   type LogRef,
 } from './db';
+import { supplementInputFor } from './labs';
 
 type Db = SQLite.SQLiteDatabase;
 export type CoachMoveResult = { ok: true; undo: CoachUndo } | CoachNo;
@@ -81,6 +84,16 @@ export async function doCoachMove(db: Db, userId: string, move: CoachMove, offer
       const result = await addCoachReminder(userId, move);
       return result.ok ? { ok: true, undo: { reminderId: result.id } } : result;
     }
+    case 'suggest-supplement': {
+      // Checked again on tap: their answers or reports may have changed since the card was sent.
+      const profile = await getProfile(db, userId);
+      if (!profile) return { ok: false, reason: 'Finish your profile first.' };
+      const check = checkSupplement(move.supplement, await supplementInputFor(db, userId, profile));
+      if (!check.ok) return { ok: false, reason: check.reason };
+      const def = SUPPLEMENTS[move.supplement];
+      const result = await addCoachReminder(userId, { text: `${def.name}: ${def.amount.charAt(0).toLowerCase()}${def.amount.slice(1)}`, hour: move.hour, minute: move.minute, date: null });
+      return result.ok ? { ok: true, undo: { reminderId: result.id } } : result;
+    }
     default:
       return { ok: false, reason: 'That one needs its own screen.' };
   }
@@ -88,6 +101,12 @@ export async function doCoachMove(db: Db, userId: string, move: CoachMove, offer
 
 /** Takes back what a card did. */
 export async function undoCoachMove(db: Db, userId: string, undo: CoachUndo): Promise<{ ok: true } | CoachNo> {
+  const result = await undoOnly(db, userId, undo);
+  if (result.ok && undo.decisionId) await undoCoachDecision(db, userId, undo.decisionId);
+  return result;
+}
+
+async function undoOnly(db: Db, userId: string, undo: CoachUndo): Promise<{ ok: true } | CoachNo> {
   if (undo.change) return undoCoachChange(db, userId, undo.change);
   if (undo.workoutId) await discardSession(db, undo.workoutId);
   if (undo.runId) await discardRunSession(db, undo.runId);

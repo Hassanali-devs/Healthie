@@ -1,6 +1,6 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { displaySpeed, mphToKmh, speedToKmh } from '@flex/fitness-engine';
 import { EffortGraph, effortColor, effortName } from '@/src/run/components/EffortGraph';
 import { getRunPrefs, saveRunPrefs } from '@/src/run/db';
@@ -12,7 +12,9 @@ import { useRunStore } from '@/src/run/store';
 import type { RunKind } from '@/src/run/types';
 import { runTypeById } from '@/src/run/workouts/catalog';
 import { buildWorkout, DEFAULT_EASY_KMH, describeBlocks, workoutSeconds } from '@/src/run/workouts/engine';
-import { isBeginner, runNotes } from '@/src/run/workouts/recommend';
+import { isBeginner, isGentle, runNotes } from '@/src/run/workouts/recommend';
+import { getReadiness, readinessDue, readinessFlagged, saveReadiness } from '@/src/data/coachCare';
+import { ReadinessQuestions, readinessComplete, type ReadinessAnswers } from '@/src/ui/coach/ReadinessQuestions';
 import type { RunLength, RunType } from '@/src/run/workouts/types';
 import { useRunner } from '@/src/run/workouts/useRunner';
 import { useApp } from '@/src/state/app';
@@ -25,23 +27,33 @@ import { unitsOf } from '@/src/units/prefs';
 const LENGTHS: RunLength[] = ['short', 'standard', 'long'];
 
 export default function RunWorkoutScreen() {
-  const params = useLocalSearchParams<{ type?: string; kind?: string }>();
+  const params = useLocalSearchParams<{ type?: string; kind?: string; length?: string }>();
   const type = runTypeById(params.type);
   const kind: RunKind = params.kind === 'indoor' ? 'indoor' : 'outdoor';
   if (!type || !type.kinds.includes(kind)) return <Redirect href="/run" />;
-  return <Workout key={type.id} type={type} kind={kind} />;
+  const asked = LENGTHS.find((id) => id === params.length);
+  return <Workout key={type.id} type={type} kind={kind} asked={asked} />;
 }
 
-function Workout({ type, kind }: { type: RunType; kind: RunKind }) {
+function Workout({ type, kind, asked }: { type: RunType; kind: RunKind; /** The length the coach's pick opens at. */ asked?: RunLength }) {
   const theme = useTheme();
   const { db, account, profile } = useApp();
   const units = unitsOf(profile);
   const unit = units.distanceUnit;
   const configure = useRunStore((s) => s.configure);
   const indoor = kind === 'indoor';
-  const { runner, runs, now } = useRunner();
+  const { runner, runs, now, care } = useRunner();
   const beginner = isBeginner(runner);
-  const [length, setLength] = useState<RunLength>('standard');
+  const gentle = isGentle(runner);
+  const [length, setLength] = useState<RunLength>(asked ?? 'standard');
+  const lengthTouched = useRef(false);
+  const [check, setCheck] = useState<'ask' | 'flagged' | null>(null);
+  const [answers, setAnswers] = useState<ReadinessAnswers>({ chestPain: null, dizzy: null, supervised: null });
+
+  // A gentle start begins with the shortest version until they pick another.
+  useEffect(() => {
+    if (gentle && !asked && !lengthTouched.current) setLength('short');
+  }, [gentle, asked]);
   const [easyKmh, setEasyKmh] = useState(DEFAULT_EASY_KMH);
 
   useEffect(() => {
@@ -55,8 +67,8 @@ function Workout({ type, kind }: { type: RunType; kind: RunKind }) {
     };
   }, [db, account, indoor]);
 
-  const workout = useMemo(() => buildWorkout(type, length, { beginner, easyKmh }), [type, length, beginner, easyKmh]);
-  const steps = useMemo(() => describeBlocks(type, length, { beginner }), [type, length, beginner]);
+  const workout = useMemo(() => buildWorkout(type, length, { beginner, gentle, easyKmh }), [type, length, beginner, gentle, easyKmh]);
+  const steps = useMemo(() => describeBlocks(type, length, { beginner, gentle }), [type, length, beginner, gentle]);
   const notes = useMemo(() => runNotes(type, length, runner, runs, now), [type, length, runner, runs, now]);
   const minutes = Math.round(workoutSeconds(workout) / 60);
   // The part the run is about; plain runs and walks are one effort throughout.
@@ -70,7 +82,35 @@ function Workout({ type, kind }: { type: RunType; kind: RunKind }) {
     setEasyKmh((value) => Math.max(4.5, Math.min(14, value + direction * stepKmh * 2)));
   };
 
-  const start = () => {
+  /** Hard sessions for a gentle start ask the readiness questions first. They inform; they never block. */
+  const start = async () => {
+    if (type.vigorous && gentle && db && account && care) {
+      const readiness = await getReadiness(db, account.id);
+      if (readinessDue(readiness, care.signature)) {
+        setAnswers({ chestPain: null, dizzy: null, supervised: null });
+        setCheck('ask');
+        return;
+      }
+      if (readinessFlagged(readiness)) {
+        setCheck('flagged');
+        return;
+      }
+    }
+    go();
+  };
+
+  const submitReadiness = async () => {
+    if (!db || !account || !care || !readinessComplete(answers)) return;
+    await saveReadiness(db, account.id, { ...answers, careSignature: care.signature });
+    if (readinessFlagged(answers)) setCheck('flagged');
+    else {
+      setCheck(null);
+      go();
+    }
+  };
+
+  const go = () => {
+    setCheck(null);
     const first = workout.phases[0]!;
     if (scales && db && account) void saveRunPrefs(db, account.id, { easyKmh });
     configure({
@@ -99,7 +139,7 @@ function Workout({ type, kind }: { type: RunType; kind: RunKind }) {
       subtitle={type.tagline}
       onBack={() => (router.canGoBack() ? router.back() : router.replace('/run'))}
       footer={
-        <PressScale accessibilityRole="button" sense="commit" onPress={start} style={[styles.start, { backgroundColor: theme.primary }]}>
+        <PressScale accessibilityRole="button" sense="commit" onPress={() => void start()} style={[styles.start, { backgroundColor: theme.primary }]}>
           <RunMark name="play" tone="white" size={18} style={{ tintColor: theme.onPrimary }} />
           <Text style={[styles.startText, { color: theme.onPrimary }]}>{type.walking ? 'Start walk' : 'Start run'}</Text>
         </PressScale>
@@ -115,7 +155,10 @@ function Workout({ type, kind }: { type: RunType; kind: RunKind }) {
       <Segment
         options={LENGTHS.map((id) => type.lengths[id])}
         value={type.lengths[length]}
-        onChange={(label) => setLength(LENGTHS.find((id) => type.lengths[id] === label) ?? 'standard')}
+        onChange={(label) => {
+          lengthTouched.current = true;
+          setLength(LENGTHS.find((id) => type.lengths[id] === label) ?? 'standard');
+        }}
       />
 
       <Section title="What you do" />
@@ -171,6 +214,48 @@ function Workout({ type, kind }: { type: RunType; kind: RunKind }) {
       <Text style={[styles.body, { color: theme.muted }]}>{type.feel}</Text>
       <Section title="Good for" />
       <Text style={[styles.body, { color: theme.muted }]}>{type.goodFor}</Text>
+
+      <Modal visible={check != null} transparent animationType="fade" onRequestClose={() => setCheck(null)}>
+        <View style={styles.backdrop}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setCheck(null)} style={StyleSheet.absoluteFill} />
+          <View style={[styles.sheet, { backgroundColor: theme.card }]}>
+            {check === 'ask' ? (
+              <>
+                <Text style={[styles.sheetTitle, { color: theme.ink }]}>Quick check before a hard session</Text>
+                <ReadinessQuestions answers={answers} onChange={setAnswers} />
+                <PressScale
+                  accessibilityRole="button"
+                  disabled={!readinessComplete(answers)}
+                  onPress={() => void submitReadiness()}
+                  style={[styles.sheetButton, { backgroundColor: theme.primary, opacity: readinessComplete(answers) ? 1 : 0.4 }]}
+                >
+                  <Text style={{ color: theme.onPrimary, fontWeight: '900', fontSize: 16 }}>Continue</Text>
+                </PressScale>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.sheetTitle, { color: theme.ink }]}>An easier one today</Text>
+                <Text style={[styles.body, { color: theme.muted }]}>
+                  With those answers, hard efforts should wait until a doctor says they’re fine for you. A Walk & Run builds fitness at an easy effort.
+                </Text>
+                <PressScale
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setCheck(null);
+                    router.replace({ pathname: '/run/workout', params: { type: kind === 'indoor' ? 'incline-walk' : 'walk-run', kind } });
+                  }}
+                  style={[styles.sheetButton, { backgroundColor: theme.primary }]}
+                >
+                  <Text style={{ color: theme.onPrimary, fontWeight: '900', fontSize: 16 }}>{kind === 'indoor' ? 'Do an Incline Walk' : 'Do a Walk & Run'}</Text>
+                </PressScale>
+                <PressScale accessibilityRole="button" onPress={go} style={[styles.sheetButton, { backgroundColor: theme.input }]}>
+                  <Text style={{ color: theme.ink, fontWeight: '800', fontSize: 15 }}>Start {type.name} anyway</Text>
+                </PressScale>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </RunHeroPage>
   );
 }
@@ -204,4 +289,8 @@ const styles = StyleSheet.create({
   speedUnit: { fontSize: 12, fontWeight: '700' },
   stepBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   stepGlyph: { fontSize: 24, fontWeight: '700', marginTop: -2 },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
+  sheet: { padding: 22, paddingBottom: 36, gap: 16, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
+  sheetTitle: { fontSize: 22, fontWeight: '900', fontStyle: 'italic' },
+  sheetButton: { height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
 });

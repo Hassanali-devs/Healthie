@@ -59,6 +59,9 @@ export type RunSession = {
   calories: number;
   steps: number;
   avgHr: number | null;
+  maxHr: number | null;
+  /** `watch`: live from the FLEX Watch app. `health`: read from Apple Health after the run. */
+  hrSource: 'watch' | 'health' | null;
   elevGainM: number;
   syncState: RunSyncState;
   title: string;
@@ -85,6 +88,20 @@ export type RunSetupOptions = {
   distanceUnit?: 'km' | 'mi';
   lengthUnit?: 'cm' | 'in';
   workout?: RunWorkout | null;
+  /** Pause when you stop, resume when you move again. Defaults to on. */
+  autoPause?: boolean;
+  /** Personal numbers the live coach uses for pace and heart-rate cues. */
+  coach?: RunCoaching | null;
+};
+
+export type RunCoaching = {
+  /** Easy pace in seconds per km; null until there's history or an easy treadmill speed. */
+  easyPaceSecPerKm: number | null;
+  maxHr: number;
+  /** Share of max heart rate above which the coach says to ease off. */
+  hrCapPct: number;
+  /** Say the "stop if you feel chest pain" line once on a hard run. */
+  safetyLine: boolean;
 };
 
 export type RunPrefs = {

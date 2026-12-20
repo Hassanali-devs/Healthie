@@ -7,6 +7,7 @@ import { buildCoachContext } from '@/src/data/buildCoachContext';
 import { VOICE_PLACEHOLDER, cardsFromReply, coachSpeaksFirst, settleCards, typingMs, viewCard, type CoachCard } from '@/src/data/coachChat';
 import { askCoach, transcribeCoachAudio, type CoachAnswer } from '@/src/data/coachClient';
 import { coachAiAllowed, setCoachAiAllowed } from '@/src/data/coachConsent';
+import { setDecisionStatus } from '@/src/data/coachCare';
 import { applyCoachMemoryUpdates } from '@/src/data/coachMemory';
 import { doCoachMove, undoCoachMove } from '@/src/data/coachMoves';
 import { persistCoachVoice } from '@/src/data/coachVoiceFiles';
@@ -93,27 +94,27 @@ export function useCoachChat() {
   }, [db, userId]);
 
   const ask = useCallback(
-    async (message: string, chat: CoachMessageRow[], isOpening = false): Promise<{ answer: CoachAnswer; diet: WeeklyDietPlan | null; day: string } | null> => {
+    async (message: string, chat: CoachMessageRow[], isOpening = false): Promise<{ answer: CoachAnswer; diet: WeeklyDietPlan | null; day: string; supplements: string[] } | null> => {
       if (!db || !userId) return null;
       const { profile: person, plan: week, allowed: remote } = live.current;
-      const { context, diet } = await buildCoachContext({ db, userId, message, profile: person, plan: week, messages: chat, opening: isOpening });
+      const { context, diet, supplements } = await buildCoachContext({ db, userId, message, profile: person, plan: week, messages: chat, opening: isOpening });
       const day = context.clock?.localDate ?? todayISO();
       talk.current.putAway = false;
       let answer = await askCoach(context, { remote: remote === true });
       if (answer.onPhone && remote && talk.current.putAway && !isOpening) answer = await askCoach(context, { remote: true });
-      return { answer, diet, day };
+      return { answer, diet, day, supplements };
     },
     [db, userId],
   );
 
   /** Saves the answer, then lets it arrive text by text. */
   const deliver = useCallback(
-    async ({ answer, diet, day }: { answer: CoachAnswer; diet: WeeklyDietPlan | null; day: string }) => {
+    async ({ answer, diet, day, supplements }: { answer: CoachAnswer; diet: WeeklyDietPlan | null; day: string; supplements: string[] }) => {
       // They may have deleted their account while the coach was typing.
       if (!db || !userId || !(await getAccount(db, userId))) return;
       const { texts, actions, quickReplies, sources, memoryUpdates, forget } = answer;
       await applyCoachMemoryUpdates(db, userId, memoryUpdates, forget);
-      const cards = cardsFromReply(actions, diet, day);
+      const cards = cardsFromReply(actions, diet, day, supplements);
       const ids = await addCoachTexts(db, userId, texts, cards.length || quickReplies.length || sources.length ? { cards, quickReplies, sources } : null);
       const state = talk.current;
       const { turn } = state;
@@ -305,7 +306,7 @@ export function useCoachChat() {
     (messageId: string, cardId: string) =>
       onCard(messageId, cardId, async (database, user, card, row) => {
         const view = viewCard(card, looks);
-        if (!view || card.status === 'done') return null;
+        if (!view || card.status === 'done' || card.type === 'coach-update') return null;
         if (view.kind === 'open') {
           if (view.href) router.push(view.href as never);
           return null;
@@ -322,7 +323,10 @@ export function useCoachChat() {
         const result = await doCoachMove(database, user, move, row.createdAt);
         if (!result.ok) return result.reason;
         void sense.play('success');
-        return { ...card, status: 'done', undo: result.undo };
+        // A suggestion the coach logged (a supplement) is marked taken up, and undoing it marks it undone.
+        const decisionId = typeof card.payload.decisionId === 'string' ? card.payload.decisionId : undefined;
+        if (decisionId) await setDecisionStatus(database, user, decisionId, 'applied');
+        return { ...card, status: 'done', undo: decisionId ? { ...result.undo, decisionId } : result.undo };
       }),
     [onCard, looks],
   );
@@ -335,7 +339,8 @@ export function useCoachChat() {
         if (!result.ok) return result.reason;
         if (card.undo.change) await refresh();
         const { id, type, title, payload } = card;
-        return { id, type, title, payload, status: 'open' };
+        // The coach's own changes stay undone; a change from the chat can be looked at again.
+        return { id, type, title, payload, status: card.undo.decisionId ? 'declined' : 'open' };
       }),
     [onCard, refresh],
   );

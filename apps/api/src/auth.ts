@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 /** What a call spends: a coach reply, a voice note to write out, a photo to read, or a barcode to look up. */
-export type CallKind = 'coach' | 'voice' | 'snap' | 'lookup';
+export type CallKind = 'coach' | 'voice' | 'snap' | 'lookup' | 'report';
 
 /**
  * How many calls one caller gets. Signed-in people are counted by account, anyone else by IP address,
@@ -13,6 +13,8 @@ export const LIMITS: Record<CallKind, { burst: number; daily: number; anonDaily:
   voice: { burst: 20, daily: 80, anonDaily: 15 },
   snap: { burst: 20, daily: 80, anonDaily: 15 },
   lookup: { burst: 60, daily: 400, anonDaily: 100 },
+  // Reports are big and rare: a few a day is plenty.
+  report: { burst: 5, daily: 10, anonDaily: 2 },
 };
 
 const BURST_MS = 10 * 60 * 1000;
@@ -23,6 +25,7 @@ const BUSY: Record<CallKind, string> = {
   voice: 'That’s a lot of voice notes for now. Type it, or try again later.',
   snap: 'That’s a lot of Snaps for now. Try again in a little while.',
   lookup: 'That’s a lot of lookups for now. Try again in a little while.',
+  report: 'That’s a lot of reports for today. Try again tomorrow.',
 };
 
 type Bucket = { count: number; resetAt: number };

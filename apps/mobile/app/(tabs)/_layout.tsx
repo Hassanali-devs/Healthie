@@ -4,6 +4,7 @@ import { Keyboard, Platform, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { onCoachReminderTap } from '@/src/data/coachReminders';
+import { onRunPromptTap } from '@/src/run/prompts';
 import { RequireMember } from '@/src/state/guard';
 import { PressScale } from '@/src/ui/motion';
 import { useResponsive } from '@/src/ui/responsive';
@@ -323,6 +324,8 @@ function TabBar({ state, navigateToTab }: TabBarProps) {
 /** Waits inside the signed-in app, so a reminder tapped from a cold start opens once there's a chat to open. */
 function CoachReminderTaps() {
   useEffect(() => onCoachReminderTap(() => router.push('/(tabs)/coach')), []);
+  // "Still running?" and vehicle prompts open the run; their Finish button opens the finish question.
+  useEffect(() => onRunPromptTap((action) => router.push(action === 'finish' ? '/run/active?ask=finish' : '/run/active')), []);
   return null;
 }
 

@@ -1,11 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Modal, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { runPhotosFor } from '@/src/run/assets';
 import { cine, Eyebrow, Glass, RunScene } from '@/src/run/components/Cinematic';
 import { RunChrome } from '@/src/run/components/RunChrome';
+import { RunInsights } from '@/src/run/components/RunInsights';
 import { RunMap } from '@/src/run/components/RunMap';
 import { RunMark } from '@/src/run/components/RunMark';
 import { correctIndoorDistance, getRunDetail, saveRunPrefs } from '@/src/run/db';
@@ -24,7 +25,8 @@ import { useTheme } from '@/src/ui/theme';
 export default function RunComplete() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { db, account, profile } = useApp();
+  const { db, account, profile, coachWatch } = useApp();
+  const watched = useRef(false);
   const runPhotos = runPhotosFor(profile?.sex);
   const unit = unitsOf(profile).distanceUnit;
   const lengthUnit = unitsOf(profile).lengthUnit;
@@ -39,6 +41,13 @@ export default function RunComplete() {
     if (!db || typeof params.id !== 'string') return;
     void getRunDetail(db, params.id).then(setDetail);
   }, [db, params.id]);
+
+  // A run that just finished: the coach looks at it once (heart rate, pace, how it went).
+  useEffect(() => {
+    if (!detail || params.saved === '1' || watched.current) return;
+    watched.current = true;
+    coachWatch('run');
+  }, [detail, params.saved, coachWatch]);
 
   if (!detail) {
     return (
@@ -178,6 +187,8 @@ export default function RunComplete() {
           </View>
         </>
       )}
+
+      <RunInsights db={db} run={detail} unit={unit} lengthUnit={lengthUnit} ageYears={profile?.ageYears ?? null} />
 
       <View style={styles.actions}>
         {alreadySaved ? (

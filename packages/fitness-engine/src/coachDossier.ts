@@ -94,6 +94,12 @@ export type CoachFacts = {
   cards: { localDate: string; title: string; tapped: boolean }[];
   /** Where facts in the coach's own recent messages came from. */
   sources: { said: string; from: string[] }[];
+  /** Changes the coach made or offered on its own, newest first, so it can explain any of them. */
+  coachChanges?: { localDate: string; reason: string; status: 'applied' | 'suggested' | 'undone' | 'declined' }[];
+  /** Values from blood test reports they sent, in plain words. */
+  labs?: string[];
+  /** Supplements the rules allow for them right now, and whether the health questions are still unanswered. */
+  supplements?: { allowed: string[]; askFirst: boolean };
 };
 
 export type CoachDossierSection = { title: string; lines: string[] };
@@ -571,6 +577,13 @@ function memoryLines(facts: CoachFacts, wanted: (kind: string) => boolean): stri
 const PROMISE_KINDS = new Set(['commitment', 'follow_up']);
 
 /** Turns the local logs into the notes a coach would keep on one person. `message` pulls in extra lift history. */
+const CHANGE_STATUS = {
+  applied: 'made; they can undo it from the chat',
+  suggested: 'offered, waiting for them',
+  undone: 'they undid it, so don’t make it again',
+  declined: 'they said no, so don’t offer it again',
+} as const;
+
 export function buildCoachDossier(facts: CoachFacts, message = ''): CoachDossier {
   const say = wordsFor(facts.units);
   const path = buildGoalPath({
@@ -601,6 +614,12 @@ export function buildCoachDossier(facts: CoachFacts, message = ''): CoachDossier
       title: 'Cards you put up lately',
       lines: facts.cards.slice(0, 8).map((card) => `“${card.title}” (${whenLabel(card.localDate, facts.today)}): ${card.tapped ? 'they tapped it' : 'not tapped, so nothing was done'}`),
     },
+    {
+      title: 'Changes you made to their plans on your own',
+      lines: (facts.coachChanges ?? []).slice(0, 10).map((change) => `${whenLabel(change.localDate, facts.today)}: ${change.reason} (${CHANGE_STATUS[change.status]})`),
+    },
+    { title: 'Blood test results they sent', lines: facts.labs ?? [] },
+    { title: 'Supplements', lines: supplementLines(facts.supplements) },
     { title: 'Where facts in your own recent messages came from', lines: facts.sources.map((source) => `“${source.said}”: ${source.from.join(', ')}`) },
   ];
   return {
@@ -612,4 +631,20 @@ export function buildCoachDossier(facts: CoachFacts, message = ''): CoachDossier
       }))
       .filter((section) => section.lines.length),
   };
+}
+
+function supplementLines(supplements: CoachFacts['supplements']): string[] {
+  if (!supplements) return [];
+  const rule = 'Never suggest any other supplement, herb or remedy, and never a prescription medicine or a dose of one. Low iron is always for their doctor.';
+  if (supplements.askFirst) {
+    return [
+      'They haven’t answered the health questions yet, so don’t suggest any supplement. If they ask, offer open-screen report, where they answer them.',
+      rule,
+    ];
+  }
+  if (!supplements.allowed.length) return ['Nothing in their reports or habits points to a supplement right now. Food first.', rule];
+  return [
+    `You may offer only these, each as a suggest-supplement card: ${supplements.allowed.join(', ')}. Say why it fits them and that a pharmacist or doctor should check it first.`,
+    rule,
+  ];
 }

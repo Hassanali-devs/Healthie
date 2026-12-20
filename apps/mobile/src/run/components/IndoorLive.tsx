@@ -41,6 +41,8 @@ export type IndoorLiveProps = {
   lengthUnit?: LengthUnit;
   workout?: RunWorkout | null;
   onSkip?: () => void;
+  /** Live heart rate from the Watch; hidden when null. */
+  heartBpm?: number | null;
 };
 
 /** Treadmill / indoor live screen — no map, no GPS; every number comes from speed or the step sensor. */
@@ -170,12 +172,24 @@ export function IndoorLive(p: IndoorLiveProps) {
           </Glass>
         )}
 
-        {workout ? null : <View style={styles.miniRow}>
-          <Mini label="Avg pace" value={formatPaceFor(p.avgPaceSecPerKm, distanceUnit)} unit={paceUnit(distanceUnit)} />
-          <Mini label="Steps" value={p.motionGranted && p.steps > 0 ? p.steps.toLocaleString('en-US') : '—'} />
-          <Mini label="Cadence" value={p.cadenceSpm != null ? String(p.cadenceSpm) : '—'} unit="spm" />
-        </View>}
-        <Text style={styles.footnote}>Energy estimated{treadmill ? ' from speed + incline' : ''} · no GPS used</Text>
+        {workout ? (
+          p.heartBpm != null ? (
+            <View style={styles.miniRow}>
+              <Mini label="Heart rate" value={String(p.heartBpm)} unit="bpm" />
+            </View>
+          ) : null
+        ) : (
+          <View style={styles.miniRow}>
+            <Mini label="Avg pace" value={formatPaceFor(p.avgPaceSecPerKm, distanceUnit)} unit={paceUnit(distanceUnit)} />
+            <Mini label="Steps" value={p.motionGranted && p.steps > 0 ? p.steps.toLocaleString('en-US') : '—'} />
+            {p.heartBpm != null ? (
+              <Mini label="Heart rate" value={String(p.heartBpm)} unit="bpm" />
+            ) : (
+              <Mini label="Cadence" value={p.cadenceSpm != null ? String(p.cadenceSpm) : '—'} unit="spm" />
+            )}
+          </View>
+        )}
+        <Text style={styles.footnote}>Energy estimated{treadmill ? ' from speed + incline' : ''}</Text>
       </View>
 
       <View style={{ flex: 1 }} />

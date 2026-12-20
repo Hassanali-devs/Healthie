@@ -41,6 +41,7 @@ import {
   type StoredDietPlan,
   type Targets,
 } from './db';
+import { bodyCareOf } from './bodyCare';
 import { firstDietPlan } from './firstWeek';
 
 type Db = SQLite.SQLiteDatabase;
@@ -165,6 +166,7 @@ export async function previewCoachChange(db: Db, userId: string, kind: string, p
     experience: profile.experience,
     equipment: profile.equipment,
     limitationTags: profile.limitationTags,
+    lowImpact: bodyCareOf(profile, weights.at(-1)?.weightKg).lowImpact,
   });
   if (!next.ok) return next;
   const pairs = next.changed.map((weekday) => ({ weekday, day: COACH_WEEKDAYS[weekday]!, before: dayOf(current, weekday), after: dayOf(next.plan, weekday) }));

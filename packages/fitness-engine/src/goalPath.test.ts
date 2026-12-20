@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, buildGoalPath, type GoalHabits, type GoalPathInput } from './goalPath';
+import { addDays, buildGoalPath, goalPace, type GoalHabits, type GoalPathInput } from './goalPath';
 
 const today = '2026-12-20';
 const steady: GoalHabits = {
@@ -78,5 +78,16 @@ describe('goal path', () => {
     const slipping = { ...steady, sessionsDone: 3, avgKcal: 2500, avgSleepHours: 6 };
     expect(path({ habits: slipping }).levers.map((lever) => lever.id)).toEqual(['calories', 'training', 'sleep']);
     expect(path({ goal: 'strength', targetWeightKg: null, habits: { ...slipping, avgKcal: 2000 } }).levers[0]?.id).toBe('training');
+  });
+});
+
+describe('goalPace', () => {
+  it('flags a timeline faster than is safe and says how long it takes', () => {
+    expect(goalPace(90, 80, 20)).toMatchObject({ direction: 'lose', realistic: true, neededKgPerWeek: 0.5 });
+    const rushed = goalPace(90, 70, 10)!;
+    expect(rushed.realistic).toBe(false);
+    expect(rushed.safeWeeks).toBe(27);
+    expect(goalPace(60, 64, 4)).toMatchObject({ direction: 'gain', realistic: false });
+    expect(goalPace(80, 80, 10)).toBeNull();
   });
 });

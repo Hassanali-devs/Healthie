@@ -54,7 +54,7 @@ export async function buildCoachContext(input: {
   messages: CoachMessageRow[];
   /** The coach speaks first; `message` isn't something they wrote. */
   opening?: boolean;
-}): Promise<{ context: CoachContext; diet: WeeklyDietPlan | null }> {
+}): Promise<{ context: CoachContext; diet: WeeklyDietPlan | null; /** Supplements the coach's cards may offer. */ supplements: string[] }> {
   const { db, userId, message, profile, plan, messages, opening = false } = input;
   if (profile) await seedCoachMemoriesFromProfile(db, profile);
 
@@ -99,6 +99,7 @@ export async function buildCoachContext(input: {
 
   return {
     diet,
+    supplements: facts.supplements?.allowed ?? [],
     context: {
       message,
       opening,

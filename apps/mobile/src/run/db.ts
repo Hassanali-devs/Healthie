@@ -4,6 +4,7 @@ import { stampOn, todayISO } from '@/src/data/dates';
 import { bumpGamification, refreshNudges } from '@/src/data/db';
 import {
   buildAutoLaps,
+  lapsFromSplitTimes,
   elevationGainM,
   estimateCalories,
   estimateSteps,
@@ -102,6 +103,16 @@ export async function ensureRunSchema(db: Db): Promise<void> {
   if (!has.has('distance_source')) await db.execAsync(`ALTER TABLE run_sessions ADD COLUMN distance_source TEXT`);
   if (!has.has('run_type')) await db.execAsync(`ALTER TABLE run_sessions ADD COLUMN run_type TEXT`);
   if (!has.has('workout_json')) await db.execAsync(`ALTER TABLE run_sessions ADD COLUMN workout_json TEXT`);
+  if (!has.has('max_hr')) await db.execAsync(`ALTER TABLE run_sessions ADD COLUMN max_hr REAL`);
+  if (!has.has('hr_source')) await db.execAsync(`ALTER TABLE run_sessions ADD COLUMN hr_source TEXT`);
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS run_hr (
+      run_id TEXT NOT NULL,
+      at_ms INTEGER NOT NULL,
+      bpm REAL NOT NULL,
+      PRIMARY KEY (run_id, at_ms)
+    );
+  `);
   const prefColumns = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(run_prefs)`);
   if (!prefColumns.some((column) => column.name === 'easy_kmh')) await db.execAsync(`ALTER TABLE run_prefs ADD COLUMN easy_kmh REAL`);
 }
@@ -181,6 +192,8 @@ function mapSession(row: {
   title: string;
   run_type?: string | null;
   workout_json?: string | null;
+  max_hr?: number | null;
+  hr_source?: string | null;
   created_at: string;
   updated_at: string;
 }): RunSession {
@@ -209,6 +222,8 @@ function mapSession(row: {
     title: row.title,
     runType: isRunTypeId(row.run_type) ? row.run_type : null,
     workout: parseWorkout(row.workout_json),
+    maxHr: row.max_hr ?? null,
+    hrSource: row.hr_source === 'watch' || row.hr_source === 'health' ? row.hr_source : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -417,6 +432,8 @@ export async function finishRunSession(
     distanceSource?: DistanceSource;
     indoor?: boolean;
     splitM?: number;
+    /** Elapsed (pause-free) time at each completed split, from the live clock. */
+    splitTimesMs?: number[];
   },
 ): Promise<RunSessionDetail> {
   const distanceM = input.distanceM ?? pathDistanceM(input.points);
@@ -424,8 +441,12 @@ export async function finishRunSession(
   const workout = (await getRun(db, runId))?.workout;
   const calories = input.calories ?? estimateCalories(distanceM, input.weightKg, runTypeById(workout?.typeId)?.walking);
   const steps = input.steps ?? estimateSteps(distanceM);
-  const laps = input.indoor ? [] : buildAutoLaps(input.points, input.durationMs, input.splitM ?? 1000);
   const stamp = nowIso();
+  const laps = input.splitTimesMs?.length
+    ? lapsFromSplitTimes(input.splitTimesMs, input.splitM ?? 1000, stamp)
+    : input.indoor
+      ? []
+      : buildAutoLaps(input.points, input.durationMs, input.splitM ?? 1000);
   const title = workout?.name ?? (input.indoor ? indoorTitleFrom(distanceM) : runTitleFrom(distanceM, todayISO()));
 
   await db.runAsync(
@@ -563,4 +584,32 @@ export async function discardRunSession(db: Db, runId: string): Promise<void> {
 
 export async function markRunSync(db: Db, runId: string, state: RunSyncState): Promise<void> {
   await db.runAsync(`UPDATE run_sessions SET sync_state = ?, updated_at = ? WHERE id = ?`, state, nowIso(), runId);
+}
+
+/* Heart rate ---------------------------------------------------------------------------------- */
+
+export type RunHeartSample = { t: number; bpm: number };
+
+export async function appendRunHeart(db: Db, runId: string, samples: readonly RunHeartSample[]): Promise<void> {
+  if (!samples.length) return;
+  await db.withTransactionAsync(async () => {
+    for (const sample of samples) {
+      await db.runAsync('INSERT OR REPLACE INTO run_hr (run_id, at_ms, bpm) VALUES (?, ?, ?)', runId, Math.round(sample.t), sample.bpm);
+    }
+  });
+}
+
+export async function listRunHeart(db: Db, runId: string): Promise<RunHeartSample[]> {
+  const rows = await db.getAllAsync<{ at_ms: number; bpm: number }>('SELECT at_ms, bpm FROM run_hr WHERE run_id = ? ORDER BY at_ms', runId);
+  return rows.map((row) => ({ t: row.at_ms, bpm: row.bpm }));
+}
+
+/** Average and max heart rate, and where they came from (the FLEX Watch app, or Apple Health afterwards). */
+export async function saveRunHeart(db: Db, runId: string, input: { avgHr: number; maxHr: number; source: 'watch' | 'health' }): Promise<void> {
+  await db.runAsync('UPDATE run_sessions SET avg_hr = ?, max_hr = ?, hr_source = ?, updated_at = ? WHERE id = ?', input.avgHr, input.maxHr, input.source, nowIso(), runId);
+}
+
+/** Drops route points recorded after `afterIso`: the stretch driven in a vehicle. */
+export async function deleteRunPointsAfter(db: Db, runId: string, afterIso: string): Promise<void> {
+  await db.runAsync('DELETE FROM run_points WHERE run_id = ? AND recorded_at > ?', runId, afterIso);
 }

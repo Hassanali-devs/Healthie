@@ -148,17 +148,84 @@ async function pushDiscreteDays(input: {
   });
 }
 
-const RUN_WINDOW_TYPES = ['HKQuantityTypeIdentifierDistanceWalkingRunning', 'HKQuantityTypeIdentifierStepCount'];
+const RUN_WINDOW_TYPES = ['HKQuantityTypeIdentifierDistanceWalkingRunning', 'HKQuantityTypeIdentifierStepCount', 'HKQuantityTypeIdentifierHeartRate'];
+/** What FLEX saves after a run, so it shows in Apple Fitness and counts toward the rings. */
+const RUN_SHARE_TYPES = ['HKWorkoutTypeIdentifier', 'HKWorkoutRouteTypeIdentifier', 'HKQuantityTypeIdentifierDistanceWalkingRunning', 'HKQuantityTypeIdentifierActiveEnergyBurned'];
 
 export type ActivityWindow = { distanceM: number | null; steps: number | null; source: string | null };
 
-/** Asks once for the two reads a run cross-checks against; a no-op once the user has answered. */
+/** Asks once for what a run reads and saves; a no-op once the user has answered. */
 export async function ensureRunHealthAccess(): Promise<boolean> {
   const kit = await loadKit();
   if (!kit) return false;
   try {
-    const status = await kit.getRequestStatusForAuthorization({ toRead: RUN_WINDOW_TYPES as never });
-    if (Number(status) === 1) await kit.requestAuthorization({ toRead: RUN_WINDOW_TYPES as never });
+    const request = { toRead: RUN_WINDOW_TYPES as never, toShare: RUN_SHARE_TYPES as never };
+    const status = await kit.getRequestStatusForAuthorization(request);
+    if (Number(status) === 1) await kit.requestAuthorization(request);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Heart rate Apple Health holds for a run's time window: from Apple's Workout app or another Watch app.
+ * Watch data reaches the phone late, so a run checks again when its page opens.
+ */
+export async function readHeartRateWindow(start: Date, end: Date): Promise<{ t: number; bpm: number }[]> {
+  const kit = await loadKit();
+  if (!kit || end.getTime() <= start.getTime()) return [];
+  try {
+    const samples = await kit.queryQuantitySamples('HKQuantityTypeIdentifierHeartRate' as never, {
+      filter: { date: { startDate: start, endDate: end } },
+      unit: 'count/min',
+      limit: 0,
+      ascending: true,
+    } as never);
+    return samples
+      .map((sample) => ({ t: new Date(sample.startDate).getTime(), bpm: Math.round(sample.quantity) }))
+      .filter((sample) => Number.isFinite(sample.t) && sample.bpm >= 30 && sample.bpm <= 240);
+  } catch {
+    return [];
+  }
+}
+
+export type RunForHealth = {
+  startedAt: Date;
+  finishedAt: Date;
+  distanceM: number;
+  kcal: number;
+  indoor: boolean;
+  route: { lat: number; lng: number; altitude: number | null; accuracy: number | null; speed: number | null; recordedAt: string }[];
+};
+
+/** Saves a finished run to Apple Health as a running workout, with its route when it has one. */
+export async function saveRunToHealth(run: RunForHealth): Promise<boolean> {
+  const kit = await loadKit();
+  if (!kit || run.finishedAt.getTime() <= run.startedAt.getTime()) return false;
+  try {
+    const workout = await kit.saveWorkoutSample(
+      37 as never,
+      [],
+      run.startedAt,
+      run.finishedAt,
+      { distance: Math.max(0, run.distanceM), energyBurned: Math.max(0, run.kcal) },
+      { HKIndoorWorkout: run.indoor } as never,
+    );
+    if (!run.indoor && run.route.length > 1) {
+      await workout.saveWorkoutRoute(
+        run.route.map((point) => ({
+          latitude: point.lat,
+          longitude: point.lng,
+          altitude: point.altitude ?? 0,
+          horizontalAccuracy: point.accuracy ?? 10,
+          verticalAccuracy: 10,
+          speed: point.speed ?? 0,
+          course: 0,
+          date: new Date(point.recordedAt),
+        })),
+      );
+    }
     return true;
   } catch {
     return false;
@@ -548,4 +615,20 @@ export function createHealthKitAdapter(): HealthAdapter {
       }
     },
   };
+}
+
+/**
+ * Opens the FLEX Watch app with a running workout, so it can read heart rate live. False when there's no Watch,
+ * the app isn't on it, or Health access was refused; the run carries on without it.
+ */
+export async function startWatchRun(indoor: boolean): Promise<boolean> {
+  const kit = await loadKit();
+  if (!kit) return false;
+  try {
+    // HKWorkoutActivityType.running is 37; HKWorkoutSessionLocationType indoor is 2, outdoor 3.
+    const config = { activityType: 37, locationType: indoor ? 2 : 3 } as unknown as Parameters<Kit['startWatchApp']>[0];
+    return await kit.startWatchApp(config);
+  } catch {
+    return false;
+  }
 }

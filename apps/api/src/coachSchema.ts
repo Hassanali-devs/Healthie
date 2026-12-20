@@ -1,4 +1,4 @@
-import { COACH_EQUIPMENT, COACH_LIMITATIONS, COACH_SCREENS } from '@flex/fitness-engine';
+import { COACH_EQUIPMENT, COACH_LIMITATIONS, COACH_SCREENS, SUPPLEMENT_IDS } from '@flex/fitness-engine';
 
 /**
  * The shape a model answers in. Actions share one flat shape with named details, because a variant per
@@ -43,6 +43,7 @@ const ACTION_GUIDE: Record<string, string> = {
   'set-targets': 'Change daily targets. Details: kcal, protein_g. Use 0 for any the app should work out from their latest weight.',
   'adjust-diet': `Change one planned meal. Details: weekday (${WEEKDAY}), meal, recipe (id), servings (usually 1).`,
   'set-reminder': 'Send them a notification. Details: text (what it says, in their language), time (24-hour HH:MM), date (YYYY-MM-DD for one time, empty for every day).',
+  'suggest-supplement': `Offer one over-the-counter supplement as a daily reminder. Details: supplement (one of ${SUPPLEMENT_IDS.join(', ')}, and only one the Supplements notes allow), time (24-hour HH:MM to take it). Never for anything else.`,
 };
 
 /** What a model may propose to an app that doesn't list what it supports. The server turns these into the old action types. */

@@ -19,6 +19,8 @@ export type RunLiveInput = {
   kind?: RunKind;
   distanceUnit?: DistanceUnit;
   workout?: RunWorkout | null;
+  /** A live reading from the Watch, under 15 s old. Null hides the heart stat. */
+  heartBpm?: number | null;
 };
 
 /** Guided runs show the current phase where a free run shows its goal. */
@@ -72,6 +74,7 @@ export function runLiveProps(input: RunLiveInput): OutdoorRunLiveProps | null {
     goalProgress: guided?.progress ?? goalProgress(input.goal, input.distanceM, input.durationMs),
     detail: status === 'paused' ? 'Paused' : status === 'finished' ? 'Run complete' : guided ? guided.detail : input.kind === 'indoor' ? 'Indoor run' : 'Outdoor run',
     kindLabel: input.workout ? input.workout.name.toUpperCase() : input.kind === 'indoor' ? 'INDOOR RUN' : 'OUTDOOR RUN',
+    ...(input.heartBpm && status === 'active' ? { heartValue: String(Math.round(input.heartBpm)) } : {}),
   });
 }
 

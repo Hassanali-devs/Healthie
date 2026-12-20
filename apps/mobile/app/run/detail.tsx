@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { SymbolView } from 'expo-symbols';
 import { Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { RunChrome, RunIconButton } from '@/src/run/components/RunChrome';
+import { RunInsights } from '@/src/run/components/RunInsights';
 import { RunMap } from '@/src/run/components/RunMap';
 import { RunMark } from '@/src/run/components/RunMark';
 import { getRunDetail } from '@/src/run/db';
@@ -162,10 +163,13 @@ export default function RunDetail() {
           ) : (
             <Stat label="Elevation" value={formatElevationGain(detail.elevGainM, lengthUnit)} />
           )}
-          <Stat label="Heart rate" value={detail.avgHr ? `${Math.round(detail.avgHr)} bpm` : '—'} />
+          {detail.avgHr ? <Stat label="Heart rate" value={`${Math.round(detail.avgHr)} bpm avg`} /> : null}
           <Stat label="Date" value={detail.localDate} />
           <Stat label="Source" value={sourceLabel} />
         </View>
+      ) : null}
+      {tab === 'overview' ? (
+        <RunInsights db={db} run={detail} unit={unit} lengthUnit={lengthUnit} ageYears={profile?.ageYears ?? null} splits={false} />
       ) : (
         <View style={[styles.splits, { backgroundColor: runTokens.colors.surface }]}>
           {detail.laps.length ? (

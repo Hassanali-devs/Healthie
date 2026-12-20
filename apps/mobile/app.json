@@ -11,11 +11,11 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.flex.local",
       "infoPlist": {
-        "NSCameraUsageDescription": "FLEX Snap uses the camera to identify meals, packaged products, nutrition labels, and barcodes you point at. Photos are sent for AI analysis only after you consent.",
-        "NSPhotoLibraryUsageDescription": "FLEX uses photos you explicitly choose for Snap analysis or a progress photo stored on this device.",
+        "NSCameraUsageDescription": "FLEX uses the camera to identify meals, packaged products, nutrition labels and barcodes you point at, and to photograph a blood test report you choose to send your coach. Photos are sent for AI analysis only after you consent.",
+        "NSPhotoLibraryUsageDescription": "FLEX uses photos you choose for Snap analysis, a progress photo stored on this device, or a blood test report you send your coach.",
         "NSMicrophoneUsageDescription": "FLEX Coach uses the microphone so you can send voice notes to your coach.",
         "NSHealthShareUsageDescription": "FLEX reads steps, distance, active energy, workouts, sleep, heart rate, resting heart rate, HRV, weight, and blood glucose from Apple Health so Progress and Activity can show Watch and Health app data you already track.",
-        "NSHealthUpdateUsageDescription": "FLEX can save a weigh-in you confirm in the app back to Apple Health when you opt in.",
+        "NSHealthUpdateUsageDescription": "FLEX saves your finished runs to Apple Health as workouts, with distance, route and energy, so they count toward your Activity rings. It can also save a weigh-in you confirm back to Apple Health when you opt in.",
         "NSLocationWhenInUseUsageDescription": "FLEX uses your location during an outdoor run to map your route and calculate distance and pace.",
         "NSMotionUsageDescription": "FLEX uses motion data during an indoor run to count your steps and estimate distance and cadence on a treadmill.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "FLEX can keep tracking your run route if you leave the app mid-run.",
@@ -86,14 +86,14 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "FLEX uses photos you explicitly choose for Snap analysis or a progress photo stored on this device.",
-          "cameraPermission": "FLEX Snap uses the camera to identify meals, products, and labels you point at."
+          "photosPermission": "FLEX uses photos you choose for Snap analysis, a progress photo stored on this device, or a blood test report you send your coach.",
+          "cameraPermission": "FLEX uses the camera to identify meals, products and labels you point at, and to photograph a blood test report you choose to send your coach."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "FLEX Snap uses the camera to identify meals, packaged products, nutrition labels, and barcodes.",
+          "cameraPermission": "FLEX uses the camera to identify meals, packaged products, nutrition labels and barcodes, and to photograph a blood test report you choose to send your coach.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -200,11 +200,12 @@
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthShareUsageDescription": "FLEX reads steps, distance, active energy, workouts, sleep, heart rate, resting heart rate, HRV, weight, and blood glucose from Apple Health so Progress and Activity can show Watch and Health app data you already track.",
-          "NSHealthUpdateUsageDescription": "FLEX can save a weigh-in you confirm in the app back to Apple Health when you opt in.",
+          "NSHealthUpdateUsageDescription": "FLEX saves your finished runs to Apple Health as workouts, with distance, route and energy, so they count toward your Activity rings. It can also save a weigh-in you confirm back to Apple Health when you opt in.",
           "background": false
         }
       ],
-      "react-native-health-connect"
+      "react-native-health-connect",
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": false
