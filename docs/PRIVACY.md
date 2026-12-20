@@ -42,7 +42,7 @@ When you connect Apple Health or Health Connect, FLEX stores daily aggregates (a
 
 ## Export and delete
 
-Export shares a JSON document of local logs through the system share sheet, including Snap metadata, the coach chat (with what each voice note said) and the coach's notes, but not photo or voice files. Delete removes that device account, Snap photo files, coach voice recordings and coach reminders.
+Export shares a JSON document of local logs through the system share sheet, including Snap metadata, the coach chat (with what each voice note said) and the coach's notes, but not photo or voice files. Delete removes that device account, Snap photo files, coach voice recordings and coach reminders. For a cloud account it first deletes the account from the cloud, which takes everything synced to it (each cloud table cascades from the account); if that can't be done, nothing is deleted and the person can try again.
 
 ## Wellness scope
 
