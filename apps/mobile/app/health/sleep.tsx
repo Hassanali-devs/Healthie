@@ -2,9 +2,9 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { addSleepLog, listSleepLogs, type SleepRow } from '@/src/data/db';
-import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
+import { useLogDate } from '@/src/state/useLogDate';
 import { NumberDial, RecentLog, Stage, StageCTA, StageError, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
 
 const QUALITY = [
@@ -17,6 +17,7 @@ const QUALITY = [
 
 export default function SleepScreen() {
   const { db, account, refresh, profile } = useApp();
+  const { past, logDate, dated } = useLogDate();
   const [hours, setHours] = useState<number | null>(null);
   const [saved, setSaved] = useState(false);
   const [quality, setQuality] = useState('3');
@@ -32,18 +33,19 @@ export default function SleepScreen() {
   async function save() {
     if (!db || !account) return;
     if (hours === null || hours < 0 || hours > 16) {
-      setError('Enter last night’s sleep in hours (0–16).');
+      setError('Enter your sleep in hours (0–16).');
       return;
     }
     setError(null);
     await addSleepLog(db, account.id, {
       hours: Math.round(hours * 10) / 10,
       quality: Number(quality) || 3,
-      localDate: todayISO(),
+      localDate: logDate(),
       note: 'Self-report. Not a wearable sleep stage import.',
     });
     void sense.play('success');
     await refresh();
+    if (past) return leaveStage();
     setHours(null);
     setSaved(true);
     load();
@@ -53,14 +55,11 @@ export default function SleepScreen() {
     <Stage
       photo="sleep"
       sex={profile?.sex}
-      chapters={[
-        { id: 'sleep', label: 'Sleep' },
-        { id: 'health', label: 'Health' },
-      ]}
+      chapters={[{ id: 'sleep', label: 'Sleep' }]}
       active={0}
       copy={{
         key: 'sleep',
-        eyebrow: 'Health map · vitals',
+        eyebrow: dated('Health map · vitals'),
         title: 'How did you *sleep*?',
       }}
       onBack={leaveStage}

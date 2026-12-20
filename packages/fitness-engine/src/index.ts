@@ -6,6 +6,7 @@ export * from './training';
 export * from './insights';
 export * from './programs';
 export * from './journeys';
+export * from './schedule';
 export * from './health';
 export * from './balance';
 export * from './coach';

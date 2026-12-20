@@ -5,7 +5,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { AchievementBadge } from '@/src/brand';
 import { getSession, sessionRecords, type SessionRecord } from '@/src/data/db';
-import { formatShortDate } from '@/src/data/dates';
+import { formatShortDate, todayISO } from '@/src/data/dates';
 import { consumeCelebrations, UnlockCelebration, type UnlockResult } from '@/src/gamification';
 import { useApp } from '@/src/state/app';
 import { Button, Card, Metric, Screen, Section } from '@/src/ui/kit';
@@ -53,7 +53,7 @@ export default function Summary() {
   const minutes = session?.finishedAt ? Math.max(1, Math.round((Date.parse(session.finishedAt) - Date.parse(session.startedAt)) / 60_000)) : null;
 
   return (
-    <Screen footer={<Button label="Done" onPress={() => router.replace('/(tabs)/today')} />}>
+    <Screen footer={<Button label="Done" onPress={() => router.replace(session && session.localDate < todayISO() ? `/(tabs)/train?date=${session.localDate}` : '/(tabs)/today')} />}>
       {session ? (
         <>
           <StaggerItem index={0}>

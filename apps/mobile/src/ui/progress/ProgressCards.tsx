@@ -1,3 +1,4 @@
+import { runCount, type TrainingStatus, type TrainingTally } from '@flex/fitness-engine';
 import { useState } from 'react';
 import { Image, StyleSheet, Text, View, type ImageSourcePropType, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polygon, Rect, Stop, Text as SvgText } from 'react-native-svg';
@@ -293,11 +294,15 @@ function WeightStat({ label, value }: { label: string; value: string }) {
 export type TrainingDay = {
   iso: string;
   label: string;
+  /** Finished workouts and runs. */
   sessions: string[];
+  status: TrainingStatus;
+  /** The workout on the plan for this day. */
+  workout: string | null;
   isToday: boolean;
-  isFuture: boolean;
-  planned: boolean;
 };
+
+const OPEN_WORKOUT: Partial<Record<TrainingStatus, string>> = { planned: 'planned', live: 'in progress', missed: 'missed' };
 
 export type DayMetric = { tone: MetricTone; value: string; unit: string };
 
@@ -305,29 +310,30 @@ export function TrainingWeekCard({
   days,
   selected,
   onSelect,
-  planned,
+  tally: { planned, workouts, runs },
   metrics,
   onOpenDay,
 }: {
   days: TrainingDay[];
   selected: number;
   onSelect: (index: number) => void;
-  planned: number;
+  tally: TrainingTally;
   metrics: DayMetric[];
   onOpenDay: (iso: string) => void;
 }) {
-  const done = days.reduce((sum, d) => sum + d.sessions.length, 0);
   const activeDays = days.filter((d) => d.sessions.length > 0).length;
   const day = days[selected];
-  const pct = planned > 0 ? Math.min(1, done / planned) : 0;
+  const pct = planned > 0 ? Math.min(1, workouts / planned) : 0;
   return (
     <View style={styles.card}>
       <View style={[styles.rowBetween, { alignItems: 'flex-end' }]}>
         <View>
           <Kicker>This week</Kicker>
           <Text style={[styles.bigValue, { marginTop: 10 }]}>
-            {done}
-            {planned > 0 ? <Text style={styles.bigUnit}> / {planned} sessions</Text> : <Text style={styles.bigUnit}> sessions</Text>}
+            {workouts}
+            <Text style={styles.bigUnit}>
+              {planned > 0 ? ` / ${planned}` : ''} workouts{runs ? ` · ${runCount(runs)}` : ''}
+            </Text>
           </Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
@@ -359,9 +365,9 @@ export function TrainingWeekCard({
                   styles.capsule,
                   trained
                     ? { backgroundColor: act.lime }
-                    : d.planned && !d.isFuture
+                    : d.status === 'missed'
                       ? { backgroundColor: '#141414', borderColor: 'rgba(255,255,255,0.28)', borderWidth: 1 }
-                      : d.planned
+                      : d.status === 'planned' || d.status === 'live'
                         ? { backgroundColor: '#141414', borderColor: 'rgba(199,255,50,0.55)', borderWidth: 1, borderStyle: 'dashed' }
                         : { backgroundColor: '#161616' },
                   isSel && styles.capsuleSelected,
@@ -395,15 +401,8 @@ export function TrainingWeekCard({
             </PressScale>
           </View>
           <Text style={styles.dayBody} numberOfLines={2}>
-            {day.sessions.length
-              ? day.sessions.join(' · ')
-              : day.isFuture
-                ? day.planned
-                  ? 'Training day planned'
-                  : 'Rest day planned'
-                : day.planned
-                  ? 'Planned session not logged'
-                  : 'Rest day'}
+            {[...day.sessions, day.workout && OPEN_WORKOUT[day.status] ? `${day.workout} ${OPEN_WORKOUT[day.status]}` : null].filter(Boolean).join(' · ') ||
+              (day.status === 'rest' ? 'Rest day' : 'No workout planned')}
           </Text>
           {metrics.length ? (
             <View style={styles.metricChips}>

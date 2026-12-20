@@ -11,7 +11,10 @@ import {
 } from './nutrition';
 import type { Goal } from './training';
 import type { WeeklyPlan } from './training';
-import { roundTo } from './units';
+import { roundTo, weekdayOf } from './units';
+
+/** Training days aim a little above the daily target. */
+const TRAINING_DAY_FUEL = 1.06;
 
 export type DietMealSlot = {
   mealType: MealType;
@@ -137,7 +140,7 @@ function pickRecipe(
 function dayKcalTarget(baseKcal: number | null, trainingDay: boolean): number | null {
   if (baseKcal == null || baseKcal <= 0) return null;
   // Training days: slight bump within bounds; rest days sit at plan target.
-  const adjusted = trainingDay ? roundTo(baseKcal * 1.06, 0) : baseKcal;
+  const adjusted = trainingDay ? roundTo(baseKcal * TRAINING_DAY_FUEL, 0) : baseKcal;
   return Math.min(4500, Math.max(1200, adjusted));
 }
 
@@ -240,7 +243,7 @@ export function buildWeeklyDietPlan(input: DietPlanInput): WeeklyDietPlan {
 
   const rationaleParts = [
     'Weekly diet plan from your targets, allergens, and training week.',
-    input.fuelFocus ? `Journey fuel focus: ${input.fuelFocus}.` : null,
+    input.fuelFocus ? `Food focus in your program: ${input.fuelFocus}.` : null,
     input.hideCalories || input.goal === 'consistency'
       ? 'Habit structure without calorie pressure.'
       : input.targetKcal
@@ -269,6 +272,19 @@ export function buildWeeklyDietPlan(input: DietPlanInput): WeeklyDietPlan {
 
 export function dietDayForWeekday(plan: WeeklyDietPlan, weekday: number): DietDay | null {
   return plan.days.find((day) => day.weekday === weekday) ?? null;
+}
+
+/**
+ * The meals for one date. When training moved onto or off this day, the same meals grow or shrink with it.
+ * `servingsFactor` is what the weekly servings were multiplied by.
+ */
+export function dietDayOn(plan: WeeklyDietPlan, date: string, kind: DietDay['kind'] | undefined): (DietDay & { servingsFactor: number }) | null {
+  const day = dietDayForWeekday(plan, weekdayOf(date));
+  if (!day) return null;
+  if (!kind || kind === day.kind || !plan.targetsSnapshot.kcal) return { ...day, kind: kind ?? day.kind, servingsFactor: 1 };
+  const servingsFactor = kind === 'training' ? TRAINING_DAY_FUEL : 1 / TRAINING_DAY_FUEL;
+  const slots = day.slots.map((slot) => ({ ...slot, servings: roundTo(slot.servings * servingsFactor, 2) }));
+  return { ...day, kind, slots, nutrients: dayNutrients(slots), servingsFactor };
 }
 
 export function suggestDietSwaps(
@@ -362,6 +378,14 @@ export function groceryEntriesFromDietPlan(plan: WeeklyDietPlan): { recipe: Reci
  * or an explicit planned-slot log via matchedRecipeIds (from planned_recipe_id stamps).
  * A single shared food must not count as a full meal.
  */
+export function dietSlotLogged(slot: DietMealSlot, loggedFoodIds: string[], matchedRecipeIds: string[] = []): boolean {
+  if (matchedRecipeIds.includes(slot.recipeId)) return true;
+  const recipe = RECIPES.find((entry) => entry.id === slot.recipeId);
+  if (!recipe || recipe.items.length === 0) return false;
+  const hit = recipe.items.filter((item) => loggedFoodIds.includes(item.foodId)).length;
+  return hit >= Math.ceil(recipe.items.length / 2);
+}
+
 export function dietDayAdherence(input: {
   day: DietDay;
   loggedFoodIds: string[];
@@ -369,21 +393,8 @@ export function dietDayAdherence(input: {
 }): { plannedSlots: number; matchedSlots: number; ratio: number | null } {
   const plannedSlots = input.day.slots.length;
   if (!plannedSlots) return { plannedSlots: 0, matchedSlots: 0, ratio: null };
-  const logged = new Set(input.loggedFoodIds);
-  const stamped = new Set(input.matchedRecipeIds ?? []);
-  let matched = 0;
-  for (const slot of input.day.slots) {
-    if (stamped.has(slot.recipeId)) {
-      matched += 1;
-      continue;
-    }
-    const recipe = RECIPES.find((entry) => entry.id === slot.recipeId);
-    if (!recipe || recipe.items.length === 0) continue;
-    const hit = recipe.items.filter((item) => logged.has(item.foodId)).length;
-    const need = Math.max(1, Math.ceil(recipe.items.length / 2));
-    if (hit >= need) matched += 1;
-  }
-  return { plannedSlots, matchedSlots: matched, ratio: matched / plannedSlots };
+  const matchedSlots = input.day.slots.filter((slot) => dietSlotLogged(slot, input.loggedFoodIds, input.matchedRecipeIds)).length;
+  return { plannedSlots, matchedSlots, ratio: matchedSlots / plannedSlots };
 }
 
 export function recipeById(id: string): Recipe | undefined {

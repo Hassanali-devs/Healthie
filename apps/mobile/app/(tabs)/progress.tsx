@@ -1,22 +1,22 @@
-import { displayWeight } from '@flex/fitness-engine';
+import { displayWeight, scheduledDay, trainingStatus, trainingTally, weekdayOf, weekOf } from '@flex/fitness-engine';
 import { timelineLine } from '@/src/ui/cinematic';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import {
   listDailyAggregates,
-  listSessions,
   listWeights,
   personalRecords,
   type DailyMetricRow,
   type WeightRow,
 } from '@/src/data/db';
-import { currentWeek, formatLongDate, todayISO, weekdayIndex } from '@/src/data/dates';
+import { formatLongDate, todayISO } from '@/src/data/dates';
 import { getGamificationPrefs, getStreakSnapshot, type StreakSnapshot } from '@/src/gamification';
 import { daysAgoLocal } from '@/src/health/dates';
 import { hasRequestedHealthAccess, runHealthSync } from '@/src/health/sync';
 import { useConnectHealth } from '@/src/health/useConnectHealth';
 import { useApp } from '@/src/state/app';
+import { refreshTraining, useTraining } from '@/src/state/training';
 import { SectionHeader } from '@/src/ui/activity/primitives';
 import { ConnectHealthBanner } from '@/src/ui/ConnectHealthBanner';
 import { TabScreen } from '@/src/ui/kit';
@@ -40,14 +40,6 @@ import { useTheme } from '@/src/ui/theme';
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const TREND_DAYS = 90;
 
-type SessionRow = { label: string; localDate: string };
-
-/** Monday to Sunday, the same week that Weekly insights and the plan count. */
-function weekDatesMondayFirst(): string[] {
-  const [year, month, day] = currentWeek().from.split('-').map(Number);
-  return Array.from({ length: 7 }, (_, index) => new Date(Date.UTC(year!, month! - 1, day! + index)).toISOString().slice(0, 10));
-}
-
 const n = (value: number) => Math.round(value).toLocaleString('en-US');
 
 function average(values: number[]): number | null {
@@ -57,13 +49,13 @@ function average(values: number[]): number | null {
 
 export default function Progress() {
   const theme = useTheme();
-  const { db, account, profile, plan } = useApp();
+  const { db, account, profile } = useApp();
+  const calendar = useTraining((state) => state.calendar);
   const [weights, setWeights] = useState<WeightRow[]>([]);
   const [records, setRecords] = useState(0);
-  const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [streak, setStreak] = useState<StreakSnapshot | null>(null);
   const [challengesEnabled, setChallengesEnabled] = useState(true);
-  const [selectedDay, setSelectedDay] = useState(() => weekdayIndex());
+  const [selectedDay, setSelectedDay] = useState(() => weekdayOf(todayISO()));
   const [weekSteps, setWeekSteps] = useState<DailyMetricRow[]>([]);
   const [weekSleep, setWeekSleep] = useState<DailyMetricRow[]>([]);
   const [weekRhr, setWeekRhr] = useState<DailyMetricRow[]>([]);
@@ -71,8 +63,8 @@ export default function Progress() {
   const health = useConnectHealth();
   const unit = profile?.weightUnit ?? (profile?.unitSystem === 'imperial' ? 'lb' : 'kg');
   const unitLabel = unit;
-  const weekDates = useMemo(() => weekDatesMondayFirst(), []);
   const today = todayISO();
+  const weekDates = useMemo(() => weekOf(today), [today]);
 
   const loadWeights = useCallback(async () => {
     if (!db || !account) return;
@@ -116,10 +108,8 @@ export default function Progress() {
       void loadWeekHealth();
       personalRecords(db, account.id).then((rows) => setRecords(rows.length));
       getStreakSnapshot(db, account.id).then(setStreak);
+      void refreshTraining(db, account.id);
       getGamificationPrefs(db, account.id).then((prefs) => setChallengesEnabled(prefs.challengesEnabled));
-      listSessions(db, account.id).then((rows) => {
-        setSessions(rows.filter((row) => row.status === 'completed').map((row) => ({ label: row.label, localDate: row.localDate })));
-      });
       void health.refresh();
       // Only hit HealthKit after the user has tapped Connect — querying first throws Code=5.
       void hasRequestedHealthAccess(db, account.id).then((ready) => {
@@ -160,18 +150,20 @@ export default function Progress() {
   /* ── Training week ── */
   const trainingDays: TrainingDay[] = useMemo(
     () =>
-      weekDates.map((iso, index) => ({
-        iso,
-        label: DAYS[index]!,
-        sessions: sessions.filter((s) => s.localDate === iso).map((s) => s.label),
-        isToday: iso === today,
-        isFuture: iso > today,
-        planned: plan?.plan.days[weekdayIndex(iso)]?.kind === 'training',
-      })),
-    [weekDates, sessions, today, plan],
+      weekDates.map((iso, index) => {
+        const day = calendar ? scheduledDay(calendar, iso) : null;
+        return {
+          iso,
+          label: DAYS[index]!,
+          sessions: [...(calendar?.workouts ?? []), ...(calendar?.runs ?? [])].filter((session) => session.date === iso).map((session) => session.label),
+          status: calendar ? trainingStatus(calendar, iso) : 'none',
+          workout: day?.kind === 'training' ? day.label : null,
+          isToday: iso === today,
+        };
+      }),
+    [weekDates, calendar, today],
   );
-  const plannedCount = plan?.plan.days.filter((day) => day.kind === 'training').length ?? 0;
-  const weekTotal = trainingDays.reduce((sum, d) => sum + d.sessions.length, 0);
+  const tally = calendar ? trainingTally(calendar, weekDates) : { planned: 0, workouts: 0, runs: 0 };
 
   /* ── Health series (Mon→Sun) ── */
   const series = (rows: DailyMetricRow[]) => weekDates.map((iso) => rows.find((row) => row.localDate === iso)?.value ?? 0);
@@ -285,9 +277,9 @@ export default function Progress() {
             },
             {
               tone: 'workouts',
-              value: plannedCount ? `${weekTotal}/${plannedCount}` : `${weekTotal}`,
-              label: 'Sessions',
-              progress: plannedCount ? weekTotal / plannedCount : undefined,
+              value: tally.planned ? `${tally.workouts}/${tally.planned}` : `${tally.workouts}`,
+              label: 'Workouts',
+              progress: tally.planned ? tally.workouts / tally.planned : undefined,
               onPress: () => router.push('/(tabs)/train'),
             },
             {
@@ -318,7 +310,7 @@ export default function Progress() {
           days={trainingDays}
           selected={selectedDay}
           onSelect={setSelectedDay}
-          planned={plannedCount}
+          tally={tally}
           metrics={dayMetrics}
           onOpenDay={(iso) => router.push({ pathname: '/progress/activity', params: { date: iso } })}
         />

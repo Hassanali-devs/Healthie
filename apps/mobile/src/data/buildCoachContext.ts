@@ -6,17 +6,25 @@ import {
   journeyById,
   phaseForWeek,
   recipeById,
+  plannedRunOn,
+  runLabel,
+  scheduledDay,
   suggestDietSwaps,
+  trainingTally,
+  weekdayOf,
+  weekOf,
   type CoachContext,
   type Goal,
   type MealType,
+  type PlanDaySummary,
+  type PlannedRun,
+  type ScheduledDay,
 } from '@flex/fitness-engine';
 import type * as SQLite from 'expo-sqlite';
+import { loadTrainingCalendar } from './calendar';
 import { memoryLinesForCoach, refreshCoachMemory } from './coachMemory';
 import {
-  countCompletedSessions,
   getActiveJourneyEnrollment,
-  getActiveSession,
   getCurrentDietPlan,
   getDailyAggregate,
   getDietPlanAdherence,
@@ -30,33 +38,38 @@ import {
   listCoachFollowUpsDue,
   listMeals,
   listMessages,
-  listSessions,
   listSnaps,
   refreshDietFollowUps,
   syncJourneyEnrollmentWeek,
   waterTotal,
   type Profile,
-  type StoredPlan,
 } from './db';
-import { currentWeek, todayISO } from './dates';
+import { todayISO } from './dates';
 import { GOAL_LABEL } from '@/src/ui/cinematic';
 import { formatGlucoseLabel, unitsOf } from '@/src/units/prefs';
+
+function daySummary(day: ScheduledDay, exercises: number, run: PlannedRun | null): PlanDaySummary {
+  return {
+    label: run ? `${day.label} + ${runLabel(run)}` : day.label,
+    kind: day.kind,
+    minutes: day.minutes,
+    exerciseNames: day.exerciseIds.flatMap((id) => exerciseById(id)?.name ?? []).slice(0, exercises),
+  };
+}
 
 export async function buildCoachContext(input: {
   db: SQLite.SQLiteDatabase;
   userId: string;
   message: string;
   profile: Profile | null;
-  plan: StoredPlan | null;
 }): Promise<CoachContext> {
-  const { db, userId, message, profile, plan } = input;
+  const { db, userId, message, profile } = input;
   await refreshCoachMemory(db, profile, message);
 
-  const week = currentWeek();
   const today = todayISO();
-  await refreshDietFollowUps(db, userId, today);
+  await refreshDietFollowUps(db, userId);
   const [
-    completed,
+    calendar,
     meals,
     checkIn,
     targets,
@@ -65,8 +78,6 @@ export async function buildCoachContext(input: {
     sleep,
     medCheck,
     water,
-    active,
-    sessions,
     history,
     memoryNotes,
     snaps,
@@ -79,7 +90,7 @@ export async function buildCoachContext(input: {
     sleepAgg,
     glucoseAgg,
   ] = await Promise.all([
-    countCompletedSessions(db, userId, week.from, week.to),
+    loadTrainingCalendar(db, userId),
     listMeals(db, userId, today, today),
     latestCheckIn(db, userId),
     getTargets(db, userId),
@@ -88,8 +99,6 @@ export async function buildCoachContext(input: {
     latestSleep(db, userId),
     latestMedCheckIn(db, userId),
     waterTotal(db, userId, today),
-    getActiveSession(db, userId),
-    listSessions(db, userId),
     listMessages(db, userId),
     memoryLinesForCoach(db, userId),
     listSnaps(db, userId, 8),
@@ -122,7 +131,9 @@ export async function buildCoachContext(input: {
     }
   }
 
-  const planned = plan?.plan.days.filter((day) => day.kind === 'training').length ?? 0;
+  const week = weekOf(today);
+  const training = trainingTally(calendar, week);
+  const todayPlan = scheduledDay(calendar, today);
   const loggedKcal = meals.reduce((sum, meal) => sum + meal.kcal, 0);
   const proteinG = meals.reduce((sum, meal) => sum + meal.proteinG, 0);
   const carbsG = meals.reduce((sum, meal) => sum + meal.carbsG, 0);
@@ -134,8 +145,7 @@ export async function buildCoachContext(input: {
     mealsLogged: meals.length,
   });
 
-  const weekday = new Date().getDay(); // 0 Sun
-  const planIndex = weekday === 0 ? 6 : weekday - 1;
+  const planIndex = weekdayOf(today);
   const loggedFoodIds = new Set(meals.map((meal) => meal.foodId));
   const dietDay = dietPlan ? dietDayForWeekday(dietPlan.plan, planIndex) : null;
   let suggestedDietSwap: CoachContext['suggestedDietSwap'] = null;
@@ -165,28 +175,15 @@ export async function buildCoachContext(input: {
       }
     }
   }
-  const todayDay = plan?.plan.days[planIndex] ?? null;
-  const todayPlan = todayDay
-    ? {
-        label: todayDay.label,
-        kind: todayDay.kind,
-        minutes: todayDay.minutes,
-        exerciseNames: todayDay.exerciseIds
-          .map((id) => exerciseById(id)?.name)
-          .filter((name): name is string => Boolean(name)),
-      }
-    : null;
 
-  const weekPlanSummary =
-    plan?.plan.days.map((day) => ({
-      label: day.label,
-      kind: day.kind,
-      minutes: day.minutes,
-      exerciseNames: day.exerciseIds
-        .map((id) => exerciseById(id)?.name)
-        .filter((name): name is string => Boolean(name))
-        .slice(0, 4),
-    })) ?? [];
+  // Always Monday to Sunday, also in the week a first plan starts.
+  const weekPlanSummary = calendar.plans.length
+    ? week.map((date): PlanDaySummary => {
+        const day = scheduledDay(calendar, date);
+        return day ? daySummary(day, 4, date < today ? null : plannedRunOn(calendar, date)) : { label: 'Before the plan started', kind: 'rest' };
+      })
+    : [];
+  const recentSessions = [...calendar.workouts, ...calendar.runs].sort((a, b) => b.date.localeCompare(a.date));
 
   const goal = profile?.goal as Goal | null | undefined;
   const conversationTail = history.slice(-12).map((item) => ({
@@ -196,8 +193,9 @@ export async function buildCoachContext(input: {
 
   return {
     message,
-    completedSessionsThisWeek: completed,
-    plannedSessionsThisWeek: planned,
+    completedSessionsThisWeek: training.workouts,
+    plannedSessionsThisWeek: training.planned,
+    runsThisWeek: training.runs,
     mealsLoggedToday: meals.length,
     latestCheckIn: checkIn ? { energy: checkIn.energy, soreness: checkIn.soreness, stress: checkIn.stress } : null,
     conditionHints: conditionCoachLines(profile?.conditionIds ?? []),
@@ -234,7 +232,7 @@ export async function buildCoachContext(input: {
     limitationTags: profile?.limitationTags ?? [],
     allergens: profile?.allergens ?? [],
     dietPattern: profile?.dietPattern ?? '',
-    todayPlan,
+    todayPlan: todayPlan && daySummary(todayPlan, 12, plannedRunOn(calendar, today)),
     weekPlanSummary,
     macrosToday: {
       proteinG,
@@ -243,8 +241,8 @@ export async function buildCoachContext(input: {
       proteinTarget: targets?.proteinG ?? null,
     },
     waterMlToday: water.total,
-    activeSessionLabel: active?.label ?? null,
-    recentSessionLabels: sessions.slice(0, 5).map((item) => item.label),
+    activeSessionLabel: calendar.live?.label ?? null,
+    recentSessionLabels: recentSessions.slice(0, 5).map((session) => session.label),
     activeJourney,
     conversationTail,
     memoryNotes,

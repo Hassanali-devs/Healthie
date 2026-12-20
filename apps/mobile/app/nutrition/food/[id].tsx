@@ -3,9 +3,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { addMeal, getFood, type FoodRow } from '@/src/data/db';
-import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
+import { useLogDate } from '@/src/state/useLogDate';
 import {
   FinePrint,
   MarqueeChoice,
@@ -32,6 +32,7 @@ const MEALS: ChoiceOption<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>[] = [
 export default function FoodServing() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, account } = useApp();
+  const { past, logDate, dated } = useLogDate();
   const units = useUnits();
   const massUnit = units.massUnit;
   const ounces = massUnit === 'oz';
@@ -52,9 +53,10 @@ export default function FoodServing() {
     if (!db || !account || !food || !nutrients || amount <= 0) {
       return setError(ounces ? 'Enter ounces greater than zero.' : 'Enter grams greater than zero.');
     }
-    await addMeal(db, account.id, { localDate: todayISO(), mealType: meal, food, grams: amount, nutrients });
+    await addMeal(db, account.id, { localDate: logDate(), mealType: meal, food, grams: amount, nutrients });
     void sense.play('success');
-    router.replace('/(tabs)/fuel');
+    if (past) router.dismissTo({ pathname: '/nutrition/diary', params: { date: past } });
+    else router.replace('/(tabs)/fuel');
   }
 
   const unitSwitch = (
@@ -76,7 +78,7 @@ export default function FoodServing() {
       active={1}
       copy={{
         key: `serve-${food?.id ?? 'x'}-${meal}-${amount}`,
-        eyebrow: 'Confirm serving',
+        eyebrow: dated('Confirm serving'),
         title: food ? `How much *${food.name}*?` : 'How much?',
         subtitle: nutrients
           ? `${nutrients.kcal} kcal · P ${nutrients.proteinG} · C ${nutrients.carbsG} · F ${nutrients.fatG}`

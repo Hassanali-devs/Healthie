@@ -53,6 +53,11 @@ async function completedSessionRows(db: Db, userId: string) {
   );
 }
 
+async function finishedRunDates(db: Db, userId: string): Promise<string[]> {
+  const rows = await db.getAllAsync<{ local_date: string }>(`SELECT local_date FROM run_sessions WHERE user_id = ? AND status = 'finished'`, userId);
+  return rows.map((row) => row.local_date);
+}
+
 async function sessionExerciseIds(db: Db, sessionId: string): Promise<string[]> {
   const rows = await db.getAllAsync<{ exercise_id: string }>(
     'SELECT exercise_id FROM session_exercises WHERE session_id = ?',
@@ -129,6 +134,7 @@ export async function collectQualifyingDates(db: Db, userId: string): Promise<Se
     userId,
   );
   for (const row of sessions) dates.add(row.local_date);
+  for (const date of await finishedRunDates(db, userId)) dates.add(date);
 
   const checkIns = await db.getAllAsync<{ local_date: string }>(
     `SELECT DISTINCT local_date FROM recovery_checkins WHERE user_id = ?`,
@@ -169,6 +175,7 @@ export async function computeStreakAndXp(db: Db, userId: string): Promise<{
 
 export async function computeAllMetrics(db: Db, userId: string): Promise<Record<AchievementId, number>> {
   const sessions = await completedSessionRows(db, userId);
+  const runDates = await finishedRunDates(db, userId);
   const workoutCount = sessions.length;
   const streak = await computeStreakAndXp(db, userId);
 
@@ -177,7 +184,7 @@ export async function computeAllMetrics(db: Db, userId: string): Promise<Record<
   let strengthSessions = 0;
   let powerSessions = 0;
   let mobilitySessions = 0;
-  let runSessions = 0;
+  let runSessions = runDates.length;
   let morningDays = new Set<string>();
   let timeWellSpent = 0;
 
@@ -256,6 +263,7 @@ export async function computeAllMetrics(db: Db, userId: string): Promise<Record<
   const restConfirms = await countEvents(db, userId, 'rest_day_confirmed');
   const movementDays = new Set<string>([
     ...sessions.map((s) => s.local_date),
+    ...runDates,
     ...(await listEventDates(db, userId, ['movement_logged'])),
   ]);
 
@@ -310,7 +318,7 @@ export async function computeAllMetrics(db: Db, userId: string): Promise<Record<
     'iron-chain': ironChain,
     'calendar-master': calendarDays,
     'target-master': goals,
-    momentum: workoutCount,
+    momentum: workoutCount + runDates.length,
     legend: workoutCount,
     summit: completedPrograms,
     'time-well-spent': timeWellSpent,

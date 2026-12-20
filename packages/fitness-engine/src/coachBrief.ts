@@ -1,5 +1,6 @@
 import type { EnergyBalance } from './balance';
 import type { GuidanceCard } from './balance';
+import { runsLogged } from './schedule';
 
 export type CoachBriefAction = {
   id: string;
@@ -43,6 +44,8 @@ export type CoachBriefInput = {
   balance?: Pick<EnergyBalance, 'status' | 'headline' | 'detail'> | null;
   completedSessionsThisWeek: number;
   plannedSessionsThisWeek: number;
+  /** Finished runs. They are not part of the planned session count. */
+  runsThisWeek?: number;
   conditionIds?: string[];
   medRhythmToday?: boolean | null;
   medicationNames?: string[];
@@ -124,7 +127,7 @@ export function buildCoachBrief(input: CoachBriefInput): CoachBrief {
         eyebrow: 'Coach',
         title: 'Lock in training',
         body: 'No weekly training plan is active. Fix that before guessing workouts.',
-        actionLabel: 'Open Train',
+        actionLabel: 'Open plan',
         href: '/(tabs)/train',
         tone: 'caution',
       },
@@ -212,7 +215,7 @@ export function buildCoachBrief(input: CoachBriefInput): CoachBrief {
         eyebrow: 'Coach',
         title: 'Train as planned',
         body: 'This is a training day. Energy dips are not a reason to drop the session by default.',
-        actionLabel: 'Open Train',
+        actionLabel: 'Open plan',
         href: '/(tabs)/train',
         tone: 'primary',
       },
@@ -279,12 +282,13 @@ export function buildCoachBrief(input: CoachBriefInput): CoachBrief {
 
   if (input.plannedSessionsThisWeek > 0) {
     const miss = input.plannedSessionsThisWeek - input.completedSessionsThisWeek;
+    const runsBit = runsLogged(input.runsThisWeek);
     if (miss > 0 && input.completedSessionsThisWeek / input.plannedSessionsThisWeek < 0.5) {
       wrong.push({
         id: 'week-train-gap',
         kind: 'wrong',
         title: `Training ${input.completedSessionsThisWeek}/${input.plannedSessionsThisWeek} this week`,
-        detail: 'Adherence is behind. Finish today’s work before rewriting the plan.',
+        detail: `Adherence is behind. Finish today’s work before rewriting the plan.${runsBit}`,
         action: action({
           id: 'week-train-open',
           type: 'open-train',
@@ -298,7 +302,7 @@ export function buildCoachBrief(input: CoachBriefInput): CoachBrief {
         id: 'week-train-ok',
         kind: 'on_track',
         title: 'Weekly training covered',
-        detail: `${input.completedSessionsThisWeek}/${input.plannedSessionsThisWeek} sessions done.`,
+        detail: `${input.completedSessionsThisWeek}/${input.plannedSessionsThisWeek} sessions done.${runsBit}`,
       });
     }
   }

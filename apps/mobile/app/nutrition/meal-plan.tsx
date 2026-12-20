@@ -1,15 +1,21 @@
 import {
   applyDietSlotPatch,
   dietDayForWeekday,
+  dietDayOn,
   buildWeeklyDietPlan,
   fuelFocusForJourneyWeek,
   journeyById,
   recipeById,
+  roundTo,
   scaleRecipe,
+  scheduledDay,
+  versionOn,
+  weekdayOf,
+  weekOf,
   type MealType,
 } from '@flex/fitness-engine';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
   acceptDietPlan,
@@ -22,9 +28,11 @@ import {
   syncJourneyEnrollmentWeek,
   type StoredDietPlan,
 } from '@/src/data/db';
-import { currentWeek, readableWeekKeys, todayISO, weekdayIndex } from '@/src/data/dates';
+import { loadDietVersions } from '@/src/data/calendar';
+import { currentWeek, formatDayMonth, readableWeekKeys, todayISO } from '@/src/data/dates';
 import { confirmMealPlanWeek } from '@/src/gamification';
 import { useApp } from '@/src/state/app';
+import { useTraining } from '@/src/state/training';
 import { Button, Card, Note, Screen, StackHeader, Title } from '@/src/ui/kit';
 import { TypedValue } from '@/src/ui/TypedValue';
 import { servingsText } from '@/src/ui/food/foodText';
@@ -40,15 +48,21 @@ export default function MealPlan() {
   const theme = useTheme();
   const { db, account, profile, plan, refresh } = useApp();
   const [stored, setStored] = useState<StoredDietPlan | null>(null);
-  const [selectedDay, setSelectedDay] = useState(weekdayIndex(todayISO()));
+  const [versions, setVersions] = useState<Awaited<ReturnType<typeof loadDietVersions>>>([]);
+  const calendar = useTraining((state) => state.calendar);
+  const today = todayISO();
+  const { date: linked } = useLocalSearchParams<{ date?: string }>();
+  const [date, setDate] = useState(linked ?? today);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const week = currentWeek();
-  const today = todayISO();
 
   const load = useCallback(() => {
     if (!db || !account) return;
-    getCurrentDietPlan(db, account.id).then(setStored);
+    void Promise.all([getCurrentDietPlan(db, account.id), loadDietVersions(db, account.id)]).then(([current, all]) => {
+      setStored(current);
+      setVersions(all);
+    });
   }, [db, account]);
 
   useFocusEffect(
@@ -57,10 +71,13 @@ export default function MealPlan() {
     }, [load]),
   );
 
-  const day = useMemo(
-    () => (stored ? dietDayForWeekday(stored.plan, selectedDay) : null),
-    [selectedDay, stored],
-  );
+  const weekday = weekdayOf(date);
+  const weekDates = weekOf(date);
+  /** A past day keeps the meals it had, and only the coming days can be changed. */
+  const past = date < today;
+  const dietPlan = past ? versionOn(versions, date, today) : stored?.plan;
+  const kindOn = (day: string) => (calendar ? scheduledDay(calendar, day)?.kind : undefined);
+  const day = dietPlan ? dietDayOn(dietPlan, date, kindOn(date)) : null;
 
   async function resolveFuelFocus(): Promise<string | null> {
     if (!db || !account) return null;
@@ -106,6 +123,7 @@ export default function MealPlan() {
       const next = await acceptDietPlan(db, account.id, weekly);
       await confirmMealPlanWeek(db, account.id, next.weekKey);
       setStored(next);
+      setDate(today);
       await refresh();
       setMessage('Your diet plan is ready. Coach will follow it with you.');
     } catch (error) {
@@ -118,24 +136,26 @@ export default function MealPlan() {
   async function logSlot(mealType: MealType, recipeId: string, servings: number) {
     if (!db || !account) return;
     await logDietSlotAsMeals(db, account.id, {
-      localDate: today,
+      localDate: date,
       mealType,
       recipeId,
       servings,
     });
-    router.push('/nutrition/diary');
+    router.push({ pathname: '/nutrition/diary', params: { date } });
   }
 
-  async function adjustServings(mealType: MealType, recipeId: string, nextServings: number) {
-    if (!db || !account || !stored) return;
-    const servings = roundServings(nextServings);
-    if (servings === dietDayForWeekday(stored.plan, selectedDay)?.slots.find((s) => s.mealType === mealType)?.servings) {
-      return;
-    }
+  async function adjustServings(mealType: MealType, recipeId: string, step: number) {
+    if (!db || !account || !stored || !day) return;
+    // The weekly plan keeps its own servings. The date shows them fitted to whether it trains.
+    const weekly = dietDayForWeekday(stored.plan, weekday)?.slots.find((slot) => slot.mealType === mealType)?.servings;
+    if (weekly === undefined) return;
+    const servings = roundServings(weekly + step);
+    if (servings === weekly) return;
+    const shown = roundTo(servings * day.servingsFactor, 2);
     setBusy(true);
     try {
       const patched = applyDietSlotPatch(stored.plan, {
-        weekday: selectedDay,
+        weekday,
         mealType,
         recipeId,
         servings,
@@ -144,11 +164,11 @@ export default function MealPlan() {
         db,
         account.id,
         patched,
-        `Adjusted ${mealType} to ${servingsText(servings)}.`,
+        `Adjusted ${mealType} to ${servingsText(shown)}.`,
       );
       setStored(next);
       await refresh();
-      setMessage(`Updated ${mealType} to ${servingsText(servings)}.`);
+      setMessage(`Updated ${mealType} to ${servingsText(shown)}.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not adjust servings.');
     } finally {
@@ -167,7 +187,7 @@ export default function MealPlan() {
         }
       />
       <Title subtitle={stored ? readableWeekKeys(stored.weekKey) : 'No plan accepted yet'}>
-        {stored ? 'This week' : 'Get your food plan'}
+        {!stored ? 'Get your food plan' : weekDates.includes(today) ? 'This week' : `Week of ${formatDayMonth(weekDates[0]!)}`}
       </Title>
 
       {!stored ? (
@@ -187,25 +207,28 @@ export default function MealPlan() {
             </Text>
           ) : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-            {DAY_LABELS.map((label, index) => (
+            {weekDates.map((chip, index) => (
               <Pressable
-                key={label}
-                onPress={() => setSelectedDay(index)}
+                key={chip}
+                accessibilityRole="button"
+                accessibilityState={{ selected: chip === date }}
+                onPress={() => setDate(chip)}
                 style={{
                   paddingHorizontal: 12,
                   paddingVertical: 8,
                   borderRadius: 999,
-                  backgroundColor: selectedDay === index ? theme.primarySoft : theme.card,
+                  backgroundColor: chip === date ? theme.primarySoft : theme.card,
                 }}
               >
-                <Text style={{ color: selectedDay === index ? theme.primary : theme.ink, fontWeight: '700' }}>
-                  {label}
-                  {stored.plan.days[index]?.kind === 'training' ? ' · T' : ''}
+                <Text style={{ color: chip === date ? theme.primary : theme.ink, fontWeight: '700' }}>
+                  {DAY_LABELS[index]}
+                  {(kindOn(chip) ?? stored.plan.days[index]?.kind) === 'training' ? ' · T' : ''}
                 </Text>
               </Pressable>
             ))}
           </View>
 
+          {!day ? <Text style={{ color: theme.muted, marginBottom: 12 }}>No diet plan covered this day.</Text> : null}
           {day?.slots.map((slot) => {
             const recipe = recipeById(slot.recipeId);
             if (!recipe) return null;
@@ -222,54 +245,56 @@ export default function MealPlan() {
                     ? `${Math.round(scaled.nutrients.proteinG)}g protein · ${servingsText(slot.servings)}`
                     : `${scaled.nutrients.kcal} kcal · ${Math.round(scaled.nutrients.proteinG)}g protein · ${servingsText(slot.servings)}`}
                 </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
-                  <Text style={{ color: theme.muted, fontWeight: '600' }}>Servings</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Decrease servings"
-                    disabled={busy || slot.servings <= 0.5}
-                    onPress={() => void adjustServings(slot.mealType, slot.recipeId, slot.servings - 0.25)}
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 18,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: theme.primarySoft,
-                      opacity: slot.servings <= 0.5 ? 0.4 : 1,
-                    }}
-                  >
-                    <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 18 }}>−</Text>
-                  </Pressable>
-                  <TypedValue
-                    value={slot.servings}
-                    display={String(slot.servings)}
-                    decimals={2}
-                    min={0.5}
-                    max={2.5}
-                    disabled={busy}
-                    onCommit={(next) => void adjustServings(slot.mealType, slot.recipeId, next)}
-                    accessibilityLabel={`${recipe.name} servings`}
-                    textStyle={{ color: theme.ink, fontWeight: '800', width: 56, textAlign: 'center', fontSize: 16 }}
-                  />
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Increase servings"
-                    disabled={busy || slot.servings >= 2.5}
-                    onPress={() => void adjustServings(slot.mealType, slot.recipeId, slot.servings + 0.25)}
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: 18,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: theme.primarySoft,
-                      opacity: slot.servings >= 2.5 ? 0.4 : 1,
-                    }}
-                  >
-                    <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 18 }}>+</Text>
-                  </Pressable>
-                </View>
+                {past ? null : (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
+                    <Text style={{ color: theme.muted, fontWeight: '600' }}>Servings</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Decrease servings"
+                      disabled={busy || slot.servings <= 0.5}
+                      onPress={() => void adjustServings(slot.mealType, slot.recipeId, -0.25)}
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 18,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: theme.primarySoft,
+                        opacity: slot.servings <= 0.5 ? 0.4 : 1,
+                      }}
+                    >
+                      <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 18 }}>−</Text>
+                    </Pressable>
+                    <TypedValue
+                      value={slot.servings}
+                      display={String(slot.servings)}
+                      decimals={2}
+                      min={0.5}
+                      max={2.5}
+                      disabled={busy}
+                      onCommit={(next) => void adjustServings(slot.mealType, slot.recipeId, (next - slot.servings) / day.servingsFactor)}
+                      accessibilityLabel={`${recipe.name} servings`}
+                      textStyle={{ color: theme.ink, fontWeight: '800', width: 56, textAlign: 'center', fontSize: 16 }}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Increase servings"
+                      disabled={busy || slot.servings >= 2.5}
+                      onPress={() => void adjustServings(slot.mealType, slot.recipeId, 0.25)}
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: 18,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: theme.primarySoft,
+                        opacity: slot.servings >= 2.5 ? 0.4 : 1,
+                      }}
+                    >
+                      <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 18 }}>+</Text>
+                    </Pressable>
+                  </View>
+                )}
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 10 }}>
                   <Text
                     style={{ color: theme.primary, fontWeight: '700' }}
@@ -277,21 +302,23 @@ export default function MealPlan() {
                   >
                     Details
                   </Text>
-                  <Text
-                    style={{ color: theme.primary, fontWeight: '700' }}
-                    onPress={() =>
-                      router.push({
-                        pathname: '/nutrition/meal-plan/swap',
-                        params: {
-                          weekday: String(selectedDay),
-                          mealType: slot.mealType,
-                        },
-                      })
-                    }
-                  >
-                    Swap
-                  </Text>
-                  {selectedDay === weekdayIndex(today) ? (
+                  {past ? null : (
+                    <Text
+                      style={{ color: theme.primary, fontWeight: '700' }}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/nutrition/meal-plan/swap',
+                          params: {
+                            weekday: String(weekday),
+                            mealType: slot.mealType,
+                          },
+                        })
+                      }
+                    >
+                      Swap
+                    </Text>
+                  )}
+                  {date <= today ? (
                     <Text
                       style={{ color: theme.primary, fontWeight: '700' }}
                       onPress={() => void logSlot(slot.mealType, slot.recipeId, slot.servings)}

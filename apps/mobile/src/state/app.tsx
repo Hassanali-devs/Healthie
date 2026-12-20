@@ -2,12 +2,13 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 import { cloudRestoreSession, cloudSignOut } from '../data/cloudAuth';
-import { getAccount, getCurrentPlan, getProfile, openDatabase, type Account, type Profile, type StoredPlan } from '../data/db';
+import { getAccount, getCurrentPlan, getProfile, openDatabase, refreshNudges, type Account, type Profile, type StoredPlan } from '../data/db';
 import { isSupabaseConfigured } from '../data/supabase';
 import { DEFAULT_SENSE_PREFS, loadSensePrefs, sense, setCachedSensePrefs } from '../sense';
 import { runHealthSyncOnForeground } from '../health/sync';
 import { voiceCoach } from '../voice/coach';
 import { refreshHomeWidgets } from '../widgets/sync';
+import { refreshTraining, useTraining } from './training';
 import type * as SQLite from 'expo-sqlite';
 
 const SESSION_KEY = 'flex.user';
@@ -53,6 +54,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAccount(null);
       setProfile(null);
       setPlan(null);
+      useTraining.setState({ calendar: null });
       setCachedSensePrefs({ ...DEFAULT_SENSE_PREFS });
       void voiceCoach.configure(null, null);
       return;
@@ -63,17 +65,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAccount(null);
       setProfile(null);
       setPlan(null);
+      useTraining.setState({ calendar: null });
       setCachedSensePrefs({ ...DEFAULT_SENSE_PREFS });
       return;
     }
     const nextProfile = await getProfile(database, userId);
     const nextPlan = await getCurrentPlan(database, userId);
+    await refreshTraining(database, userId);
     setAccount(nextAccount);
     setProfile(nextProfile);
     setPlan(nextPlan);
     await loadSensePrefs(database, userId);
     void voiceCoach.configure(database, userId);
-    void refreshHomeWidgets(database, userId, nextProfile, nextPlan);
+    void refreshHomeWidgets(database, userId, nextProfile);
+    void refreshNudges(database, userId);
   }
 
   useEffect(() => {
@@ -98,22 +103,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         await load(database, userId);
         void sense.preload();
-        if (userId) {
-          try {
-            const { getDietPlanAdherence, getNotificationPrefs } = await import('../data/db');
-            const { rescheduleNudgesFromPrefs } = await import('../data/notifications');
-            const { todayISO } = await import('../data/dates');
-            const prefs = await getNotificationPrefs(database, userId);
-            if (prefs.permission === 'granted' || prefs.workouts || prefs.meals || prefs.health) {
-              const adherence = await getDietPlanAdherence(database, userId, todayISO());
-              const dietFollowUp =
-                adherence.plannedSlots > 0 && adherence.matchedSlots < adherence.plannedSlots;
-              void rescheduleNudgesFromPrefs(database, userId, { dietFollowUp });
-            }
-          } catch {
-            // Local nudges are best-effort.
-          }
-        }
         setReady(true);
       })
       .catch((cause: unknown) => {
@@ -128,19 +117,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!ready || !db || !account) return;
-    void refreshHomeWidgets(db, account.id, profile, plan);
+    void refreshHomeWidgets(db, account.id, profile);
   }, [ready, db, account, profile, plan]);
 
   useEffect(() => {
     if (!db || !account) return;
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
-      void refreshHomeWidgets(db, account.id, profile, plan);
+      // The day may have changed while the app was in the background.
+      void refreshTraining(db, account.id);
+      void refreshHomeWidgets(db, account.id, profile);
+      void refreshNudges(db, account.id);
       // Keep Apple Health / Health Connect rolling window fresh when returning to the app.
       void runHealthSyncOnForeground(db, account.id);
     });
     return () => sub.remove();
-  }, [db, account, profile, plan]);
+  }, [db, account, profile]);
 
   const value = useMemo<AppValue>(
     () => ({

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import { formatDayMonth } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { MirrorCopy, Stage, StageCTA, StageLink, leaveStage } from '@/src/ui/cinematic';
 import { useTheme } from '@/src/ui/theme';
@@ -16,6 +17,7 @@ export function HydrationStage({
   ml,
   goalMl,
   canUndo,
+  day,
   onAdd,
   onUndo,
   volumeUnit,
@@ -24,6 +26,8 @@ export function HydrationStage({
   ml: number;
   goalMl: number;
   canUndo: boolean;
+  /** The day being logged when it is not today. */
+  day: string | null;
   onAdd: () => void;
   onUndo: () => void;
   volumeUnit: VolumeUnit;
@@ -35,8 +39,8 @@ export function HydrationStage({
   useEffect(() => {
     if (announced.current === ml) return;
     announced.current = ml;
-    AccessibilityInfo.announceForAccessibility(`${formatWater(ml, volumeUnit)} today`);
-  }, [ml, volumeUnit]);
+    AccessibilityInfo.announceForAccessibility(`${formatWater(ml, volumeUnit)} ${day ? `on ${formatDayMonth(day)}` : 'today'}`);
+  }, [ml, volumeUnit, day]);
 
   function add() {
     tank.pour();
@@ -51,10 +55,7 @@ export function HydrationStage({
   return (
     <Stage
       backdrop={(frame) => <WaterScene tank={tank} frame={frame} />}
-      chapters={[
-        { id: 'hydrate', label: 'Hydrate' },
-        { id: 'fuel', label: 'Fuel' },
-      ]}
+      chapters={[{ id: 'hydrate', label: 'Hydrate' }]}
       active={0}
       onBack={leaveStage}
       footer={
@@ -64,13 +65,13 @@ export function HydrationStage({
         </>
       }
     >
-      <Readout tank={tank} ml={ml} goalMl={goalMl} volumeUnit={volumeUnit} onVolumeUnit={onVolumeUnit} />
+      <Readout day={day} tank={tank} ml={ml} goalMl={goalMl} volumeUnit={volumeUnit} onVolumeUnit={onVolumeUnit} />
     </Stage>
   );
 }
 
 /** Everything that counts. Kept apart so a running number never re-renders the stage. */
-function Readout({ tank, ml, goalMl, volumeUnit, onVolumeUnit }: { tank: WaterTank; ml: number; goalMl: number; volumeUnit: VolumeUnit; onVolumeUnit: (unit: VolumeUnit) => void }) {
+function Readout({ day, tank, ml, goalMl, volumeUnit, onVolumeUnit }: { day: string | null; tank: WaterTank; ml: number; goalMl: number; volumeUnit: VolumeUnit; onVolumeUnit: (unit: VolumeUnit) => void }) {
   const theme = useTheme();
   const { level } = tank;
   const counted = useSteppedValue(tank.amount, 10);
@@ -87,9 +88,9 @@ function Readout({ tank, ml, goalMl, volumeUnit, onVolumeUnit }: { tank: WaterTa
         tabular
         copy={{
           key: 'water',
-          eyebrow: 'Water',
-          title: `*${hero.value}* ${hero.unit} today`,
-          reply: glasses > 0 ? `${glasses} more ${glasses === 1 ? 'glass' : 'glasses'} to reach ${goal}.` : `That’s your ${goal} for today.`,
+          eyebrow: day ? `Water · ${formatDayMonth(day)}` : 'Water',
+          title: `*${hero.value}* ${hero.unit}${day ? '' : ' today'}`,
+          reply: glasses > 0 ? `${glasses} more ${glasses === 1 ? 'glass' : 'glasses'} to reach ${goal}.` : `That’s your ${goal} for the day.`,
         }}
       />
       <View style={styles.card}>

@@ -31,9 +31,9 @@ import {
   featuredJourneys,
   fallbackPlate,
   assertJourneyCatalog,
-  currentJourneyWeek,
   JOURNEYS,
   journeyById,
+  journeyWeekOn,
   localDateISO,
   mapLabelsToCatalog,
   nutrientsForGrams,
@@ -249,13 +249,13 @@ describe('transformation journeys', () => {
     expect(picks[0]?.id).toBe('sugar-steady-12');
   });
 
-  it('searches journeys and advances calendar weeks without overshooting', () => {
+  it('searches journeys and counts weeks by calendar day', () => {
     expect(searchJourneys('desi').some((journey) => journey.id === 'desi-plate-reset')).toBe(true);
     expect(searchJourneys('diabetes').some((journey) => journey.id === 'sugar-steady-12')).toBe(true);
-    const start = new Date('2026-01-01T00:00:00.000Z');
-    expect(currentJourneyWeek(start.toISOString(), 12, new Date('2026-01-01T12:00:00.000Z'))).toBe(1);
-    expect(currentJourneyWeek(start.toISOString(), 12, new Date('2026-01-15T12:00:00.000Z'))).toBe(3);
-    expect(currentJourneyWeek(start.toISOString(), 8, new Date('2026-12-01T12:00:00.000Z'))).toBe(8);
+    expect(journeyWeekOn('2026-01-01', '2026-01-01')).toBe(1);
+    expect(journeyWeekOn('2026-01-01', '2026-01-07')).toBe(1);
+    expect(journeyWeekOn('2026-01-01', '2026-01-08')).toBe(2);
+    expect(journeyWeekOn('2026-01-01', '2026-01-15')).toBe(3);
   });
 });
 
@@ -417,6 +417,24 @@ describe('insights and coach', () => {
     });
     expect(ease.proposedActions[0]?.type).toBe('adjust-session');
     expect(ease.message).toMatch(/trade/i);
+  });
+});
+
+describe('runs in the coach’s words', () => {
+  const week = { completedSessionsThisWeek: 3, plannedSessionsThisWeek: 4, mealsLoggedToday: 1, latestCheckIn: null };
+
+  it('names them beside the planned sessions, also without a plan', () => {
+    for (const message of ['How am I doing this week?', 'What workout is next?', 'Tell me something']) {
+      const reply = coachConversation({ ...week, message, runsThisWeek: 2 }).message;
+      expect(reply).toMatch(/3(\/| of )4/);
+      expect(reply).toContain('2 runs logged this week.');
+    }
+    expect(coachConversation({ ...week, plannedSessionsThisWeek: 0, message: 'How am I doing?', runsThisWeek: 1 }).message).toContain('1 run logged this week.');
+    expect(weeklyHealthReview({ completedSessions: 0, plannedSessions: 0, runs: 3, mealDaysLogged: 4, daysInRange: 7 }).bullets[0]).toContain('3 runs logged');
+  });
+
+  it('says nothing about runs when there are none', () => {
+    expect(coachConversation({ ...week, message: 'How am I doing this week?', runsThisWeek: 0 }).message).not.toMatch(/\brun/);
   });
 });
 

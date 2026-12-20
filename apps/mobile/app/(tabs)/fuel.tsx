@@ -31,7 +31,7 @@ const MEAL_ORDER = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'snap'] as const;
 
 export default function Fuel() {
   const theme = useTheme();
-  const { db, account, profile, plan } = useApp();
+  const { db, account, profile } = useApp();
   const [segment, setSegment] = useState('Today');
   const [meals, setMeals] = useState<MealItem[]>([]);
   const [targets, setTargets] = useState<Targets | null>(null);
@@ -56,8 +56,8 @@ export default function Fuel() {
   useFocusEffect(
     useCallback(() => {
       load();
-      if (db && account) void refreshHomeWidgets(db, account.id, profile, plan);
-    }, [load, db, account, profile, plan]),
+      if (db && account) void refreshHomeWidgets(db, account.id, profile);
+    }, [load, db, account, profile]),
   );
 
   const totals = sumNutrients(meals.map((meal) => ({ kcal: meal.kcal, proteinG: meal.proteinG, carbsG: meal.carbsG, fatG: meal.fatG })));
@@ -100,7 +100,7 @@ export default function Fuel() {
     void sense.play(water < WATER_GOAL_ML && water + WATER_STEP_ML >= WATER_GOAL_ML ? 'success' : 'commit');
     await addWater(db, account.id, today, WATER_STEP_ML);
     setWater((await waterTotal(db, account.id, today)).total);
-    void refreshHomeWidgets(db, account.id, profile, plan);
+    void refreshHomeWidgets(db, account.id, profile);
   }
 
   return (

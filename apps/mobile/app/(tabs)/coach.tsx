@@ -95,7 +95,7 @@ export default function Coach() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { dual, isTablet } = useResponsive();
-  const { db, account, plan, profile } = useApp();
+  const { db, account, profile } = useApp();
   const listRef = useRef<FlatList>(null);
   const [messages, setMessages] = useState<CoachMessageRow[]>([]);
   const [memories, setMemories] = useState<CoachMemoryRow[]>([]);
@@ -116,7 +116,7 @@ export default function Coach() {
     const [nextMessages, nextMemories, nextBrief] = await Promise.all([
       listMessages(db, account.id),
       listCoachMemories(db, account.id),
-      loadCoachBrief({ db, userId: account.id, profile, plan }),
+      loadCoachBrief({ db, userId: account.id, profile }),
     ]);
     setMessages(
       nextMessages.map((item) => {
@@ -131,7 +131,7 @@ export default function Coach() {
     );
     setMemories(nextMemories);
     setBrief(nextBrief);
-  }, [db, account, profile, plan]);
+  }, [db, account, profile]);
 
   useFocusEffect(
     useCallback(() => {
@@ -320,7 +320,6 @@ export default function Coach() {
         userId: account.id,
         message,
         profile,
-        plan,
       });
       const reply = await askCoach(context);
       await applyCoachMemoryUpdates(db, account.id, reply.memoryUpdates);

@@ -3,9 +3,9 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { addGlucoseLog, listGlucoseLogs, type GlucoseRow } from '@/src/data/db';
-import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
+import { useLogDate } from '@/src/state/useLogDate';
 import { FinePrint, NumberDial, RecentLog, Stage, StageCTA, StageError, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
 import { UnitSwitch } from '@/src/units/UnitSwitch';
 import { formatGlucoseLabel } from '@/src/units/prefs';
@@ -21,6 +21,7 @@ const CONTEXTS = [
 
 export default function GlucoseScreen() {
   const { db, account, profile, refresh } = useApp();
+  const { past, logDate, dated } = useLogDate();
   const units = useUnits();
   const unit = units.glucoseUnit;
   const mmol = unit === 'mmol';
@@ -50,11 +51,12 @@ export default function GlucoseScreen() {
     await addGlucoseLog(db, account.id, {
       mgDl,
       context,
-      localDate: todayISO(),
+      localDate: logDate(),
       note: 'Manual entry. Not a CGM import.',
     });
     void sense.play('success');
     await refresh();
+    if (past) return leaveStage();
     setMgDl(null);
     setSaved(true);
     load();
@@ -72,14 +74,11 @@ export default function GlucoseScreen() {
   return (
     <Stage
       photo="cond_prediabetes"
-      chapters={[
-        { id: 'glucose', label: 'Glucose' },
-        { id: 'health', label: 'Health' },
-      ]}
+      chapters={[{ id: 'glucose', label: 'Glucose' }]}
       active={0}
       copy={{
         key: 'glucose',
-        eyebrow: diabetesAware ? 'Health map · diabetes-aware' : 'Health map',
+        eyebrow: dated(diabetesAware ? 'Health map · diabetes-aware' : 'Health map'),
         title: 'Log a *glucose* reading',
         subtitle: 'Manual fingerstick reading.',
       }}

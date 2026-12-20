@@ -4,6 +4,7 @@ import { coachReply as baseSafetyCoach } from './insights';
 import type { WeeklyPlan } from './training';
 import type { MealType } from './nutrition';
 import { applyDietSlotPatch, type WeeklyDietPlan } from './dietPlan';
+import { runsLogged } from './schedule';
 
 export type SuggestedDietSwap = {
   weekday: number;
@@ -26,6 +27,8 @@ export type CoachContext = {
   message: string;
   completedSessionsThisWeek: number;
   plannedSessionsThisWeek: number;
+  /** Finished runs. They are not part of the planned session count. */
+  runsThisWeek?: number;
   mealsLoggedToday: number;
   latestCheckIn: CheckIn | null;
   conditionHints?: string[];
@@ -184,6 +187,7 @@ export function coachConversation(input: CoachContext): CoachReply {
       : `Today is a rest / recovery day on your plan.`
     : '';
 
+  const runsBit = runsLogged(input.runsThisWeek);
   const commitmentBit = (input.commitments ?? []).slice(0, 1)[0];
   const dietGap =
     input.hasDietPlan === false
@@ -229,7 +233,7 @@ export function coachConversation(input: CoachContext): CoachReply {
       input.balance && input.balance.status !== 'hidden' && !input.hideCalories
         ? ` Fuel: ${input.balance.headline}.`
         : '';
-    message = `${greet}${sessionBit} ${mealBit}${macroBit}${balanceBit} ${dietGap ? `${dietGap} ` : ''}${todayBit} ${healthLine} Straight from your logs — not a medical assessment.`;
+    message = `${greet}${sessionBit}${runsBit} ${mealBit}${macroBit}${balanceBit} ${dietGap ? `${dietGap} ` : ''}${todayBit} ${healthLine} Straight from your logs — not a medical assessment.`;
     if (input.hasDietPlan === false) {
       proposedActions.push({
         id: 'open-diet',
@@ -351,15 +355,15 @@ export function coachConversation(input: CoachContext): CoachReply {
               input.completedSessionsThisWeek < input.plannedSessionsThisWeek ? ' — close the gap.' : '.'
             }`
           : 'No weekly session count is locked in yet.';
-      message = `${greet}${adherence}${
+      message = `${greet}${adherence}${runsBit}${
         input.goalLabel ? ` Focus: ${input.goalLabel.toLowerCase()}.` : ''
       }${journeyBit} ${energyBit ? `${energyBit} ` : ''}${todayBit} ${healthLine}`;
       proposedActions.push({
         id: 'open-train',
         type: 'open-train',
-        title: input.activeJourney ? 'Open your journey' : 'Open today’s training',
+        title: input.activeJourney ? 'Open your program' : 'Open today’s training',
         rationale: input.activeJourney
-          ? 'Continue the enrolled multi-week journey.'
+          ? 'Continue your program.'
           : 'Hold the accepted plan — start the session.',
         payload: {
           href: input.activeJourney ? `/workout/journey/${input.activeJourney.id}` : '/(tabs)/train',
@@ -430,7 +434,7 @@ export function coachConversation(input: CoachContext): CoachReply {
       input.plannedSessionsThisWeek > 0
         ? `You’re at ${input.completedSessionsThisWeek} of ${input.plannedSessionsThisWeek} sessions this week.`
         : `We don’t have a weekly session count locked in yet.`;
-    message = `${name ? `${name} — ` : ''}${gapLead ? `${gapLead} ` : ''}${sessionBit}${
+    message = `${name ? `${name} — ` : ''}${gapLead ? `${gapLead} ` : ''}${sessionBit}${runsBit}${
       input.mealsLoggedToday > 0
         ? ` ${input.mealsLoggedToday} meal${input.mealsLoggedToday === 1 ? '' : 's'} logged today.`
         : ' No meals logged yet today.'
@@ -683,6 +687,7 @@ export type WeeklyHealthReview = {
 export function weeklyHealthReview(input: {
   completedSessions: number;
   plannedSessions: number;
+  runs?: number;
   mealDaysLogged: number;
   daysInRange: number;
   conditionIds?: string[];
@@ -696,14 +701,15 @@ export function weeklyHealthReview(input: {
   const coverage = input.plannedSessions > 0 ? input.completedSessions / input.plannedSessions : null;
   const mealRatio = input.daysInRange > 0 ? input.mealDaysLogged / input.daysInRange : null;
   const bullets: string[] = [];
+  const runsBit = runsLogged(input.runs);
   if (coverage != null) {
     const pct = Math.round(coverage * 100);
     bullets.push(
       coverage < 0.7
-        ? `Training coverage ${pct}% (${input.completedSessions}/${input.plannedSessions}) — behind the plan.`
-        : `Training coverage ${pct}% (${input.completedSessions}/${input.plannedSessions}).`,
+        ? `Training coverage ${pct}% (${input.completedSessions}/${input.plannedSessions}) — behind the plan.${runsBit}`
+        : `Training coverage ${pct}% (${input.completedSessions}/${input.plannedSessions}).${runsBit}`,
     );
-  } else bullets.push('No planned sessions to score this week.');
+  } else bullets.push(`No planned sessions to score this week.${runsBit}`);
   if (mealRatio != null) {
     bullets.push(
       mealRatio < 0.4

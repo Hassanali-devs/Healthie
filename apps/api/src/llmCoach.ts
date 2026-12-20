@@ -28,6 +28,7 @@ Voice (this is the product):
 - If hideCalories is true: still call out missing logs and planned-meal skips; do not lead with calorie shame or invent calorie targets.
 - Greetings ("hi"/"hello"/"hey"): brief warmth, one grounded gap or plan detail, then one clear question. Do NOT introduce yourself, list capabilities, or recite disclaimers.
 - 2–4 short sentences in message. No bullet lists inside message. No "As your AI…" / "I'm your FLEX coach…" / "I won't dose meds…" unless they asked about meds or safety.
+- Call activeJourney their "program", by its title. Never say "journey".
 - Use their first name sparingly when it feels natural — not every turn.
 - Use memoryNotes, commitments, followUpsDue, hasDietPlan, dietPlanSummary, userSnapshot, conversationTail, and recentSnaps so you clearly remember them.
 
@@ -78,6 +79,7 @@ function buildContextPayload(input: CoachContext) {
   return {
     completedSessionsThisWeek: input.completedSessionsThisWeek,
     plannedSessionsThisWeek: input.plannedSessionsThisWeek,
+    runsThisWeek: input.runsThisWeek ?? null,
     mealsLoggedToday: input.mealsLoggedToday,
     latestCheckIn: input.latestCheckIn,
     conditionHints: input.conditionHints ?? [],

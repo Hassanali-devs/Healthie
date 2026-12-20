@@ -159,6 +159,7 @@ export function buildApp(): FastifyInstance {
       message: parsed.data.message,
       completedSessionsThisWeek: parsed.data.completedSessionsThisWeek,
       plannedSessionsThisWeek: parsed.data.plannedSessionsThisWeek,
+      runsThisWeek: parsed.data.runsThisWeek,
       mealsLoggedToday: parsed.data.mealsLoggedToday,
       latestCheckIn: parsed.data.latestCheckIn,
       conditionHints: parsed.data.conditionHints,
