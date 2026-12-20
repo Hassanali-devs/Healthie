@@ -22,7 +22,7 @@ const CHAPTERS = [{ id: 'tape', label: 'Measurements' }];
 const EMPTY: Draft = { waistCm: null, chestCm: null, hipsCm: null };
 
 export default function Measurements() {
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
   const units = useUnits();
   const unit = units.lengthUnit;
   const imperial = unit === 'in';
@@ -91,6 +91,7 @@ export default function Measurements() {
   return (
     <Stage
       photo="stage_measure"
+      sex={profile?.sex}
       chapters={CHAPTERS}
       active={0}
       copy={{ key: 'tape', eyebrow: 'Body measurements', title: 'Tape *check*', subtitle: 'Set one or all three.' }}

@@ -14,7 +14,8 @@ export default function UnitsSettings() {
   return (
     <Stage
       quiet
-      photo="watch"
+      photo="stage_units"
+      sex={profile?.sex}
       chapters={[{ id: 'units', label: 'Units' }]}
       active={0}
       copy={{

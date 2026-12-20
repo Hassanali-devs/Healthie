@@ -14,7 +14,7 @@ import {
   type Goal,
 } from '@flex/fitness-engine';
 import type { Account, Profile } from '../../data/db';
-import { conditionPhotoKey, equipmentPhotoKey, goalPhotoKey, type PhotoKey } from '../photos';
+import { goalStillKey, type PhotoKey, type StillKey } from '../photos';
 
 export type Chapter = { id: string; label: string };
 /**
@@ -304,6 +304,13 @@ function hoursLabel(minutes: number): string {
   const hours = Math.round((minutes / 60) * 2) / 2;
   return `${hours} hour${hours === 1 ? '' : 's'}`;
 }
+
+const KIT_STILL: Record<Kit, StillKey> = {
+  gym: 'seated-row',
+  dumbbells: 'dumbbell-shoulder-press',
+  bodyweight: 'reverse-lunge',
+  bands: 'band-pull-apart',
+};
 
 /** A plate that never shows a food the person asked to avoid. */
 export function platePhoto(goal: Goal | null | undefined, avoid: string[] = []): PhotoKey {
@@ -820,52 +827,51 @@ export const intake = {
     }
   },
 
-  backdrop(beat: IntakeBeat, story: Story): PhotoKey {
+  /** Every frame shows the thing being asked, or a lift that fits it. The stage picks the version for the person's sex. */
+  backdrop(beat: IntakeBeat, story: Story): StillKey {
     switch (beat) {
       case 'sex':
         return story.sex === 'male' ? 'strength_bar' : 'welcome_f';
-      case 'conditions': {
-        // The frame follows the latest pick, so the map visibly takes on this person's story.
-        const latest = (story.conditionIds ?? [])[(story.conditionIds?.length ?? 0) - 1];
-        return (latest && conditionPhotoKey(latest)) || 'avatar_hd';
-      }
+      case 'conditions':
+        return 'stage_health';
       case 'medications':
-        return 'breakfast';
+        return 'stage_meds';
       case 'name':
-        return 'form_coach';
+        return 'stage_name';
       case 'units':
-        return 'watch';
+        return 'stage_units';
       case 'age':
-        return 'woman_lift';
+        return 'stage_age';
       case 'height':
-        return story.sex === 'male' ? 'strength_bar' : 'join_gates';
+        return 'stage_height';
       case 'weight':
       case 'targetWeight':
+        return 'stage_weight';
       case 'timeline':
-        return 'press';
+        return 'stage_timeline';
       case 'equipment':
-        return equipmentPhotoKey(story.kit ?? 'dumbbells');
+        return KIT_STILL[story.kit ?? 'dumbbells'];
       case 'days':
-        return 'outdoor_run';
+        return 'farmer-carry';
       case 'minutes':
-        return 'hiit_hd';
+        return 'mountain-climber';
       case 'experience':
-        return story.experience === 'advanced' ? 'deadlift' : story.experience === 'intermediate' ? 'strength_bar' : 'coach_hd';
+        return story.experience === 'advanced' ? 'barbell-squat' : story.experience === 'intermediate' ? 'dumbbell-rdl' : 'bodyweight-squat';
       case 'guardrails':
-        return 'yoga_mat';
+        return 'stage_limits';
       case 'allergens':
-        return 'meal_scan';
+        return 'stage_menu';
       case 'pattern':
       case 'energy':
-        return platePhoto(story.goal, story.allergens);
+        return 'stage_eating';
       case 'connections':
-        return 'watch';
+        return 'stage_connect';
       case 'briefing':
       case 'building':
         return 'coach_hd';
       case 'week':
       case 'goal':
-        return goalPhotoKey(story.goal ?? 'strength');
+        return goalStillKey(story.goal ?? 'strength');
     }
   },
 

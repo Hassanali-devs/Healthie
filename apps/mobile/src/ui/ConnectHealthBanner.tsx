@@ -1,7 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { LivingPhoto } from '@/src/ui/media';
 import { PressScale } from '@/src/ui/motion';
-import { photos } from '@/src/ui/photos';
+import { useApp } from '@/src/state/app';
+import { athleteSex, pairedPhotos } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
 
 type Props = {
@@ -14,6 +15,7 @@ type Props = {
 /** Full-bleed one-tap connect — Progress / Health hub, not buried in Activity. */
 export function ConnectHealthBanner({ providerLabel, busy, detail, onConnect }: Props) {
   const theme = useTheme();
+  const { profile } = useApp();
   return (
     <PressScale
       accessibilityRole="button"
@@ -28,7 +30,7 @@ export function ConnectHealthBanner({ providerLabel, busy, detail, onConnect }: 
           {busy ? 'Connecting…' : 'Pull in Watch & phone stats'}
         </Text>
         <Text style={styles.body}>
-          {detail ?? 'One tap opens the system permission sheet. Steps, energy, sleep, and workouts stay on this device.'}
+          {detail ?? 'Steps, energy, sleep and workouts, kept on this device.'}
         </Text>
         <View style={styles.cta}>
           <Text style={[styles.ctaText, { color: theme.primary }]}>
@@ -37,7 +39,7 @@ export function ConnectHealthBanner({ providerLabel, busy, detail, onConnect }: 
         </View>
       </View>
       <View style={styles.media}>
-        <LivingPhoto source={photos.watch} style={StyleSheet.absoluteFill} intensity={0.8} />
+        <LivingPhoto source={pairedPhotos.stage_connect[athleteSex(profile?.sex)]} style={StyleSheet.absoluteFill} intensity={0.8} />
       </View>
     </PressScale>
   );
@@ -45,7 +47,7 @@ export function ConnectHealthBanner({ providerLabel, busy, detail, onConnect }: 
 
 const styles = StyleSheet.create({
   wrap: {
-    height: 196,
+    minHeight: 208,
     borderRadius: 32,
     overflow: 'hidden',
     marginBottom: 14,

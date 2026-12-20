@@ -2,7 +2,6 @@ import { exerciseById, programById } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
-import { getActiveSession, startSession } from '@/src/data/db';
 import { todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
 import { HeroCard } from '@/src/ui/HeroCard';
@@ -11,7 +10,7 @@ import { StaggerItem } from '@/src/ui/motion';
 import { programStill } from '@/src/ui/photos';
 import { useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
-import { ExercisePreviewCard, openSession } from '@/src/ui/workout';
+import { ExercisePreviewCard, startWorkout } from '@/src/ui/workout';
 
 export default function ProgramDetail() {
   const theme = useTheme();
@@ -21,9 +20,7 @@ export default function ProgramDetail() {
 
   async function start() {
     if (!db || !account || !program || program.exerciseIds.length === 0) return;
-    const active = await getActiveSession(db, account.id);
-    const session = active ?? (await startSession(db, account.id, program.title, program.exerciseIds, todayISO()));
-    openSession(session.id);
+    await startWorkout(db, account.id, { label: program.title, exerciseIds: program.exerciseIds, localDate: todayISO() });
   }
 
   if (!program) {

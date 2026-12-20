@@ -16,6 +16,8 @@ import {
   leaveStage,
   type ChoiceOption,
 } from '@/src/ui/cinematic';
+import { foodNoteText, mealForNow } from '@/src/ui/food/foodText';
+import { foodPhotoKey } from '@/src/ui/food/foodPhoto';
 import { mealPhotoKey } from '@/src/ui/photos';
 import { UnitSwitch } from '@/src/units/UnitSwitch';
 import { useUnits } from '@/src/units/useUnits';
@@ -35,7 +37,7 @@ export default function FoodServing() {
   const ounces = massUnit === 'oz';
   const [food, setFood] = useState<FoodRow | null>(null);
   const [grams, setGrams] = useState<number | null>(100);
-  const [meal, setMeal] = useState<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>('Breakfast');
+  const [meal, setMeal] = useState<'Breakfast' | 'Lunch' | 'Dinner' | 'Snack'>(() => mealForNow());
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,7 +46,7 @@ export default function FoodServing() {
 
   const amount = grams ?? 0;
   const nutrients = food && amount > 0 ? nutrientsForGrams(food.per100g, amount) : null;
-  const photo = food ? mealPhotoKey(food.name) : 'meal_bowl';
+  const photo = food ? (foodPhotoKey(food.name) ?? mealPhotoKey(food.name)) : 'meal_bowl';
 
   async function save() {
     if (!db || !account || !food || !nutrients || amount <= 0) {
@@ -121,7 +123,7 @@ export default function FoodServing() {
           <MacroCell label="Fat" value={`${nutrients.fatG} g`} />
         </View>
       ) : null}
-      {food?.note ? <FinePrint>{food.note}</FinePrint> : null}
+      {food?.note ? <FinePrint>{foodNoteText(food.note)}</FinePrint> : null}
     </Stage>
   );
 }

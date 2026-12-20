@@ -139,6 +139,7 @@ export function useWaterTank(ml: number, goalMl: number, look: TankLook = cardTa
 
   const onTankLayout = useCallback((event: LayoutChangeEvent) => {
     const next = event.nativeEvent.layout;
+    if (!next.width || !next.height) return; // A hidden screen measures zero, and a wave cannot be drawn from that.
     setSize((prev) => (prev && prev.width === next.width && prev.height === next.height ? prev : { width: next.width, height: next.height }));
   }, []);
   const onBottleLayout = useCallback((event: LayoutChangeEvent) => {

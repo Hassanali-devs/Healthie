@@ -13,14 +13,18 @@ import Animated, {
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { LivingPhoto } from '../media';
 import { PressScale, StaggerItem, settleIn } from '../motion';
-import { photos, type PhotoKey } from '../photos';
+import { stillSource, type AthleteSex, type StillKey } from '../photos';
 import { useTheme } from '../theme';
 import { useStageMetrics } from './metrics';
 
 type Glyph = (color: string) => ReactNode;
 
 export type ChoiceOption<T extends string> = { value: T; label: string; detail?: string; glyph?: Glyph };
-export type PosterOption<T extends string> = ChoiceOption<T> & { photo: PhotoKey };
+export type PhotoListOption<T extends string> = ChoiceOption<T> & { photo?: StillKey };
+
+/** Solid row surface; the photo fades into this exact colour. */
+const ROW_SURFACE = '#141414';
+const ROW_PHOTO_WIDTH = 138;
 
 /** Choices hold back until the headline has landed, then rise in one after another. */
 const CHOICE_DELAY = 240;
@@ -200,16 +204,15 @@ function Numeral({ size, on, label, onPress, children }: { size: number; on: boo
   );
 }
 
-function PosterShade() {
+/** Melts the photo's left edge into the row, so the words always sit on a plain surface. */
+function RowShade() {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
     <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFill}>
       <Defs>
-        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset={0} stopColor="#000000" stopOpacity={0.38} />
-          <Stop offset={0.32} stopColor="#000000" stopOpacity={0.04} />
-          <Stop offset={0.6} stopColor="#000000" stopOpacity={0.42} />
-          <Stop offset={1} stopColor="#000000" stopOpacity={0.9} />
+        <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0">
+          <Stop offset={0} stopColor={ROW_SURFACE} stopOpacity={1} />
+          <Stop offset={0.42} stopColor={ROW_SURFACE} stopOpacity={0} />
         </LinearGradient>
       </Defs>
       <Rect x={0} y={0} width="100%" height="100%" fill={`url(#${id})`} />
@@ -217,75 +220,53 @@ function PosterShade() {
   );
 }
 
-/** Photo posters — the choice itself is a frame from the story. */
-export function PosterChoice<T extends string>({
+/**
+ * Photo rows for one or many picks: every row is the same height, the words sit on a plain surface
+ * and the photo stays clear at the trailing edge. An option without a photo is a slim text row.
+ */
+export function PhotoListChoice<T extends string>({
   options,
   value,
   onChange,
   multiple,
+  sex,
   label,
 }: {
-  options: PosterOption<T>[];
+  options: PhotoListOption<T>[];
   value: T | T[] | null;
   onChange: (value: T) => void;
   multiple?: boolean;
+  sex?: AthleteSex | null;
   label: string;
 }) {
-  const { posterHeight } = useStageMetrics();
-  const dense = options.length >= 6;
-  const height = dense ? Math.round(posterHeight * 0.9) : posterHeight;
   const isOn = (option: T) => (Array.isArray(value) ? value.includes(option) : value === option);
-  const anyOn = Array.isArray(value) ? value.length > 0 : value !== null;
   return (
-    <View accessibilityRole={multiple ? undefined : 'radiogroup'} accessibilityLabel={label} style={styles.posters}>
-      {options.map((option, index) => {
-        const on = isOn(option.value);
-        return (
-          <StaggerItem key={option.value} index={index} delay={CHOICE_DELAY} style={styles.posterShell}>
-            <Poster
-              option={option}
-              index={index}
-              on={on}
-              hushed={!multiple && anyOn && !on}
-              multiple={!!multiple}
-              height={height}
-              onPress={() => onChange(option.value)}
-            />
-          </StaggerItem>
-        );
-      })}
+    <View accessibilityRole={multiple ? undefined : 'radiogroup'} accessibilityLabel={label} style={styles.photoList}>
+      {options.map((option, index) => (
+        <StaggerItem key={option.value} index={index} delay={CHOICE_DELAY}>
+          <PhotoRow option={option} on={isOn(option.value)} multiple={!!multiple} sex={sex} onPress={() => onChange(option.value)} />
+        </StaggerItem>
+      ))}
     </View>
   );
 }
 
-function Poster<T extends string>({
+function PhotoRow<T extends string>({
   option,
-  index,
   on,
-  hushed,
   multiple,
-  height,
+  sex,
   onPress,
 }: {
-  option: PosterOption<T>;
-  index: number;
+  option: PhotoListOption<T>;
   on: boolean;
-  /** Single-choice focus pull: the frames that weren't picked fall back into shadow. */
-  hushed: boolean;
   multiple: boolean;
-  height: number;
+  sex?: AthleteSex | null;
   onPress: () => void;
 }) {
   const theme = useTheme();
   const lit = useLit(on);
-  const hush = useLit(hushed);
-
-  // Brighten the still instead of scaling it — scale > 1 pixelates photos on iOS.
-  const pushIn = useAnimatedStyle(() => ({ opacity: 0.92 + lit.value * 0.08 }));
-  const veil = useAnimatedStyle(() => ({ opacity: 0.18 * (1 - lit.value) + hush.value * 0.4 }));
   const ring = useAnimatedStyle(() => ({ opacity: lit.value }));
-  const underline = useAnimatedStyle(() => ({ opacity: lit.value, transform: [{ scaleX: lit.value }] }));
-
   return (
     <PressScale
       accessibilityRole={multiple ? 'checkbox' : 'radio'}
@@ -293,40 +274,27 @@ function Poster<T extends string>({
       accessibilityState={multiple ? { checked: on } : { selected: on, checked: on }}
       sense="select"
       onPress={onPress}
-      scaleTo={0.97}
-      style={[styles.posterLift, on ? styles.posterGlow : null, on ? { shadowColor: theme.primary } : null]}
+      scaleTo={0.98}
+      style={[styles.photoRow, option.photo ? null : styles.photoRowSlim]}
     >
-      <View style={[styles.poster, { minHeight: height }]}>
-        <Animated.View style={[styles.posterPhoto, pushIn]}>
-          <LivingPhoto source={photos[option.photo]} motion="none" style={styles.posterPhoto} />
-        </Animated.View>
-        <Animated.View style={[styles.posterPhoto, styles.veil, veil]} />
-        <PosterShade />
-        <View style={styles.posterInner}>
-          <View style={styles.posterTop}>
-            {option.glyph ? (
-              <View style={[styles.posterGlyph, on ? { borderColor: theme.primary, backgroundColor: 'rgba(8,8,8,0.72)' } : null]}>
-                {option.glyph(on ? theme.primary : '#FFFFFF')}
-              </View>
-            ) : (
-              <View />
-            )}
-            <Tick on={on} square={multiple} />
-          </View>
-          <View>
-            <Text numberOfLines={2} style={styles.posterLabel}>
-              {option.label}
-            </Text>
-            <Animated.View style={[styles.posterRule, { backgroundColor: theme.primary }, underline]} />
-            {option.detail ? (
-              <Text numberOfLines={2} style={styles.posterDetail}>
-                {option.detail}
-              </Text>
-            ) : null}
-          </View>
+      {option.photo ? (
+        <View style={styles.photoRowStill}>
+          <LivingPhoto source={stillSource(option.photo, sex)} motion="none" style={StyleSheet.absoluteFill} />
+          <RowShade />
         </View>
-        <Animated.View pointerEvents="none" style={[styles.posterPhoto, styles.posterRing, { borderColor: theme.primary }, ring]} />
+      ) : null}
+      <Tick on={on} square={multiple} />
+      <View style={[styles.photoRowText, option.photo ? styles.photoRowTextClear : null]}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.photoRowLabel}>
+          {option.label}
+        </Text>
+        {option.detail ? (
+          <Text numberOfLines={2} style={styles.photoRowDetail}>
+            {option.detail}
+          </Text>
+        ) : null}
       </View>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.photoRowRing, { borderColor: theme.primary }, ring]} />
     </PressScale>
   );
 }
@@ -451,48 +419,27 @@ const styles = StyleSheet.create({
   numeralText: { fontWeight: '800', fontVariant: ['tabular-nums'] },
   numeralBar: { height: 3, borderRadius: 2, alignSelf: 'stretch', marginTop: 6, marginHorizontal: 6 },
   caption: { color: 'rgba(255,255,255,0.55)', fontSize: 13, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', textAlign: 'center', marginTop: 12 },
-  posters: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  posterShell: { flexGrow: 1, flexBasis: '46%', maxWidth: '48.5%' },
-  posterLift: {
-    borderRadius: 24,
-    ...Platform.select({
-      ios: { shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 8 } },
-      android: { elevation: 8 },
-      default: { boxShadow: '0 10px 28px rgba(0,0,0,0.45)' } as object,
-    }),
-  },
-  posterGlow: {
-    ...Platform.select({
-      ios: { shadowOpacity: 0.55, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
-      android: { elevation: 10 },
-      default: { boxShadow: '0 8px 30px rgba(199,255,50,0.3)' } as object,
-    }),
-  },
-  poster: {
-    borderRadius: 24,
-    overflow: 'hidden',
-    backgroundColor: '#101010',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.18)',
-  },
-  posterPhoto: { ...StyleSheet.absoluteFill },
-  veil: { backgroundColor: '#000000' },
-  posterRing: { borderRadius: 24, borderWidth: 2 },
-  posterInner: { flex: 1, padding: 13, gap: 10, justifyContent: 'space-between' },
-  posterTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  posterGlyph: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  photoList: { gap: 10 },
+  photoRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    gap: 14,
+    height: 80,
+    paddingLeft: 16,
+    borderRadius: 22,
+    overflow: 'hidden',
+    backgroundColor: ROW_SURFACE,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.24)',
+    borderColor: 'rgba(255,255,255,0.16)',
   },
-  posterLabel: { color: '#FFFFFF', fontSize: 16.5, fontWeight: '800', letterSpacing: -0.35, lineHeight: 20 },
-  posterRule: { width: 26, height: 2, borderRadius: 1, marginTop: 6, transformOrigin: 'left' },
-  posterDetail: { color: 'rgba(255,255,255,0.82)', fontSize: 12.5, lineHeight: 16, marginTop: 5 },
+  photoRowSlim: { height: 62 },
+  photoRowStill: { position: 'absolute', top: 0, right: 0, bottom: 0, width: ROW_PHOTO_WIDTH },
+  photoRowText: { flex: 1, minWidth: 0, paddingRight: 16 },
+  // The shade covers the photo's first stretch, so text may run a little way into it.
+  photoRowTextClear: { paddingRight: ROW_PHOTO_WIDTH - 24 },
+  photoRowLabel: { color: '#FFFFFF', fontSize: 17, lineHeight: 21, fontWeight: '800', letterSpacing: -0.35 },
+  photoRowDetail: { color: 'rgba(255,255,255,0.66)', fontSize: 13, lineHeight: 17, marginTop: 3 },
+  photoRowRing: { borderRadius: 22, borderWidth: 2 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   tag: {
     minHeight: 46,

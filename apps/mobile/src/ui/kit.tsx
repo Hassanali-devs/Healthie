@@ -2,6 +2,8 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -58,7 +60,7 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const { width } = useResponsive();
   return (
-    <View style={[styles.fill, { backgroundColor: theme.background, width: '100%' }]}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.fill, { backgroundColor: theme.background, width: '100%' }]}>
       <ScrollView
         style={{ flex: 1, width: '100%' }}
         contentContainerStyle={{
@@ -70,6 +72,7 @@ export function Screen({
           minWidth: width,
         }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
         showsVerticalScrollIndicator={false}
       >
         <ResponsiveShell>{children}</ResponsiveShell>
@@ -79,7 +82,7 @@ export function Screen({
           {footer}
         </ResponsiveShell>
       ) : null}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -464,6 +467,7 @@ export function Icon({
     | 'bolt'
     | 'clock'
     | 'explore'
+    | 'search'
     | 'profile'
     | 'camera'
     | 'gallery'
@@ -525,7 +529,8 @@ export function Icon({
       </Svg>
     );
   }
-  if (name === 'fuel') return <Svg {...common}><Path d="M12 21s-7-4.4-7-10a7 7 0 0 1 14 0c0 5.6-7 10-7 10z" /></Svg>;
+  if (name === 'fuel') return <Svg {...common}><Path d="M4 3v6a3 3 0 0 0 6 0V3M7 3v18M19 14V3c-2.6.6-4 3-4 6v5zM19 14v7" /></Svg>;
+  if (name === 'search') return <Svg {...common}><Path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.3 15.3 20 20" /></Svg>;
   if (name === 'progress') return <Svg {...common}><Path d="M4 19V5m0 14h16M7 15l4-5 3 2 5-7" /></Svg>;
   if (name === 'bell') return <Svg {...common}><Path d="M6 16h12l-1.5-2V9a4.5 4.5 0 0 0-9 0v5zM10 18a2 2 0 0 0 4 0" /></Svg>;
   if (name === 'bolt') return <Svg {...common}><Path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /></Svg>;

@@ -6,6 +6,7 @@ import { getCurrentDietPlan, groceryChecks, setGroceryCheck } from '@/src/data/d
 import { useApp } from '@/src/state/app';
 import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { Card, Note, Screen, StackHeader, Title } from '@/src/ui/kit';
+import { CheckLine } from '@/src/ui/CheckLine';
 import { PressScale } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
 
@@ -42,7 +43,7 @@ export default function Groceries() {
   return (
     <Screen>
       <StackHeader title="Groceries" />
-      <Title subtitle={fromPlan ? 'From your accepted diet plan' : 'Allergen-filtered recipe ideas'}>List</Title>
+      <Title subtitle={fromPlan ? 'From your accepted diet plan' : 'Allergen-filtered recipe ideas'}>Shopping list</Title>
       {!fromPlan ? (
         <Note
           title="No diet plan yet"
@@ -63,9 +64,12 @@ export default function Groceries() {
           }}
         >
           <Card>
-            <Text style={{ color: theme.ink }}>
-              {checks[item.foodId] ? '●' : '○'} {item.name} · {formatFoodMass(item.grams, unitsOf(profile).massUnit)}
-            </Text>
+            <CheckLine
+              checked={!!checks[item.foodId]}
+              strike
+              label={item.name}
+              detail={formatFoodMass(item.grams, unitsOf(profile).massUnit)}
+            />
           </Card>
         </PressScale>
       ))}

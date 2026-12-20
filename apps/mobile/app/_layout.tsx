@@ -4,7 +4,9 @@ import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { BrandLaunchProvider } from '@/src/brand';
 import '@/src/run/location';
+import { CelebrationHost } from '@/src/gamification/CelebrationHost';
 import { AppProvider } from '@/src/state/app';
+import { DialogHost } from '@/src/ui/dialog';
 import { filmScreenOptions, stackScreenOptions } from '@/src/ui/stackOptions';
 import { startRunVoice } from '@/src/voice/runVoice';
 
@@ -32,6 +34,8 @@ function RootNavigation() {
         <Stack.Screen name="(auth)" options={filmScreenOptions} />
         <Stack.Screen name="(onboarding)" options={filmScreenOptions} />
       </Stack>
+      <CelebrationHost />
+      <DialogHost />
     </>
   );
 }

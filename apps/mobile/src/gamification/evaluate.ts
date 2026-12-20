@@ -1,3 +1,4 @@
+import { announceUnlocked } from './signal';
 import type * as SQLite from 'expo-sqlite';
 import type { AchievementId } from '../brand';
 import { achievementCatalog } from '../brand';
@@ -83,6 +84,7 @@ export async function refreshGamification(db: Db, userId: string): Promise<Refre
   if (newlyUnlocked.length > 0) {
     const { notifyUnlocks } = await import('./notify');
     void notifyUnlocks(newlyUnlocked);
+    announceUnlocked();
     try {
       const { pushGamification } = await import('../data/cloudSync');
       void pushGamification(db, userId);

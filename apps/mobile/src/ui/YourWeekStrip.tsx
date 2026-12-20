@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,10 +10,10 @@ import {
   type LayoutChangeEvent,
   type ScrollViewInstance,
 } from 'react-native';
-import { todayISO } from '@/src/data/dates';
+import { todayISO, weekdayIndex } from '@/src/data/dates';
 import { PressScale } from '@/src/ui/motion';
 
-const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const PAST_WEEKS = 4;
 const FUTURE_WEEKS = 1;
 
@@ -32,20 +33,13 @@ function addDaysISO(iso: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-function sundayOfWeekContaining(iso: string): string {
-  const [year, month, day] = iso.split('-').map(Number);
-  const utc = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));
-  utc.setUTCDate(utc.getUTCDate() - utc.getUTCDay());
-  return utc.toISOString().slice(0, 10);
-}
-
 function buildWeeks(anchorToday: string, completedDates: ReadonlySet<string>): WeekDayItem[][] {
-  const currentSunday = sundayOfWeekContaining(anchorToday);
-  const firstSunday = addDaysISO(currentSunday, -PAST_WEEKS * 7);
+  const currentMonday = addDaysISO(anchorToday, -weekdayIndex(anchorToday));
+  const firstMonday = addDaysISO(currentMonday, -PAST_WEEKS * 7);
   const weekCount = PAST_WEEKS + 1 + FUTURE_WEEKS;
 
   return Array.from({ length: weekCount }, (_, weekIndex) => {
-    const weekStart = addDaysISO(firstSunday, weekIndex * 7);
+    const weekStart = addDaysISO(firstMonday, weekIndex * 7);
     return DAY_LABELS.map((label, dayIndex) => {
       const iso = addDaysISO(weekStart, dayIndex);
       return {
@@ -91,6 +85,11 @@ export function YourWeekStrip({ selectedDate, onSelectDate, completedDates }: Pr
     const width = Math.round(event.nativeEvent.layout.width);
     if (width > 0 && width !== pageWidth) setPageWidth(width);
   }, [pageWidth]);
+
+  // Browsers ignore contentOffset, and opened the strip four weeks back.
+  useEffect(() => {
+    if (Platform.OS === 'web' && pageWidth) scroller.current?.scrollTo({ x: currentWeekIndex * pageWidth, animated: false });
+  }, [pageWidth, currentWeekIndex]);
 
   const onMomentumEnd = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {

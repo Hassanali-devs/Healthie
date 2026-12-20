@@ -332,7 +332,7 @@ export default function ActiveWorkout() {
 
   return (
     <View style={styles.root}>
-      {block ? <Backdrop full photo={blockPhoto(block)} video={video} playing={focused && phase !== 'done'} /> : null}
+      {block ? <Backdrop full photo={blockPhoto(block)} sex={profile?.sex} video={video} playing={focused && phase !== 'done'} /> : null}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dim, dimStyle]} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
         <View style={{ paddingTop: insets.top + 6, paddingHorizontal: gutter }}>
@@ -529,7 +529,7 @@ export default function ActiveWorkout() {
               </>
             ) : null}
             {session && phase === 'done' ? <StageCTA id="summary" label="Review summary" onPress={finish} /> : null}
-            {session === null ? <StageCTA id="missing" label="Back to Train" tone="skip" onPress={() => router.replace('/(tabs)/train')} /> : null}
+            {session === null ? <StageCTA id="missing" label="Back to your plan" tone="skip" onPress={() => router.replace('/(tabs)/train')} /> : null}
           </View>
         </View>
       </KeyboardAvoidingView>

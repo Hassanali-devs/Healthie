@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { composeClips, distanceClips, durationClips, numberClips, paceClips } from './compose';
+import { composeClips, distanceClips, durationClips, numberClips, paceClips, secondsClips } from './compose';
+import { RUN_TYPES } from '../run/workouts/catalog';
+import { buildWorkout } from '../run/workouts/engine';
 import { remember, type History, type VoiceContext, type VoiceEvent } from './lines';
 import { ALL_CLIPS, EVENTS, POOLS, VOICE_PACKS, hasClip } from './pack/spec';
 
@@ -67,6 +69,35 @@ describe('composeClips', () => {
       seen.push(line!.used[0]!.id);
     }
     expect(new Set(seen).size).toBe(pool.length);
+  });
+});
+
+describe('guided runs', () => {
+  it('has a matching line for every phase of every run', () => {
+    for (const type of RUN_TYPES) {
+      for (const phase of buildWorkout(type, 'standard', { easyKmh: 8.7 }).phases) {
+        const line = composeClips(
+          'runPhase',
+          {
+            flags: [`phase:${phase.cue}`, ...(phase.brief ? (['brief'] as const) : [])],
+            vars: { phaseSec: phase.seconds, beltSpeed: phase.kmh, beltIncline: phase.inclinePct },
+          },
+          {},
+          { hype: false },
+        );
+        const template = POOLS.runPhase.find((item) => item.id === line!.clips[0]);
+        expect(template?.if, `${type.id}: ${phase.label}`).toContain(`phase:${phase.cue}`);
+        if (phase.brief) expect(line!.clips).toHaveLength(1);
+        for (const clip of line!.clips) expect(hasClip(clip), clip).toBe(true);
+      }
+    }
+    expect(composeClips('runWorkoutDone', {}, {}, { hype: false })).not.toBeNull();
+  });
+
+  it('speaks phase lengths', () => {
+    expect(secondsClips(45)).toEqual(['n.45', 'w.seconds']);
+    expect(secondsClips(240)).toEqual(['n.4', 'w.minutes']);
+    expect(secondsClips(90)).toEqual(['n.1', 'w.minute', 'n.30', 'w.seconds']);
   });
 });
 

@@ -17,6 +17,7 @@ import { hasRequestedHealthAccess, runHealthSync } from '@/src/health/sync';
 import { useConnectHealth } from '@/src/health/useConnectHealth';
 import { useApp } from '@/src/state/app';
 import { displayGlucose, glucoseUnitLabel, unitsOf, type DistanceUnit, type GlucoseUnit } from '@/src/units/prefs';
+import { FillSvg } from '@/src/ui/FillSvg';
 import { Icon, Screen } from '@/src/ui/kit';
 import { PressScale } from '@/src/ui/motion';
 import {
@@ -780,7 +781,7 @@ export default function Activity() {
           <Pressable accessibilityRole="button" accessibilityLabel="Close details" onPress={() => setDetail(null)} style={StyleSheet.absoluteFill} />
           {detail && detailCopy && detailTone ? (
             <View accessibilityViewIsModal style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 4 }]}>
-              <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <FillSvg>
                 <Defs>
                   <RadialGradient id="sheetGlow" cx="0.15" cy="0" rx="0.8" ry="0.6">
                     <Stop offset="0" stopColor={detailTone.color} stopOpacity={0.16} />
@@ -788,7 +789,7 @@ export default function Activity() {
                   </RadialGradient>
                 </Defs>
                 <Rect x="0" y="0" width="100%" height="100%" fill="url(#sheetGlow)" />
-              </Svg>
+              </FillSvg>
               <View style={styles.sheetHandle} />
               <View style={styles.sheetHead}>
                 <MetricGlyph tone={METRIC_TONE[detail.metric]} size={36} />

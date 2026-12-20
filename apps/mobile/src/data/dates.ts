@@ -56,3 +56,13 @@ export function formatClock(totalSeconds: number): string {
   const rest = seconds % 60;
   return `${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
 }
+
+function dayMonth(iso: string): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  return new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+/** "2026-12-14_2026-12-20" → "14 Dec – 20 Dec", on its own or inside a sentence. */
+export function readableWeekKeys(text: string): string {
+  return text.replace(/(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})/g, (_, from: string, to: string) => `${dayMonth(from)} – ${dayMonth(to)}`);
+}

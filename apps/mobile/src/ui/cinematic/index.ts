@@ -1,10 +1,11 @@
 export { BigInput } from './BigInput';
 export { Beat, useBeats, type BeatDirection } from './BeatPager';
 export { ChapterRail } from './ChapterRail';
-export { MarqueeChoice, NumeralChoice, PosterChoice, ScaleChoice, TagChoice, type ChoiceOption, type PosterOption } from './choices';
+export { MarqueeChoice, NumeralChoice, PhotoListChoice, ScaleChoice, TagChoice, type ChoiceOption, type PhotoListOption } from './choices';
 export { useStageMetrics } from './metrics';
 export { FinePrint, MirrorCopy } from './MirrorCopy';
 export { NumberDial } from './NumberDial';
+export { parseTyped, parseTypedClock, parseTypedFeetInches, parseTypedNumber, type TypedKind } from './typedNumber';
 export { OpeningStage } from './Opening';
 export { ReadingTiles, type Reading } from './ReadingTiles';
 export { RecentLog, type RecentEntry } from './RecentLog';

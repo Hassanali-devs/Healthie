@@ -8,6 +8,8 @@ export default defineConfig({
       'apps/mobile/src/gamification/**/*.test.ts',
       'apps/mobile/src/voice/**/*.test.ts',
       'apps/mobile/src/data/**/*.test.ts',
+      'apps/mobile/src/run/**/*.test.ts',
+      'apps/mobile/src/ui/**/*.test.ts',
     ],
     environment: 'node',
   },

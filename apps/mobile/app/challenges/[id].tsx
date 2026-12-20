@@ -15,6 +15,7 @@ import {
 } from '@/src/gamification';
 import { useApp } from '@/src/state/app';
 import { Button, Card, Screen, StackHeader } from '@/src/ui/kit';
+import { ProgressFill } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
 
 export default function ChallengeDetail() {
@@ -143,7 +144,7 @@ export default function ChallengeDetail() {
           {row?.progressLabel ?? `0 / ${def.target} ${def.unit}`}
         </Text>
         <View style={{ height: 10, borderRadius: 999, backgroundColor: theme.cardMuted, marginTop: 12, overflow: 'hidden' }}>
-          <View style={{ width: `${ratio * 100}%`, height: '100%', backgroundColor: theme.primary }} />
+          <ProgressFill ratio={ratio} color={theme.primary} height={10} />
         </View>
         <Text style={{ color: theme.muted, marginTop: 14, fontSize: 13, lineHeight: 18 }}>
           Finish this challenge to unlock the {def.rewardTitle} badge. Opt-in only — rest days count. No extreme targets or public rankings.

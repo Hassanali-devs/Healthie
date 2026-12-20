@@ -4,7 +4,7 @@ import { Image, Text, View } from 'react-native';
 import { listMilestoneViews, type MilestoneView } from '@/src/gamification';
 import { useApp } from '@/src/state/app';
 import { Card, Screen, StackHeader, Title } from '@/src/ui/kit';
-import { StaggerItem } from '@/src/ui/motion';
+import { ProgressFill, StaggerItem } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
 
 export default function MilestonesScreen() {
@@ -48,7 +48,7 @@ export default function MilestonesScreen() {
                       {row.reached ? 'Reached' : `${current} / ${row.count}`}
                     </Text>
                     <View style={{ height: 8, borderRadius: 999, backgroundColor: theme.cardMuted, marginTop: 10, overflow: 'hidden' }}>
-                      <View style={{ width: `${ratio * 100}%`, height: '100%', backgroundColor: theme.primary }} />
+                      <ProgressFill ratio={ratio} color={theme.primary} height={8} />
                     </View>
                     <Text style={{ color: theme.muted, marginTop: 8, fontSize: 12, lineHeight: 16 }}>{row.rule}</Text>
                   </View>

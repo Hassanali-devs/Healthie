@@ -6,9 +6,9 @@ import { searchFoodsMerged } from '@/src/data/foodSearchClient';
 import { useApp } from '@/src/state/app';
 import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { Stage, StageCTA, StageLink, leaveStage } from '@/src/ui/cinematic';
-import { LivingPhoto } from '@/src/ui/media';
+import { FoodThumb } from '@/src/ui/food/FoodThumb';
+import { foodSourceLabel } from '@/src/ui/food/foodText';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { mealPhoto } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
 
 export default function FoodSearch() {
@@ -29,6 +29,7 @@ export default function FoodSearch() {
 
   return (
     <Stage
+      quiet
       photo="protein_meal"
       chapters={[
         { id: 'capture', label: 'Capture' },
@@ -53,7 +54,7 @@ export default function FoodSearch() {
         value={query}
         onChangeText={setQuery}
         placeholder="Chicken, oats, yogurt…"
-        placeholderTextColor="rgba(255,255,255,0.35)"
+        placeholderTextColor="rgba(255,255,255,0.55)"
         selectionColor={theme.primary}
         cursorColor={theme.primary}
         autoFocus
@@ -74,13 +75,13 @@ export default function FoodSearch() {
               onPress={() => router.push(`/nutrition/food/${food.id}`)}
               style={styles.row}
             >
-              <LivingPhoto source={mealPhoto(food.name)} style={styles.still} intensity={0.3} />
+              <FoodThumb name={food.name} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.name} numberOfLines={1}>
                   {food.name}
                 </Text>
                 <Text style={styles.meta}>
-                  {food.per100g.kcal} kcal / {formatFoodMass(100, massUnit)} · {food.source}
+                  {food.per100g.kcal} kcal / {formatFoodMass(100, massUnit)} · {foodSourceLabel(food.source)}
                 </Text>
               </View>
               <View style={[styles.chevron, { backgroundColor: theme.primarySoft }]}>
@@ -98,9 +99,9 @@ const styles = StyleSheet.create({
   search: {
     minHeight: 56,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(16,18,18,0.92)',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.16)',
+    borderColor: 'rgba(255,255,255,0.28)',
     color: '#FFFFFF',
     paddingHorizontal: 18,
     fontSize: 17,
@@ -128,11 +129,10 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: 12,
     marginBottom: 10,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(22,24,24,0.9)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.1)',
   },
-  still: { width: 56, height: 56, borderRadius: 16, overflow: 'hidden' },
   name: { color: '#FFFFFF', fontWeight: '800', fontSize: 16, letterSpacing: -0.2 },
   meta: { color: 'rgba(255,255,255,0.55)', marginTop: 4, fontSize: 13, fontVariant: ['tabular-nums'] },
   chevron: {

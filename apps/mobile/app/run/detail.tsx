@@ -10,6 +10,8 @@ import { formatClockHms, formatDistance, formatElevationGain, formatPaceFor, for
 import { unitsOf } from '@/src/units/prefs';
 import { runTokens } from '@/src/run/tokens';
 import type { RunSessionDetail } from '@/src/run/types';
+import { EffortGraph } from '@/src/run/components/EffortGraph';
+import { resultLabel } from '@/src/run/workouts/engine';
 import { useApp } from '@/src/state/app';
 import { Screen } from '@/src/ui/kit';
 import { PressScale } from '@/src/ui/motion';
@@ -124,6 +126,13 @@ export default function RunDetail() {
         </View>
       ) : null}
 
+      {detail.workout ? (
+        <View style={[styles.workout, { backgroundColor: runTokens.colors.surface }]}>
+          <Text style={{ color: theme.ink, fontWeight: '800' }}>{resultLabel(detail.workout, detail.durationMs)}</Text>
+          <EffortGraph phases={detail.workout.phases} height={44} />
+        </View>
+      ) : null}
+
       <View style={styles.tabs}>
         {([
           { id: 'overview' as const, label: 'Overview' },
@@ -212,6 +221,7 @@ const styles = StyleSheet.create({
   },
   indoorEyebrow: { color: '#45C8EE', fontSize: 11, fontWeight: '900', letterSpacing: 1.4 },
   indoorBig: { fontSize: 30, fontWeight: '900', fontStyle: 'italic', marginTop: 4, fontVariant: ['tabular-nums'] },
+  workout: { borderRadius: 18, padding: 14, gap: 12, marginTop: 10 },
   replay: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
   replayBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   tabs: { flexDirection: 'row', gap: 8, marginVertical: 14 },

@@ -78,6 +78,7 @@ export default function BuildingPlan() {
   return (
     <Stage
       photo={intake.backdrop('building', story)}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}

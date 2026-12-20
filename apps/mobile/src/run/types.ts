@@ -1,3 +1,5 @@
+import type { RunTypeId, RunWorkout } from './workouts/types';
+
 export type RunGoalKind = 'open' | 'distance' | 'time';
 export type RunStatus = 'active' | 'paused' | 'finished' | 'discarded';
 export type RunSyncState = 'pending' | 'success' | 'failed' | 'skipped';
@@ -60,6 +62,10 @@ export type RunSession = {
   elevGainM: number;
   syncState: RunSyncState;
   title: string;
+  /** Guided run type; null for free and manual runs. */
+  runType: RunTypeId | null;
+  /** The guided phases as actually run (skips shorten a phase). */
+  workout: RunWorkout | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -78,6 +84,7 @@ export type RunSetupOptions = {
   indoor?: IndoorSetup | null;
   distanceUnit?: 'km' | 'mi';
   lengthUnit?: 'cm' | 'in';
+  workout?: RunWorkout | null;
 };
 
 export type RunPrefs = {
@@ -86,4 +93,6 @@ export type RunPrefs = {
   treadmillKmh: number;
   inclinePct: number;
   indoorSource: IndoorSource;
+  /** Easy jogging speed that guided treadmill runs scale from; null until chosen. */
+  easyKmh: number | null;
 };

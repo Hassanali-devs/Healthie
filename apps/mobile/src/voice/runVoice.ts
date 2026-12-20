@@ -1,4 +1,4 @@
-import { paceSecForUnit } from '@flex/fitness-engine';
+import { displaySpeed, paceSecForUnit } from '@flex/fitness-engine';
 import { useRunStore } from '../run/store';
 import { voiceCoach } from './coach';
 import type { VoiceFlag } from './lines';
@@ -18,6 +18,7 @@ type Tracker = {
   lastPaceCueAt: number;
   halfway: boolean;
   reached: boolean;
+  phaseIndex: number;
 };
 
 let tracker: Tracker | null = null;
@@ -38,6 +39,7 @@ function track(state: RunState, fresh: boolean): Tracker {
     lastPaceCueAt: state.durationMs,
     halfway: false,
     reached: false,
+    phaseIndex: state.phaseIndex,
   };
 }
 
@@ -54,6 +56,25 @@ function spokenPace(secPerKm: number | null | undefined, unit: 'km' | 'mi'): num
   return paceSecForUnit(secPerKm, unit);
 }
 
+/** "Uphill! Drive your knees. 45 seconds." plus the belt settings on a treadmill. */
+function cuePhase(state: RunState) {
+  const phase = state.workout?.phases[state.phaseIndex];
+  if (!phase) {
+    voiceCoach.cue('runWorkoutDone');
+    return;
+  }
+  const flags: VoiceFlag[] = [`phase:${phase.cue}`];
+  if (phase.brief) flags.push('brief');
+  const belt = state.indoorSource === 'treadmill';
+  voiceCoach.cue('runPhase', {
+    flags,
+    vars: {
+      phaseSec: phase.seconds,
+      ...(belt ? { beltSpeed: displaySpeed(phase.kmh, distanceUnit(state)), beltIncline: phase.inclinePct } : null),
+    },
+  });
+}
+
 function onChange(state: RunState, prev: RunState) {
   if (!state.runId) {
     if (prev.runId && prev.status !== 'finished') voiceCoach.stop();
@@ -67,7 +88,9 @@ function onChange(state: RunState, prev: RunState) {
     const fresh = state.durationMs < 3_000;
     tracker = track(state, fresh);
     const goal = goalOf(state);
-    if (fresh) {
+    if (fresh && state.workout) {
+      cuePhase(state);
+    } else if (fresh) {
       const flags: VoiceFlag[] = [];
       if (goal?.kind === 'distance') flags.push('goalDistance');
       if (goal?.kind === 'time') flags.push('goalTime');
@@ -98,6 +121,10 @@ function onChange(state: RunState, prev: RunState) {
   if (state.status !== 'active') return;
 
   const t = tracker;
+  if (state.workout && state.phaseIndex !== t.phaseIndex) {
+    t.phaseIndex = state.phaseIndex;
+    cuePhase(state);
+  }
   if (state.splitsCompleted > t.lastSplit) {
     const km = state.splitsCompleted;
     const kms = km - t.lastSplit;
@@ -143,7 +170,8 @@ function onChange(state: RunState, prev: RunState) {
   }
 
   const treadmill = state.kind === 'indoor' && state.indoorSource === 'treadmill';
-  if (!treadmill && t.lastSplit >= 1 && state.durationMs - t.lastPaceCueAt > PACE_CUE_MS) {
+  // Guided runs change pace on purpose; a "you're slowing" nudge would contradict the plan.
+  if (!treadmill && !state.workout && t.lastSplit >= 1 && state.durationMs - t.lastPaceCueAt > PACE_CUE_MS) {
     const now = state.currentPaceSecPerKm;
     const avg = state.avgPaceSecPerKm;
     if (now && avg) {

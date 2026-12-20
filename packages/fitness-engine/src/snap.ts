@@ -141,15 +141,15 @@ export function estimateSugarSaltPer100g(
     sugarG = Math.max(sugarG, Math.min(Math.max(carbsG, 8), 16));
   } else if (/yogurt|yoghurt|ketchup|bbq|barbecue|sweet chili|teriyaki|chutney/.test(n)) {
     sugarG = Math.max(sugarG, 6);
-  } else if (/rice|chicken|fish|egg|spinach|salad|cucumber|tomato|broccoli|oil|ghee|butter|water/.test(n)) {
+  } else if (/rice|chicken|fish|egg|spinach|salad|cucumber|tomato|broccoli|\boil\b|ghee|butter|\bwater\b/.test(n)) {
     sugarG = Math.min(sugarG, 1);
   }
 
-  if (/table salt|soy sauce|pickle|chips|crisp|instant noodle|ramen|sausage|bacon|ham|salami|pepperoni|canned|bouillon|stock cube|seasoning/.test(n)) {
+  if (/table salt|soy sauce|pickle|chips|crisp|instant noodle|ramen|sausage|bacon|\bham\b|salami|pepperoni|canned|bouillon|stock cube|seasoning/.test(n)) {
     saltG = 1.8;
   } else if (/curry|dal|daal|stew|soup|sauce|gravy|pizza|burger|fries|cheese|processed|ketchup/.test(n)) {
     saltG = 0.85;
-  } else if (/oil|ghee|butter|water|plain rice|cucumber|tomato|spinach|salad|broccoli|fruit|banana|berry/.test(n)) {
+  } else if (/\boil\b|ghee|butter|\bwater\b|plain rice|cucumber|tomato|spinach|salad|broccoli|fruit|banana|berry/.test(n)) {
     saltG = 0.05;
   } else if (/chicken|turkey|fish|salmon|egg|beef|lamb|meat|tofu|paneer/.test(n)) {
     saltG = 0.2;
@@ -306,43 +306,41 @@ export function stabilizePortionGrams(item: SnapItemDraft): {
 
 type PortionBand = { min: number; max: number; typical: number; step: number };
 
+/** Whole words only: "boiled" is not oil, "veggie" is not egg, "steak" is not tea. Plurals count. */
+function words(list: string): RegExp {
+  return new RegExp(`\\b(${list})(s|es)?\\b`);
+}
+
+const FAT = words('oil|ghee|butter|mayo|mayonnaise|dressing|cream');
+const NUTS = words('nut|peanut|walnut|hazelnut|pistachio|almond|cashew|pecan|seed|trail mix');
+const BREAD = words('roti|chapati|paratha|tortilla|wrap|bread|flatbread|toast|naan|pita');
+const RICE = words('rice|biryani|pilaf|pulao|quinoa|couscous');
+const PASTA = words('pasta|noodle|macaroni|spaghetti');
+const STEW = words('dal|daal|curry|curries|stew|soup|sambar|rasam|kadhi');
+const EGG = words('egg|omelette|omelet');
+const MEAT = words('chicken|turkey|beef|lamb|mutton|fish|salmon|tuna|shrimp|prawn|paneer|tofu|steak|meat|meatball|kebab');
+const YOGURT = words('yogurt|yoghurt|raita|curd');
+const VEG = words('salad|spinach|lettuce|cucumber|tomato|vegetable|veg|veggie|broccoli|cabbage|greens');
+const DRINK = words('juice|smoothie|milk|milkshake|shake|soda|coffee|tea|chai|drink|water|latte|lassi');
+const POTATO = words('fries|chip|potato');
+
 function portionBandForName(name: string): PortionBand {
-  if (/oil|ghee|butter|mayo|dressing|cream\b/.test(name)) {
-    return { min: 5, max: 40, typical: 10, step: 5 };
-  }
-  if (/nut|almond|cashew|peanut|seed|trail mix/.test(name)) {
-    return { min: 10, max: 80, typical: 30, step: 5 };
-  }
-  if (/egg/.test(name)) {
-    return { min: 40, max: 150, typical: 50, step: 10 };
-  }
-  if (/roti|chapati|tortilla|wrap|bread|toast|naan|pita/.test(name)) {
-    return { min: 30, max: 160, typical: 50, step: 10 };
-  }
-  if (/rice|biryani|pilaf|pulao|quinoa|couscous/.test(name)) {
-    return { min: 80, max: 350, typical: 180, step: 10 };
-  }
-  if (/pasta|noodle|macaroni|spaghetti/.test(name)) {
-    return { min: 100, max: 350, typical: 180, step: 10 };
-  }
-  if (/dal|daal|curry|stew|soup|sambar|rasam|kadhi/.test(name)) {
-    return { min: 120, max: 400, typical: 240, step: 10 };
-  }
-  if (/chicken|turkey|beef|lamb|mutton|fish|salmon|tuna|shrimp|paneer|tofu|steak|meat/.test(name)) {
-    return { min: 60, max: 280, typical: 140, step: 10 };
-  }
-  if (/yogurt|yoghurt|raita|curd/.test(name)) {
-    return { min: 60, max: 250, typical: 120, step: 10 };
-  }
-  if (/salad|spinach|lettuce|cucumber|tomato|vegetable|veg |broccoli|cabbage|greens/.test(name)) {
-    return { min: 40, max: 250, typical: 100, step: 10 };
-  }
-  if (/juice|smoothie|milk|shake|soda|coffee|tea|drink|water|latte/.test(name)) {
-    return { min: 120, max: 500, typical: 250, step: 10 };
-  }
-  if (/fries|chips|potato/.test(name)) {
-    return { min: 50, max: 250, typical: 120, step: 10 };
-  }
+  // The food itself, without "(…)", "with butter" or "in oil".
+  const food = name.replace(/\(.*?\)/g, ' ').split(/,| with | and | in | on /)[0]!.trim();
+  const isFat = FAT.test(food.split(' ').pop()!) && !/\bice cream\b/.test(food);
+  if (isFat && !NUTS.test(food)) return { min: 5, max: 40, typical: 10, step: 5 };
+  if (NUTS.test(food)) return { min: 10, max: 80, typical: 30, step: 5 };
+  if (BREAD.test(name)) return { min: 30, max: 160, typical: 50, step: 10 };
+  if (RICE.test(name)) return { min: 80, max: 350, typical: 180, step: 10 };
+  if (PASTA.test(name)) return { min: 100, max: 350, typical: 180, step: 10 };
+  if (STEW.test(name)) return { min: 120, max: 400, typical: 240, step: 10 };
+  // One egg is about 50 g, and a plate holds one to five.
+  if (EGG.test(name)) return { min: 40, max: 300, typical: 100, step: 10 };
+  if (MEAT.test(name)) return { min: 60, max: 280, typical: 140, step: 10 };
+  if (YOGURT.test(name)) return { min: 60, max: 250, typical: 120, step: 10 };
+  if (VEG.test(name)) return { min: 40, max: 250, typical: 100, step: 10 };
+  if (DRINK.test(name)) return { min: 120, max: 500, typical: 250, step: 10 };
+  if (POTATO.test(name)) return { min: 50, max: 250, typical: 120, step: 10 };
   return { min: 30, max: 450, typical: 150, step: 10 };
 }
 
@@ -482,7 +480,7 @@ export function decideSnapVerdict(input: SnapEngineInput): SnapVerdict {
   reasons.push(...sugarSalt.map((note) => note.message), ...cFlags, ...eFlags);
 
   const diet = (input.profile?.dietPattern ?? '').toLowerCase();
-  if (diet.includes('vegan') && /chicken|beef|fish|salmon|egg|yogurt|dairy|meat/i.test(input.title + items.map((i) => i.name).join(' '))) {
+  if (diet.includes('vegan') && /\b(chicken|beef|fish|salmon|eggs?|omelette|yogurt|dairy|meat)\b/i.test([input.title, ...items.map((i) => i.name)].join(' '))) {
     reasons.push('This looks non-vegan relative to your diet pattern.');
     return { rating: 'caution', headline: 'May not match your diet pattern', reasons: reasons.slice(0, 6) };
   }
@@ -585,6 +583,11 @@ function withSugarSaltRemark(
   return `${remark.slice(0, budget)} ${extra}`.trim().slice(0, 600);
 }
 
+/** The model answers "boiled eggs"; a diary entry starts with a capital. */
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** Pure engine: sanitize items, compute range, verdict, auto-log policy. */
 export function refineSnap(input: SnapEngineInput, autoLogEnabled = true): SnapEngineOutput {
   if (input.kind === 'not_food') {
@@ -603,7 +606,7 @@ export function refineSnap(input: SnapEngineInput, autoLogEnabled = true): SnapE
     };
   }
 
-  const items = input.items.map((item) => sanitizeItemNutrition(item)).slice(0, 12);
+  const items = input.items.map((item) => sanitizeItemNutrition({ ...item, name: capitalize(item.name) })).slice(0, 12);
   const confidence = stabilizeSnapConfidence(input.confidence, items);
   const allergensLikely = [...new Set((input.allergensLikely ?? []).map((a) => a.trim()).filter(Boolean))].slice(0, 12);
   const totals = sumSnapNutrients(items);
@@ -638,7 +641,7 @@ export function refineSnap(input: SnapEngineInput, autoLogEnabled = true): SnapE
 
   return {
     kind: input.kind,
-    title: (input.title || 'Snap').slice(0, 160),
+    title: capitalize(input.title || 'Snap').slice(0, 160),
     confidence,
     items,
     kcalRange: kcalRangeForItems(items, confidence),

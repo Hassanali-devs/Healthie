@@ -32,6 +32,7 @@ export function LivingPhoto({
   style,
   intensity = 1,
   focus = 'center',
+  focusY,
   delay = 0,
   drift = 1,
   /** One-shot direction. `none` keeps the frame locked (grids, thumbs, dense strips). */
@@ -43,6 +44,8 @@ export function LivingPhoto({
   intensity?: number;
   /** `top` pins the still's top edge and drifts down from it, so full-length portraits keep their heads. */
   focus?: 'center' | 'top';
+  /** For a 3:4 still in a shorter frame: which part stays in view, from 0 (top) to 1 (bottom). See `stillFocus`. */
+  focusY?: number;
   /** Staggers starts so neighboring frames don't move in lockstep. */
   delay?: number;
   /** Which way the frame pans. */
@@ -81,7 +84,7 @@ export function LivingPhoto({
   return (
     <View style={[styles.clip, style]}>
       <Animated.View style={[StyleSheet.absoluteFill, focus === 'top' ? styles.pinTop : null, animated]}>
-        <Image source={source} style={[styles.fillImage, focus === 'top' ? styles.fillTop : null]} resizeMode="cover" accessibilityIgnoresInvertColors />
+        <Image source={source} style={focusY === undefined ? [styles.fillImage, focus === 'top' ? styles.fillTop : null] : [styles.fitWidth, { top: `${focusY * 100}%`, marginTop: `${-focusY * FIT_HEIGHT}%` }]} resizeMode="cover" accessibilityIgnoresInvertColors />
       </Animated.View>
       {children}
     </View>
@@ -123,6 +126,7 @@ export function SceneBanner({
   eyebrow,
   title,
   body,
+  focusY,
   overlay = 'rgba(0,0,0,0.48)',
 }: {
   source: ImageSourcePropType;
@@ -130,11 +134,13 @@ export function SceneBanner({
   eyebrow?: string;
   title: string;
   body?: string;
+  /** Which part of an upright still stays in view, from 0 (top) to 1 (bottom). */
+  focusY?: number;
   overlay?: string;
 }) {
   const theme = useTheme();
   return (
-    <LivingPhoto source={source} style={{ height, borderRadius: 28, marginBottom: 14 }} intensity={0.7}>
+    <LivingPhoto source={source} style={{ height, borderRadius: 28, marginBottom: 14 }} intensity={0.7} focusY={focusY}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: overlay }]} />
       <View style={{ flex: 1, justifyContent: 'flex-end', padding: 16 }}>
         {eyebrow ? (
@@ -201,7 +207,8 @@ export function DemoVideo({
     <View style={[styles.videoShell, { height }]}>
       <Image source={poster} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
       <VideoView
-        style={StyleSheet.absoluteFill}
+        // A browser draws a video at its own pixel size unless told otherwise, and showed only a corner of the clip.
+        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
         player={player}
         contentFit="cover"
         nativeControls={false}
@@ -432,10 +439,14 @@ export function CueGlyph({ kind, color, size = 18 }: { kind: CueGlyphKind; color
   );
 }
 
+/** Height of a `fitWidth` still, as a percentage of its frame's width. */
+const FIT_HEIGHT = (112 * 4) / 3;
+
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden', position: 'relative' },
   fillImage: { width: '120%', height: '120%', marginLeft: '-10%', marginTop: '-10%' },
   fillTop: { marginTop: 0 },
+  fitWidth: { position: 'absolute', left: '-6%', width: '112%', height: 'auto', aspectRatio: 3 / 4 },
   pinTop: { transformOrigin: 'top' },
   videoShell: {
     overflow: 'hidden',

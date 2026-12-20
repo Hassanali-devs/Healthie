@@ -72,6 +72,15 @@ export function applyPreset(kind: 'metric' | 'imperial'): UnitPrefs {
   return kind === 'imperial' ? { ...IMPERIAL_PREFS } : { ...METRIC_PREFS };
 }
 
+/** The preset these units add up to, or null for a mix. Glucose is left out: both presets share it. */
+export function presetOf(prefs: UnitPrefs): 'metric' | 'imperial' | null {
+  const matches = (preset: UnitPrefs) =>
+    UNIT_ROWS.every(({ key }) => key === 'glucoseUnit' || prefs[key] === preset[key]);
+  if (matches(METRIC_PREFS)) return 'metric';
+  if (matches(IMPERIAL_PREFS)) return 'imperial';
+  return null;
+}
+
 export function weightLabel(unit: WeightUnit): string {
   return unit;
 }

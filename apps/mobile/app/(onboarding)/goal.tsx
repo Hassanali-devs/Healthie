@@ -5,6 +5,7 @@ import { emptyProfile, saveProfile } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
 import { MarqueeChoice, Stage, StageCTA, intake, leaveStage, storyOf, type ChoiceOption } from '@/src/ui/cinematic';
 import { GoalGlyph } from '@/src/ui/media';
+import { hasExercisePhoto } from '@/src/ui/photos';
 
 const GOALS: ChoiceOption<Goal>[] = [
   { value: 'strength', label: 'Strength', detail: 'Build power — optional gain target', glyph: (color) => <GoalGlyph kind="strength" color={color} size={22} /> },
@@ -29,6 +30,8 @@ export default function GoalScreen() {
   return (
     <Stage
       photo={intake.backdrop('goal', story)}
+      poster={hasExercisePhoto(intake.backdrop('goal', story))}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}

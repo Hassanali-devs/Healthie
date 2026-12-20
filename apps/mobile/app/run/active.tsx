@@ -12,6 +12,7 @@ import { getActiveRun, getRunDetail, getRunPrefs } from '@/src/run/db';
 import { formatClockHms, formatDistance, formatElevationGain, formatPaceFor, paceUnit } from '@/src/run/metrics';
 import { unitsOf } from '@/src/units/prefs';
 import { useRunStore } from '@/src/run/store';
+import { PhaseCard } from '@/src/run/components/PhaseCard';
 import { useApp } from '@/src/state/app';
 import { PressScale } from '@/src/ui/motion';
 import { VoiceToggle } from '@/src/voice';
@@ -35,7 +36,7 @@ export default function ActiveRun() {
       void (async () => {
         const active = await getActiveRun(db, account.id);
         if (!active) {
-          router.replace('/run/setup');
+          router.replace('/run');
           return;
         }
         const detail = await getRunDetail(db, active.id);
@@ -54,7 +55,10 @@ export default function ActiveRun() {
   );
 
   const paused = live.status === 'paused';
-  const mapHeight = Math.round(winH * 0.5);
+  const workout = live.workout;
+  // A guided run needs room for the phase card.
+  const mapHeight = Math.round(winH * (workout ? 0.4 : 0.5));
+  const tight = !!workout && winH < 740;
 
   const onPause = async () => {
     if (!db || busy || locked) return;
@@ -153,6 +157,8 @@ export default function ActiveRun() {
         onSpeed={(kmh) => db && account && live.setTreadmill(db, account.id, { speedKmh: kmh })}
         onIncline={(pct) => db && account && live.setTreadmill(db, account.id, { inclinePct: pct })}
         onMinimize={() => router.replace('/run')}
+        workout={workout}
+        onSkip={() => db && live.skipPhase(db)}
         footer={controls}
         headerAccessory={<VoiceToggle size={36} />}
         distanceUnit={unitsOf(profile).distanceUnit}
@@ -172,7 +178,7 @@ export default function ActiveRun() {
         <RunMark name="back" tone="white" size={18} />
       </PressScale>
       <View style={styles.titleWrap}>
-        <Eyebrow color={cine.soft}>{focus === 'stats' ? 'Live Stats' : focus === 'splits' ? 'Splits' : 'Outdoor Run'}</Eyebrow>
+        <Eyebrow color={cine.soft}>{focus === 'stats' ? 'Live Stats' : focus === 'splits' ? 'Splits' : (workout?.name ?? 'Outdoor Run')}</Eyebrow>
         <StatusPill label={paused ? 'PAUSED' : 'LIVE'} color={accent} live={!paused} />
       </View>
       <View style={styles.chromeRight}>
@@ -225,6 +231,16 @@ export default function ActiveRun() {
 
       <View style={[styles.content, focus === 'map' ? { marginTop: -96 } : null]}>
         <Segment focus={focus} onChange={setFocus} />
+        {workout ? (
+          <PhaseCard
+            workout={workout}
+            durationMs={live.durationMs}
+            accent={accent}
+            disabled={paused || locked}
+            unit={unitsOf(profile).distanceUnit}
+            onSkip={() => db && live.skipPhase(db)}
+          />
+        ) : null}
 
         {focus === 'stats' ? (
           <>
@@ -240,7 +256,7 @@ export default function ActiveRun() {
               />
               <StatCard icon="calories" value={`${Math.round(live.calories)}`} unit="kcal" label="Calories" hint="Estimated" />
             </View>
-            <Glass style={styles.elevCard}>
+            {workout ? null : <Glass style={styles.elevCard}>
               <View style={styles.elevHead}>
                 <View style={styles.elevTitle}>
                   <RunMark name="flag" tone="lime" size={16} />
@@ -249,7 +265,7 @@ export default function ActiveRun() {
                 <Text style={styles.elevValue}>{formatElevationGain(live.elevGainM, unitsOf(profile).lengthUnit)}</Text>
               </View>
               <ElevationSpark points={live.points} height={80} />
-            </Glass>
+            </Glass>}
             <View style={styles.extraRow}>
               <MiniStat label="Avg pace" value={`${formatPaceFor(live.avgPaceSecPerKm, unitsOf(profile).distanceUnit)}`} unit={paceUnit(unitsOf(profile).distanceUnit)} />
               <MiniStat label="Steps" value={live.steps.toLocaleString('en-US')} />
@@ -280,7 +296,7 @@ export default function ActiveRun() {
           </Glass>
         ) : (
           <>
-            <Text style={styles.distance}>
+            <Text style={[styles.distance, workout ? { fontSize: tight ? 44 : 60, lineHeight: tight ? 48 : 64 } : null]}>
               {formatDistance(live.distanceM, unitsOf(profile).distanceUnit)}
               <Text style={[styles.distanceUnit, { color: accent }]}> {unitsOf(profile).distanceUnit.toUpperCase()}</Text>
             </Text>
@@ -291,9 +307,11 @@ export default function ActiveRun() {
               <View style={styles.metricRule} />
               <Metric label="kcal" value={`${Math.round(live.calories)}`} />
             </Glass>
-            <View style={{ marginTop: 10 }}>
-              <ElevationSpark points={live.points} height={44} />
-            </View>
+            {workout ? null : (
+              <View style={{ marginTop: 10 }}>
+                <ElevationSpark points={live.points} height={44} />
+              </View>
+            )}
           </>
         )}
       </View>

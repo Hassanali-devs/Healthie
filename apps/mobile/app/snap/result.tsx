@@ -1,5 +1,5 @@
 import type { SnapResult } from '@flex/contracts';
-import { kcalRangeForItems, nudgeSnapItemGrams, scaleSnapItemGrams, snapSugarSaltNotes } from '@flex/fitness-engine';
+import { displayMass, kcalRangeForItems, massToGrams, nudgeSnapItemGrams, sanitizeItemNutrition, scaleSnapItemGrams, snapSugarSaltNotes } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -21,6 +21,7 @@ import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { PressScale } from '@/src/ui/motion';
+import { TypedValue } from '@/src/ui/TypedValue';
 import {
   FlexSnapAnalysis,
   FlexSnapFoodReviewCard,
@@ -255,6 +256,26 @@ export default function SnapResultScreen() {
     void sense.play('select');
   }
 
+  function setItemMass(key: string, shown: number) {
+    setItems((current) =>
+      current.map((item) => {
+        if (item.key !== key) return item;
+        const next = sanitizeItemNutrition(
+          { name: item.name, grams: massToGrams(shown, massUnit), per100g: item.per100g, confidence: item.confidence, foodId: item.foodId },
+          { userAdjusted: true },
+        );
+        return {
+          ...item,
+          ...next,
+          key: item.key,
+          selected: item.selected,
+          baseGrams: next.grams / PORTION_SCALE[portionFit],
+        };
+      }),
+    );
+    void sense.play('select');
+  }
+
   function nudgeItem(key: string, delta: number) {
     setItems((current) =>
       current.map((item) => {
@@ -340,6 +361,8 @@ export default function SnapResultScreen() {
       confirmLabel={logged ? 'Done' : 'Log meal'}
       secondaryLabel={logged ? 'Undo log' : 'Retake photo'}
       onCancel={cancelAnalysis}
+      logged={logged}
+      onBack={logged ? () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/fuel')) : undefined}
       onRetake={logged ? () => void undo() : () => router.replace('/snap')}
       onRetry={() => void runAnalyze()}
       onManual={() => router.push('/nutrition/search')}
@@ -362,7 +385,8 @@ export default function SnapResultScreen() {
               portionFit={portionFit}
               onPortionFit={applyPortionFit}
               onEdit={() => setEditing((v) => !v)}
-              coachInsight={result.coachRemark}
+              // The sugar and salt lines already stand right above the coach box.
+              coachInsight={sugarSaltNotes.reduce((text, note) => text.replace(note.message, ''), result.coachRemark).replace(/\s+/g, ' ').trim()}
               onCoach={() => router.push('/(tabs)/coach')}
             />
 
@@ -398,6 +422,18 @@ export default function SnapResultScreen() {
                         >
                           <Text style={styles.stepText}>−</Text>
                         </PressScale>
+                        <TypedValue
+                          value={displayMass(item.grams, massUnit)}
+                          display={String(displayMass(item.grams, massUnit))}
+                          unit={massUnit}
+                          decimals={massUnit === 'oz' ? 1 : 0}
+                          min={massUnit === 'oz' ? 0.2 : 5}
+                          max={massUnit === 'oz' ? 70 : 2000}
+                          onCommit={(next) => setItemMass(item.key, next)}
+                          accessibilityLabel={`${item.name} portion in ${massUnit}`}
+                          textStyle={styles.stepMass}
+                          unitStyle={styles.stepMassUnit}
+                        />
                         <PressScale
                           accessibilityRole="button"
                           accessibilityLabel={`Increase ${item.name} portion`}
@@ -456,9 +492,11 @@ const styles = StyleSheet.create({
   },
   itemName: { color: '#fff', fontWeight: '700', fontSize: 16 },
   itemMeta: { color: '#A3A3A3', marginTop: 2, fontSize: 13 },
-  stepper: { flexDirection: 'row', gap: 8, paddingHorizontal: 4, paddingBottom: 4 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, paddingBottom: 4 },
+  stepMass: { color: '#fff', fontSize: 20, fontWeight: '800', minWidth: 52, textAlign: 'center' },
+  stepMassUnit: { color: '#A3A3A3', fontSize: 12, fontWeight: '700' },
   stepBtn: {
-    flex: 1,
+    width: 56,
     minHeight: 40,
     borderRadius: 12,
     backgroundColor: '#303030',

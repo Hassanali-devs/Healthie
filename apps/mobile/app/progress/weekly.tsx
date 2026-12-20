@@ -12,14 +12,15 @@ import {
   getTargets,
   listMeals,
 } from '@/src/data/db';
-import { currentWeek } from '@/src/data/dates';
+import { currentWeek, readableWeekKeys } from '@/src/data/dates';
 import { markWeeklyReportViewed } from '@/src/gamification';
 import { hasRequestedHealthAccess, runHealthSync } from '@/src/health/sync';
 import { useApp } from '@/src/state/app';
 import { Button, Card, Screen, StackHeader, Title } from '@/src/ui/kit';
 import { SceneBanner } from '@/src/ui/media';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { photos } from '@/src/ui/photos';
+import { athleteSex } from '@/src/ui/photos';
+import { progressPhotos } from '@/src/ui/progress/progressPhotos';
 import { useTheme } from '@/src/ui/theme';
 
 export default function Weekly() {
@@ -102,11 +103,13 @@ export default function Weekly() {
     <Screen>
       <StackHeader title="Weekly insights" />
       <SceneBanner
-        source={photos.coach_hd}
-        height={120}
+        source={progressPhotos(profile?.sex).weekly}
+        height={200}
+        focusY={athleteSex(profile?.sex) === 'female' ? 0.3 : undefined}
+        overlay="rgba(0,0,0,0.34)"
         eyebrow="Review"
         title="Health + training week"
-        body={`${week.from} → ${week.to}`}
+        body={readableWeekKeys(`${week.from}_${week.to}`)}
       />
       <Title>This week</Title>
 
@@ -172,13 +175,7 @@ export default function Weekly() {
       {body?.proposal ? (
         <Button
           label={/fuel|meal/i.test(body.proposal.title) ? 'Open coach on fuel' : 'Ask coach to hold the plan'}
-          onPress={() => {
-            if (/fuel|meal/i.test(body.proposal?.title ?? '')) {
-              router.push('/(tabs)/coach');
-              return;
-            }
-            router.push('/(tabs)/coach');
-          }}
+          onPress={() => router.push('/(tabs)/coach')}
         />
       ) : (
         <Text style={{ color: theme.muted }}>No gaps flagged from the logs in this range.</Text>

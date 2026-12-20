@@ -111,7 +111,7 @@ export default function ProfileSetup() {
     );
     await refresh();
     if (profile?.onboardingComplete) {
-      router.back();
+      leaveStage();
       return;
     }
     router.push('/(onboarding)/training');
@@ -176,6 +176,7 @@ export default function ProfileSetup() {
   return (
     <Stage
       photo={intake.backdrop(beat, story)}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}
@@ -267,6 +268,7 @@ export default function ProfileSetup() {
             max={90}
             placeholder={67}
             format={formatInches}
+            typed="feetInches"
             tickLabel={(inches) => `${inches / 12}′`}
             spacing={14}
             majorEvery={12}

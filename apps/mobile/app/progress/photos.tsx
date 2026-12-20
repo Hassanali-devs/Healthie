@@ -1,9 +1,9 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Alert, Image, Text, View } from 'react-native';
 import { addPhoto, deletePhoto, getHealthPrefs, listPhotos, setHealthPref } from '@/src/data/db';
-import { todayISO } from '@/src/data/dates';
+import { formatLongDate, todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
 import { Button, Note, Screen, StackHeader, Title } from '@/src/ui/kit';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
@@ -90,15 +90,26 @@ export default function Photos() {
         photos.map((photo, index) => (
           <StaggerItem key={photo.id} index={index + 1}>
             <PressScale
-              onPress={async () => {
-                if (!db || !account) return;
-                await deletePhoto(db, account.id, photo.id);
-                load();
-              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Delete the photo from ${formatLongDate(photo.localDate)}`}
+              onPress={() =>
+                Alert.alert('Delete this photo?', 'It is removed from FLEX and cannot be brought back.', [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                      if (!db || !account) return;
+                      await deletePhoto(db, account.id, photo.id);
+                      load();
+                    },
+                  },
+                ])
+              }
               style={{ marginBottom: 12 }}
             >
-              <Image source={{ uri: photo.localUri }} style={{ height: 200, borderRadius: 20 }} />
-              <Text style={{ color: theme.muted, marginTop: 6 }}>{photo.localDate} · tap to delete</Text>
+              <Image source={{ uri: photo.localUri }} style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: 20 }} />
+              <Text style={{ color: theme.muted, marginTop: 6 }}>{formatLongDate(photo.localDate)} · tap to delete</Text>
             </PressScale>
           </StaggerItem>
         ))

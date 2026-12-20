@@ -108,6 +108,7 @@ export default function CoachBriefing() {
   return (
     <Stage
       photo={intake.backdrop('briefing', story)}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}

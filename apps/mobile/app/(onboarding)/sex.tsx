@@ -19,7 +19,7 @@ import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { FlexMark } from '@/src/brand';
 import { emptyProfile, saveProfile } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
-import { ChapterCard, ChapterRail, MirrorCopy, StageCTA, intake, storyOf, useChapterCard } from '@/src/ui/cinematic';
+import { ChapterCard, ChapterRail, MirrorCopy, StageCTA, intake, leaveStage, storyOf, useChapterCard } from '@/src/ui/cinematic';
 import { LivingPhoto } from '@/src/ui/media';
 import { PressScale, settleCurve } from '@/src/ui/motion';
 import { photos } from '@/src/ui/photos';
@@ -103,7 +103,7 @@ export default function SexScreen() {
     await saveProfile(db, { ...(profile ?? emptyProfile(account.id)), sex });
     await refresh();
     if (profile?.onboardingComplete) {
-      router.back();
+      leaveStage();
       return;
     }
     router.push('/(onboarding)/conditions');

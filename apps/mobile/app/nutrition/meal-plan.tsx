@@ -22,10 +22,12 @@ import {
   syncJourneyEnrollmentWeek,
   type StoredDietPlan,
 } from '@/src/data/db';
-import { currentWeek, todayISO, weekdayIndex } from '@/src/data/dates';
+import { currentWeek, readableWeekKeys, todayISO, weekdayIndex } from '@/src/data/dates';
 import { confirmMealPlanWeek } from '@/src/gamification';
 import { useApp } from '@/src/state/app';
 import { Button, Card, Note, Screen, StackHeader, Title } from '@/src/ui/kit';
+import { TypedValue } from '@/src/ui/TypedValue';
+import { servingsText } from '@/src/ui/food/foodText';
 import { useTheme } from '@/src/ui/theme';
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -105,7 +107,7 @@ export default function MealPlan() {
       await confirmMealPlanWeek(db, account.id, next.weekKey);
       setStored(next);
       await refresh();
-      setMessage('Diet plan accepted. Coach will hold you to today’s slots.');
+      setMessage('Your diet plan is ready. Coach will follow it with you.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not build diet plan.');
     } finally {
@@ -142,11 +144,11 @@ export default function MealPlan() {
         db,
         account.id,
         patched,
-        `Adjusted ${mealType} to ${servings} serving${servings === 1 ? '' : 's'}.`,
+        `Adjusted ${mealType} to ${servingsText(servings)}.`,
       );
       setStored(next);
       await refresh();
-      setMessage(`Updated ${mealType} to ${servings} servings.`);
+      setMessage(`Updated ${mealType} to ${servingsText(servings)}.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not adjust servings.');
     } finally {
@@ -164,17 +166,17 @@ export default function MealPlan() {
           </Pressable>
         }
       />
-      <Title subtitle={stored ? `v${stored.version} · ${stored.weekKey}` : 'No plan accepted yet'}>
+      <Title subtitle={stored ? readableWeekKeys(stored.weekKey) : 'No plan accepted yet'}>
         {stored ? 'This week' : 'Get your food plan'}
       </Title>
 
       {!stored ? (
         <>
           <Note
-            title="Coach gap"
-            body="Without an accepted diet plan, Fuel and Coach cannot hold a weekly food commitment. Generate from your targets, allergens, and training week."
+            title="No plan yet"
+            body="Build a week of meals from your targets, allergens and training days. You can swap any meal afterwards."
           />
-          <Button label={busy ? 'Building…' : 'Generate & accept diet plan'} onPress={generateAndAccept} disabled={busy} />
+          <Button label={busy ? 'Building…' : 'Build my diet plan'} onPress={generateAndAccept} disabled={busy} />
           {message ? <Text style={{ color: theme.muted, marginTop: 8 }}>{message}</Text> : null}
         </>
       ) : (
@@ -217,8 +219,8 @@ export default function MealPlan() {
                 <Text style={{ color: theme.ink, fontWeight: '700', marginTop: 6 }}>{recipe.name}</Text>
                 <Text style={{ color: theme.muted, marginTop: 4 }}>
                   {hide
-                    ? `${Math.round(scaled.nutrients.proteinG)}g protein · ${slot.servings} serving`
-                    : `${scaled.nutrients.kcal} kcal · ${Math.round(scaled.nutrients.proteinG)}g protein · ${slot.servings} serving`}
+                    ? `${Math.round(scaled.nutrients.proteinG)}g protein · ${servingsText(slot.servings)}`
+                    : `${scaled.nutrients.kcal} kcal · ${Math.round(scaled.nutrients.proteinG)}g protein · ${servingsText(slot.servings)}`}
                 </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10 }}>
                   <Text style={{ color: theme.muted, fontWeight: '600' }}>Servings</Text>
@@ -239,9 +241,17 @@ export default function MealPlan() {
                   >
                     <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 18 }}>−</Text>
                   </Pressable>
-                  <Text style={{ color: theme.ink, fontWeight: '800', minWidth: 36, textAlign: 'center' }}>
-                    {slot.servings}
-                  </Text>
+                  <TypedValue
+                    value={slot.servings}
+                    display={String(slot.servings)}
+                    decimals={2}
+                    min={0.5}
+                    max={2.5}
+                    disabled={busy}
+                    onCommit={(next) => void adjustServings(slot.mealType, slot.recipeId, next)}
+                    accessibilityLabel={`${recipe.name} servings`}
+                    textStyle={{ color: theme.ink, fontWeight: '800', width: 56, textAlign: 'center', fontSize: 16 }}
+                  />
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Increase servings"

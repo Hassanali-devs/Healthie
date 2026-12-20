@@ -87,6 +87,26 @@ describe('snap nutrition helpers', () => {
     expect(fixed.grams).toBeLessThanOrEqual(40);
     expect(fixed.confidence).not.toBe('high');
   });
+
+  it.each([
+    ['Hard-boiled eggs', 150],
+    ['Boiled potatoes', 180],
+    ['Butter chicken', 250],
+    ['Boiled rice', 200],
+    ['Vanilla ice cream', 120],
+    ['Toast with butter', 80],
+    ['Coconut water', 250],
+    ['Steamed broccoli', 120],
+  ])('keeps a normal portion of %s', (name, grams) => {
+    const item = { name, grams, per100g: { kcal: 150, proteinG: 5, carbsG: 10, fatG: 8 }, confidence: 'medium' as const };
+    expect(stabilizePortionGrams(item)).toEqual({ grams, forcedLowConfidence: false });
+  });
+
+  it('does not call a veggie burger non-vegan', () => {
+    const items = [{ name: 'Veggie burger', grams: 150, per100g: { kcal: 180, proteinG: 8, carbsG: 20, fatG: 7 }, confidence: 'high' as const }];
+    const verdict = decideSnapVerdict({ kind: 'meal', title: 'Veggie burger', confidence: 'high', items, profile: { dietPattern: 'vegan' } });
+    expect(verdict.headline).not.toMatch(/diet pattern/);
+  });
 });
 
 describe('snap verdict and auto-log policy', () => {

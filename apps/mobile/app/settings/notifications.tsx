@@ -26,7 +26,7 @@ const NUDGES: ChoiceOption<'workouts' | 'meals' | 'health'>[] = [
   { value: 'health', label: 'Health habits', detail: 'Walk, sleep, and meds-rhythm nudges (never dosing)' },
 ];
 
-const CLOCK = { min: 0, max: 1425, step: 15, spacing: 14, majorEvery: 60, labelEvery: 120, format: formatClock, tickLabel: formatClock };
+const CLOCK = { min: 0, max: 1425, step: 15, spacing: 14, majorEvery: 60, labelEvery: 120, format: formatClock, tickLabel: formatClock, typed: 'clock' as const };
 
 export default function Notifications() {
   const { db, account, profile } = useApp();
@@ -119,6 +119,7 @@ export default function Notifications() {
   return (
     <Stage
       photo={reminders.backdrop(beat)}
+      sex={profile?.sex}
       chapters={reminders.chapters}
       active={pager.index}
       copy={reminders.copy(beat, draft)}

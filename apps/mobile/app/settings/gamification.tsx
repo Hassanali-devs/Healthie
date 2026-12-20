@@ -5,14 +5,17 @@ import {
   completeBehaviorGoal,
   getGamificationPrefs,
   getStreakSnapshot,
+  isBehaviorGoalDone,
   saveGamificationPrefs,
   setStreakPaused,
   type GamificationPrefs,
   type StreakSnapshot,
 } from '@/src/gamification';
 import { todayISO } from '@/src/data/dates';
+import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
 import { Button, Card, Screen, StackHeader, Title } from '@/src/ui/kit';
+import { switchColors } from '@/src/ui/switchColors';
 import { useTheme } from '@/src/ui/theme';
 
 function Row({
@@ -33,7 +36,7 @@ function Row({
         <Text style={{ color: theme.ink, fontWeight: '700' }}>{label}</Text>
         <Text style={{ color: theme.muted, marginTop: 4, fontSize: 13 }}>{detail}</Text>
       </View>
-      <Switch value={value} onValueChange={onChange} trackColor={{ true: theme.primary, false: theme.cardMuted }} />
+      <Switch value={value} onValueChange={onChange} {...switchColors(theme)} />
     </View>
   );
 }
@@ -44,10 +47,13 @@ export default function GamificationSettings() {
   const [prefs, setPrefs] = useState<GamificationPrefs>({ celebrations: true, streaksVisible: true, challengesEnabled: true });
   const [streak, setStreak] = useState<StreakSnapshot | null>(null);
 
+  const [habitDone, setHabitDone] = useState(false);
+
   const load = useCallback(() => {
     if (!db || !account) return;
     getGamificationPrefs(db, account.id).then(setPrefs);
     getStreakSnapshot(db, account.id).then(setStreak);
+    isBehaviorGoalDone(db, account.id, `habit:${todayISO()}`).then(setHabitDone);
   }, [db, account]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -61,23 +67,23 @@ export default function GamificationSettings() {
   return (
     <Screen>
       <StackHeader title="Achievements" />
-      <Title subtitle="Local only. No leaderboards or ads use this data.">Gamification</Title>
+      <Title subtitle="Local only. No leaderboards or ads use this data.">Badges and streaks</Title>
       <Card>
         <Row
           label="Unlock celebrations"
-          detail="Show a short confirm when a badge unlocks after a durable save."
+          detail="Show a moment when you earn a badge."
           value={prefs.celebrations}
           onChange={(celebrations) => update({ ...prefs, celebrations })}
         />
         <Row
           label="Show streak on Today"
-          detail="Never shames missed days. Missing data is unknown, not failure."
+          detail="Your streak on Home. Missed days are never called out."
           value={prefs.streaksVisible}
           onChange={(streaksVisible) => update({ ...prefs, streaksVisible })}
         />
         <Row
           label="Challenges enabled"
-          detail="Hide challenge entry points when off. Active enrollments stay paused-capable."
+          detail="Turn off to hide challenges. The ones you joined are kept."
           value={prefs.challengesEnabled}
           onChange={(challengesEnabled) => update({ ...prefs, challengesEnabled })}
         />
@@ -96,23 +102,26 @@ export default function GamificationSettings() {
               await setStreakPaused(db, account.id, paused);
               load();
             }}
-            trackColor={{ true: theme.primary, false: theme.cardMuted }}
+            {...switchColors(theme)}
           />
         </View>
       </Card>
 
       <Card index={2}>
-        <Text style={{ color: theme.ink, fontWeight: '700' }}>Behavior goal</Text>
+        <Text style={{ color: theme.ink, fontWeight: '700' }}>Habit goal</Text>
         <Text style={{ color: theme.muted, marginTop: 6, lineHeight: 20 }}>
-          Log a non-weight, non-calorie habit goal you set for yourself (feeds Goal Crusher / Target Master).
+          Kept a habit you set for yourself today? Mark it once a day. It counts toward Goal Crusher and Target Master.
         </Text>
         <View style={{ marginTop: 12 }}>
           <Button
-            label="Mark habit goal complete"
+            label={habitDone ? 'Done for today' : 'Mark habit goal complete'}
             variant="soft"
+            disabled={habitDone}
             onPress={async () => {
               if (!db || !account) return;
               await completeBehaviorGoal(db, account.id, `habit:${todayISO()}`);
+              void sense.play('success');
+              load();
             }}
           />
         </View>

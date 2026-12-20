@@ -15,6 +15,7 @@ export default function Library() {
   const equipment = useUiStore((state) => state.equipment);
   const muscle = useUiStore((state) => state.muscle);
   const [query, setQuery] = useState('');
+  const filters = Number(equipment !== 'any') + Number(muscle !== 'any');
   const results = EXERCISES.filter((exercise) => {
     const matchesQuery = exercise.name.toLowerCase().includes(query.trim().toLowerCase());
     const matchesEquipment = equipment === 'any' || exercise.equipment.includes(equipment as never);
@@ -27,7 +28,7 @@ export default function Library() {
         title="Library"
         right={
           <PressScale accessibilityRole="button" onPress={() => router.push('/exercise/filters')}>
-            <Text style={{ color: theme.primary }}>Filter</Text>
+            <Text style={{ color: theme.primary, fontWeight: '700' }}>{filters ? `Filter · ${filters}` : 'Filter'}</Text>
           </PressScale>
         }
       />

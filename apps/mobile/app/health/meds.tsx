@@ -40,7 +40,8 @@ export default function MedsRhythmScreen() {
 
   return (
     <Stage
-      photo="watch"
+      photo="stage_meds"
+      sex={profile?.sex}
       chapters={[
         { id: 'meds', label: 'Meds rhythm' },
         { id: 'health', label: 'Health' },

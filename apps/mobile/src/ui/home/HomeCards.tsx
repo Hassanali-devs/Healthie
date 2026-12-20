@@ -4,7 +4,8 @@ import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-nat
 import { SymbolView } from 'expo-symbols';
 import { act, ActivityRing, MetricGlyph, metricTone, type MetricTone } from '@/src/ui/activity/primitives';
 import { sense } from '@/src/sense';
-import { PressScale } from '@/src/ui/motion';
+import { Icon } from '@/src/ui/kit';
+import { PressScale, ProgressFill } from '@/src/ui/motion';
 import { photos } from '@/src/ui/photos';
 import { FillPercent, WaterBack, WaterFront, useBottleFloat, useWaterTank } from '@/src/ui/water/WaterTank';
 import { useApp } from '@/src/state/app';
@@ -142,7 +143,7 @@ function MacroLine({
         </Text>
       </View>
       <View style={[styles.macroTrack, onLime && { backgroundColor: 'rgba(10,10,10,0.16)' }]}>
-        <View style={[styles.macroFill, { width: `${pct * 100}%`, backgroundColor: color }]} />
+        <ProgressFill ratio={pct} color={color} height={4} />
       </View>
     </View>
   );
@@ -164,7 +165,7 @@ function LimeGlyph({ size = 28 }: { size?: number }) {
       {Platform.OS === 'ios' ? (
         <SymbolView name="fork.knife" size={icon} tintColor={ON_LIME} weight="semibold" type="monochrome" />
       ) : (
-        <Image source={photos.meal_bowl} style={{ width: icon, height: icon }} resizeMode="contain" />
+        <Icon name="fuel" size={icon + 2} color={ON_LIME} />
       )}
     </View>
   );
@@ -179,6 +180,7 @@ export function NutritionCard({
   carbs,
   fat,
   onPress,
+  onLog,
 }: {
   kcal: number;
   kcalTarget: number | null;
@@ -188,8 +190,10 @@ export function NutritionCard({
   carbs: { value: number; target: number | null };
   fat: { value: number; target: number | null };
   onPress: () => void;
+  onLog: () => void;
 }) {
   return (
+    <View style={styles.splitCell}>
     <PressScale accessibilityRole="button" accessibilityLabel="Open nutrition" onPress={onPress} style={[styles.split, styles.nutrition]}>
       <View style={styles.splitHead}>
         <LimeGlyph size={28} />
@@ -202,10 +206,16 @@ export function NutritionCard({
         </Text>
       </Text>
       {!hideCalories ? <Text style={[styles.subCaps, { color: ON_LIME_SOFT }]}>kcal today</Text> : null}
+      <View style={{ flex: 1 }} />
       <MacroLine label="Protein" value={protein.value} target={protein.target} color={ON_LIME} onLime />
       <MacroLine label="Carbs" value={carbs.value} target={carbs.target} color="rgba(10,10,10,0.55)" onLime />
       <MacroLine label="Fat" value={fat.value} target={fat.target} color="rgba(10,10,10,0.35)" onLime />
     </PressScale>
+      {/* Beside the card's button, not inside it: a button cannot hold another button. */}
+      <Pressable accessibilityRole="button" accessibilityLabel="Log food" onPress={onLog} style={({ pressed }) => [styles.quickAdd, styles.quickLog, pressed && { opacity: 0.7 }]}>
+        <Text style={[styles.quickAddText, { color: act.lime }]}>+ Log food</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -240,6 +250,7 @@ export function HydrationCard({
   }
 
   return (
+    <View style={styles.splitCell}>
     <PressScale accessibilityRole="button" accessibilityLabel="Open hydration" onPress={onPress} style={[styles.split, styles.hydration]}>
       <Wash id="waterWash" color={water} cx={0.5} cy={0.95} opacity={0.2} />
       <WaterBack tank={tank} />
@@ -261,13 +272,13 @@ export function HydrationCard({
       </View>
 
       <WaterFront tank={tank} />
-
+    </PressScale>
       {onQuickAdd ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`Add ${formatWater(QUICK_ADD_ML, volumeUnit)}`} onPress={quickAdd} style={({ pressed }) => [styles.quickAdd, pressed && { opacity: 0.7 }]}>
           <Text style={styles.quickAddText}>+ {formatWater(QUICK_ADD_ML, volumeUnit)}</Text>
         </Pressable>
       ) : null}
-    </PressScale>
+    </View>
   );
 }
 
@@ -363,8 +374,7 @@ export function RecoveryCard({
     <PressScale accessibilityRole="button" accessibilityLabel={`Recovery, ${status}. Open check-in`} onPress={onPress} style={styles.recovery}>
       <Image source={photo} style={styles.recoveryPhoto} resizeMode="cover" accessibilityIgnoresInvertColors />
       {/* Same left→right fade as before — charcoal swapped for solid brand lime (#C7FF32). */}
-      <Shade id="recSide" horizontal color={act.lime} stops={[[0, 1], [0.42, 0.92], [0.72, 0.35], [1, 0]]} />
-      <Shade id="recFloor" stops={[[0, 0], [0.65, 0], [1, 0.35]]} />
+      <Shade id="recSide" horizontal color={act.lime} stops={[[0, 1], [0.58, 1], [0.66, 0.5], [0.74, 0]]} />
       <View style={styles.recoveryContent}>
         {/* Dark well keeps the lime ring readable on the solid-green fade. */}
         <View style={styles.recoveryRingWell}>
@@ -373,9 +383,9 @@ export function RecoveryCard({
             {pct != null ? <Text style={styles.recoveryPctUnit}>%</Text> : null}
           </ActivityRing>
         </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flex: 1, minWidth: 0, marginRight: '28%' }}>
           <Text style={[styles.recoveryStatus, { color: ON_LIME }]}>{status}</Text>
-          <Text style={[styles.recoveryNote, { color: ON_LIME_SOFT }]} numberOfLines={2}>
+          <Text style={[styles.recoveryNote, { color: ON_LIME_SOFT }]} numberOfLines={3}>
             {note}
           </Text>
           <View style={styles.checkInLime}>
@@ -414,7 +424,7 @@ export function AchievementsRow({ tiles }: { tiles: AchievementTile[] }) {
             </Text>
             {tile.progress != null ? (
               <View style={styles.achieveTrack}>
-                <View style={{ width: `${Math.min(1, tile.progress) * 100}%`, height: 3, borderRadius: 2, backgroundColor: color }} />
+                <ProgressFill ratio={tile.progress} color={color} height={3} />
               </View>
             ) : null}
           </PressScale>
@@ -473,7 +483,9 @@ const styles = StyleSheet.create({
   },
   ctaText: { color: '#0A0D0E', fontSize: 14, fontWeight: '900' },
 
-  split: { ...card, flex: 1, minWidth: 0, padding: 14 },
+  splitCell: { flex: 1, minWidth: 0 },
+  // Room at the bottom for the quick action that sits over the card.
+  split: { ...card, flex: 1, minWidth: 0, padding: 14, paddingBottom: 60 },
   splitHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   splitTitle: { color: act.ink, fontSize: 14, fontWeight: '800' },
   bigValue: {
@@ -492,14 +504,17 @@ const styles = StyleSheet.create({
   macroLabel: { color: act.soft, fontSize: 11, fontWeight: '700' },
   macroValue: { color: act.ink, fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },
   macroTrack: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.07)', overflow: 'hidden' },
-  macroFill: { height: 4, borderRadius: 2 },
 
   nutrition: { backgroundColor: act.lime, borderColor: act.lime },
   hydration: { backgroundColor: '#07131C', borderColor: 'rgba(77,184,255,0.22)' },
   bottleStage: { height: BOTTLE_HEIGHT, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   bottle: { width: '100%', height: BOTTLE_HEIGHT },
+  quickLog: { backgroundColor: ON_LIME, borderColor: ON_LIME },
   quickAdd: {
-    marginTop: 8,
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    bottom: 14,
     height: 34,
     borderRadius: 17,
     alignItems: 'center',
@@ -526,7 +541,7 @@ const styles = StyleSheet.create({
   weekLabel: { flex: 1, textAlign: 'center', color: act.faint, fontSize: 11, fontWeight: '800' },
 
   recovery: { ...card, height: 150, marginBottom: 18, backgroundColor: '#050708' },
-  recoveryPhoto: { position: 'absolute', top: 0, bottom: 0, right: -40, width: '100%', height: '100%' },
+  recoveryPhoto: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '42%', height: '100%' },
   recoveryContent: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 16, padding: 16 },
   recoveryRingWell: {
     width: 84,
@@ -540,19 +555,8 @@ const styles = StyleSheet.create({
   },
   recoveryPct: { color: act.ink, fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: -0.6 },
   recoveryPctUnit: { color: act.muted, fontSize: 10, fontWeight: '800', marginTop: -3 },
-  recoveryStatus: { fontSize: 22, lineHeight: 26, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6 },
-  recoveryNote: { color: act.soft, fontSize: 13, lineHeight: 18, marginTop: 3, maxWidth: 210 },
-  checkIn: {
-    alignSelf: 'flex-start',
-    marginTop: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.18)',
-  },
-  checkInText: { color: act.ink, fontSize: 12, fontWeight: '800' },
+  recoveryStatus: { fontSize: 19, lineHeight: 22, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6 },
+  recoveryNote: { color: act.soft, fontSize: 12, lineHeight: 16, marginTop: 3, maxWidth: 210 },
   checkInLime: {
     alignSelf: 'flex-start',
     marginTop: 10,

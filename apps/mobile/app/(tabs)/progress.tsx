@@ -11,8 +11,8 @@ import {
   type DailyMetricRow,
   type WeightRow,
 } from '@/src/data/db';
-import { formatLongDate, todayISO, weekdayIndex } from '@/src/data/dates';
-import { getStreakSnapshot, type StreakSnapshot } from '@/src/gamification';
+import { currentWeek, formatLongDate, todayISO, weekdayIndex } from '@/src/data/dates';
+import { getGamificationPrefs, getStreakSnapshot, type StreakSnapshot } from '@/src/gamification';
 import { daysAgoLocal } from '@/src/health/dates';
 import { hasRequestedHealthAccess, runHealthSync } from '@/src/health/sync';
 import { useConnectHealth } from '@/src/health/useConnectHealth';
@@ -23,7 +23,7 @@ import { TabScreen } from '@/src/ui/kit';
 import { AchievementsRow } from '@/src/ui/home/HomeCards';
 import { StaggerItem } from '@/src/ui/motion';
 import { achievementAssets } from '@/src/brand';
-import { photos } from '@/src/ui/photos';
+import { progressPhotos } from '@/src/ui/progress/progressPhotos';
 import {
   QuickLogRow,
   ReviewGrid,
@@ -37,22 +37,15 @@ import {
 } from '@/src/ui/progress/ProgressCards';
 import { useTheme } from '@/src/ui/theme';
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const TREND_DAYS = 90;
 
 type SessionRow = { label: string; localDate: string };
 
-function weekDatesSundayFirst(now = new Date()): string[] {
-  const today = todayISO(now);
-  const [year, month, day] = today.split('-').map(Number);
-  const utc = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));
-  const start = new Date(utc);
-  start.setUTCDate(start.getUTCDate() - utc.getUTCDay());
-  return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(start);
-    date.setUTCDate(start.getUTCDate() + index);
-    return date.toISOString().slice(0, 10);
-  });
+/** Monday to Sunday, the same week that Weekly insights and the plan count. */
+function weekDatesMondayFirst(): string[] {
+  const [year, month, day] = currentWeek().from.split('-').map(Number);
+  return Array.from({ length: 7 }, (_, index) => new Date(Date.UTC(year!, month! - 1, day! + index)).toISOString().slice(0, 10));
 }
 
 const n = (value: number) => Math.round(value).toLocaleString('en-US');
@@ -69,7 +62,8 @@ export default function Progress() {
   const [records, setRecords] = useState(0);
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [streak, setStreak] = useState<StreakSnapshot | null>(null);
-  const [selectedDay, setSelectedDay] = useState(new Date().getDay());
+  const [challengesEnabled, setChallengesEnabled] = useState(true);
+  const [selectedDay, setSelectedDay] = useState(() => weekdayIndex());
   const [weekSteps, setWeekSteps] = useState<DailyMetricRow[]>([]);
   const [weekSleep, setWeekSleep] = useState<DailyMetricRow[]>([]);
   const [weekRhr, setWeekRhr] = useState<DailyMetricRow[]>([]);
@@ -77,7 +71,7 @@ export default function Progress() {
   const health = useConnectHealth();
   const unit = profile?.weightUnit ?? (profile?.unitSystem === 'imperial' ? 'lb' : 'kg');
   const unitLabel = unit;
-  const weekDates = useMemo(() => weekDatesSundayFirst(), []);
+  const weekDates = useMemo(() => weekDatesMondayFirst(), []);
   const today = todayISO();
 
   const loadWeights = useCallback(async () => {
@@ -122,6 +116,7 @@ export default function Progress() {
       void loadWeekHealth();
       personalRecords(db, account.id).then((rows) => setRecords(rows.length));
       getStreakSnapshot(db, account.id).then(setStreak);
+      getGamificationPrefs(db, account.id).then((prefs) => setChallengesEnabled(prefs.challengesEnabled));
       listSessions(db, account.id).then((rows) => {
         setSessions(rows.filter((row) => row.status === 'completed').map((row) => ({ label: row.label, localDate: row.localDate })));
       });
@@ -178,7 +173,7 @@ export default function Progress() {
   const plannedCount = plan?.plan.days.filter((day) => day.kind === 'training').length ?? 0;
   const weekTotal = trainingDays.reduce((sum, d) => sum + d.sessions.length, 0);
 
-  /* ── Health series (Sun→Sat) ── */
+  /* ── Health series (Mon→Sun) ── */
   const series = (rows: DailyMetricRow[]) => weekDates.map((iso) => rows.find((row) => row.localDate === iso)?.value ?? 0);
   const steps = series(weekSteps);
   const sleep = series(weekSleep);
@@ -251,6 +246,7 @@ export default function Progress() {
   ];
 
   const lastWeigh = weights.at(-1);
+  const stills = progressPhotos(profile?.sex);
 
   return (
     <TabScreen>
@@ -260,7 +256,7 @@ export default function Progress() {
           Progress
         </Text>
         {goalTimeline ? (
-          <Text style={[styles.date, { color: theme.muted }]}>
+          <Text style={[styles.date, { color: theme.muted, marginTop: -12, marginBottom: 16 }]}>
             {goalTimeline === 'Ongoing' ? 'Goal stays ongoing' : `Goal timeline · ${goalTimeline}`}
           </Text>
         ) : null}
@@ -343,12 +339,12 @@ export default function Progress() {
             {
               tone: 'weight',
               label: 'Weigh-in',
-              hint: lastWeigh ? `Last ${displayWeight(lastWeigh.weightKg, unit)} ${unitLabel}` : 'Start the trend',
-              photo: photos.progress_weigh,
+              hint: lastWeigh ? `Last ${displayWeight(lastWeigh.weightKg, unit)} ${unitLabel}` : 'First one',
+              photo: stills.weigh,
               onPress: () => router.push('/progress/weight/new'),
             },
-            { tone: 'tape', label: 'Measure', hint: 'Tape check', photo: photos.progress_measure, onPress: () => router.push('/progress/measurements') },
-            { tone: 'photo', label: 'Photo', hint: 'Progress still', photo: photos.progress_photo, onPress: () => router.push('/progress/photos') },
+            { tone: 'tape', label: 'Measure', hint: 'Tape check', photo: stills.measure, onPress: () => router.push('/progress/measurements') },
+            { tone: 'photo', label: 'Photo', hint: 'Progress still', photo: stills.photo, onPress: () => router.push('/progress/photos') },
           ]}
         />
       </StaggerItem>
@@ -357,15 +353,15 @@ export default function Progress() {
         <SectionHeader title="Review" />
         <ReviewGrid
           items={[
-            { tone: 'insight', title: 'Weekly insights', body: 'Health + training week in review', photo: photos.progress_weekly, onPress: () => router.push('/progress/weekly') },
-            { tone: 'pulse', title: 'Analytics', body: 'Steps, sleep, heart, energy', photo: photos.progress_analytics, onPress: () => router.push('/progress/activity') },
-            { tone: 'trophy', title: 'Records', body: 'Your best lifts', value: records ? `${records} PRs` : undefined, photo: photos.progress_records, onPress: () => router.push('/workout/records') },
-            { tone: 'run', title: 'Runs', body: 'GPS runs & splits', photo: photos.progress_runs, onPress: () => router.push('/run') },
+            { tone: 'insight', title: 'Weekly insights', body: 'Health + training week in review', photo: stills.weekly, onPress: () => router.push('/progress/weekly') },
+            { tone: 'pulse', title: 'Analytics', body: 'Steps, sleep, heart, energy', photo: stills.analytics, onPress: () => router.push('/progress/activity') },
+            { tone: 'trophy', title: 'Records', body: 'Your best lifts', value: records ? `${records} PRs` : undefined, photo: stills.records, onPress: () => router.push('/workout/records') },
+            { tone: 'run', title: 'Runs', body: 'Outdoor and indoor runs', photo: stills.runs, onPress: () => router.push('/run') },
             {
               tone: 'streak',
               title: 'Achievements',
               body: 'Badges, streaks, XP',
-              photo: photos.progress_achievements,
+              photo: stills.achievements,
               value: streak ? `Lv ${streak.level}` : undefined,
               marks: [
                 { source: achievementAssets['personal-best'].unlocked, label: 'Badges' },
@@ -374,18 +370,22 @@ export default function Progress() {
               ],
               onPress: () => router.push('/achievements'),
             },
-            {
-              tone: 'challenge',
-              title: 'Challenges',
-              body: 'Opt-in goals to push your week',
-              photo: photos.progress_challenges,
-              marks: [
-                { source: achievementAssets['locked-in'].unlocked, label: 'Week' },
-                { source: achievementAssets['iron-mode'].unlocked, label: 'Strength' },
-                { source: achievementAssets['calendar-master'].unlocked, label: 'Rhythm' },
-              ],
-              onPress: () => router.push('/challenges'),
-            },
+            ...(challengesEnabled
+              ? [
+                  {
+                    tone: 'challenge' as const,
+                    title: 'Challenges',
+                    body: 'Opt-in goals to push your week',
+                    photo: stills.challenges,
+                    marks: [
+                      { source: achievementAssets['locked-in'].unlocked, label: 'Week' },
+                      { source: achievementAssets['iron-mode'].unlocked, label: 'Strength' },
+                      { source: achievementAssets['calendar-master'].unlocked, label: 'Rhythm' },
+                    ],
+                    onPress: () => router.push('/challenges'),
+                  },
+                ]
+              : []),
           ]}
         />
       </StaggerItem>

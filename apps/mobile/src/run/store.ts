@@ -1,7 +1,9 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { Vibration } from 'react-native';
 import { create } from 'zustand';
 import { fireHaptic } from '@/src/sense/haptics';
-import { appendRunPoint, discardRunSession, finishRunSession, saveRunPrefs, startRunSession, updateRunLive } from './db';
+import { getCachedSensePrefs } from '@/src/sense/prefs';
+import { appendRunPoint, discardRunSession, finishRunSession, saveRunPrefs, saveRunWorkout, startRunSession, updateRunLive } from './db';
 import { requestMotionAccess, watchSteps, type MotionAccess } from './indoor';
 import { isGpsLocked, requestRunLocationPermission, watchRunPoints } from './location';
 import {
@@ -27,6 +29,9 @@ import { ensureLiveBrandAssets } from '@/src/liveActivities/brandAssets';
 import { endRunLiveActivity, syncRunLiveActivity } from '@/src/liveActivities/runLive';
 import { splitMeters, type DistanceUnit } from '@flex/fitness-engine';
 import type { GpsLock, IndoorSource, RunKind, RunPoint, RunSessionDetail, RunSetupOptions, RunStatus } from './types';
+import { runTypeById } from './workouts/catalog';
+import { phaseAt, retargetPhases, skipPhaseAt } from './workouts/engine';
+import type { RunWorkout } from './workouts/types';
 
 type Db = SQLiteDatabase;
 
@@ -64,6 +69,12 @@ type LiveRunState = {
   inclinePct: number;
   strideM: number;
   motion: MotionAccess | null;
+  /** Guided phases; null on a free run. */
+  workout: RunWorkout | null;
+  /** Current phase; equals `workout.phases.length` once the workout is over. */
+  phaseIndex: number;
+  /** Moves on to the next phase now. */
+  skipPhase: (db: Db) => void;
   /** Live treadmill controls; distance re-anchors so earlier segments keep their speed. */
   setTreadmill: (db: Db, userId: string, patch: { speedKmh?: number; inclinePct?: number }) => void;
   configure: (setup: RunSetupOptions) => void;
@@ -143,6 +154,49 @@ function indoorSnapshot(state: Pick<LiveRunState, 'indoorSource' | 'speedKmh' | 
   };
 }
 
+type Setter = (partial: Partial<LiveRunState>) => void;
+
+/** Changes belt speed/incline; distance re-anchors so earlier segments keep their speed. */
+function applyBelt(get: () => LiveRunState, set: Setter, activeMs: number, speedKmh: number, inclinePct: number) {
+  const state = get();
+  const snap = indoorSnapshot(state, activeMs);
+  indoorBaseM = snap.distanceM;
+  indoorBaseKcal = snap.calories;
+  indoorBaseMs = activeMs;
+  set({
+    speedKmh,
+    inclinePct,
+    currentPaceSecPerKm: speedKmh > 0 ? 3600 / speedKmh : null,
+    setup: state.setup ? { ...state.setup, indoor: { source: 'treadmill', speedKmh, inclinePct } } : state.setup,
+  });
+}
+
+let lastTickSecond = -1;
+
+/** Strong enough to feel in a pocket. */
+function buzz() {
+  if (getCachedSensePrefs().haptics) Vibration.vibrate();
+}
+
+/** Moves the guided workout along the run clock. Late ticks land on the right phase and only announce that one. */
+function advancePhase(get: () => LiveRunState, set: Setter, activeMs: number) {
+  const { workout, phaseIndex, indoorSource } = get();
+  if (!workout) return;
+  const at = phaseAt(workout, activeMs);
+  if (at.index === phaseIndex) {
+    const second = Math.ceil(at.remainingMs / 1000);
+    if (at.phase && at.phase.seconds >= 20 && second <= 3 && second > 0 && second !== lastTickSecond) void fireHaptic('tick');
+    lastTickSecond = second;
+    return;
+  }
+  lastTickSecond = -1;
+  if (at.phase && indoorSource === 'treadmill') applyBelt(get, set, activeMs, at.phase.kmh, at.phase.inclinePct);
+  set({ phaseIndex: at.index });
+  buzz();
+  const state = get();
+  syncLive(state, 'active', state.distanceM, activeMs, state.calories, 0);
+}
+
 function attachSteps(get: () => LiveRunState) {
   clearSteps();
   if (get().motion !== 'granted') return;
@@ -157,7 +211,8 @@ function startIndoorTicker(db: Db, get: () => LiveRunState, set: (partial: Parti
     const state = get();
     if (state.status !== 'active' || !state.runId) return;
     const durationMs = elapsedNow();
-    const snap = indoorSnapshot(state, durationMs);
+    advancePhase(get, set, durationMs);
+    const snap = indoorSnapshot(get(), durationMs);
     set({
       durationMs,
       distanceM: snap.distanceM,
@@ -216,6 +271,7 @@ function syncLive(
       timerStartMs: startedAtMs ? timerAnchorMs() : undefined,
       kind: state.setup?.kind ?? 'outdoor',
       distanceUnit: state.setup?.distanceUnit ?? 'km',
+      workout: useRunStore.getState().workout,
     },
     throttleMs,
   );
@@ -225,7 +281,7 @@ function derivedFrom(points: RunPoint[], distanceM: number, durationMs: number, 
   const steps = healthSteps != null && healthSteps > 0 ? healthSteps : estimateSteps(distanceM);
   return {
     elevGainM: elevationGainM(points),
-    calories: estimateCalories(distanceM, weightKg),
+    calories: estimateCalories(distanceM, weightKg, runTypeById(useRunStore.getState().workout?.typeId)?.walking),
     steps,
     currentPaceSecPerKm: currentPaceSecPerKm(points),
     avgPaceSecPerKm: paceSecPerKm(distanceM, durationMs),
@@ -269,6 +325,8 @@ const idleSlice = {
   inclinePct: 1,
   strideM: 1,
   motion: null as MotionAccess | null,
+  workout: null as RunWorkout | null,
+  phaseIndex: 0,
 };
 
 function resetIndoorEngine() {
@@ -364,6 +422,7 @@ function startTicker(get: () => LiveRunState, set: (partial: Partial<LiveRunStat
       ...derived,
       tick: state.tick + 1,
     });
+    advancePhase(get, set, durationMs);
     void pollHealth(get, set);
     syncLive(
       { setup: state.setup, currentPaceSecPerKm: derived.currentPaceSecPerKm },
@@ -386,19 +445,26 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
     const speedKmh = Math.max(0, Math.min(25, Math.round((patch.speedKmh ?? state.speedKmh) * 10) / 10));
     const inclinePct = Math.max(0, Math.min(15, Math.round((patch.inclinePct ?? state.inclinePct) * 10) / 10));
     if (speedKmh === state.speedKmh && inclinePct === state.inclinePct) return;
-    const activeMs = elapsedNow();
-    const snap = indoorSnapshot(state, activeMs);
-    indoorBaseM = snap.distanceM;
-    indoorBaseKcal = snap.calories;
-    indoorBaseMs = activeMs;
-    set({
-      speedKmh,
-      inclinePct,
-      currentPaceSecPerKm: speedKmh > 0 ? 3600 / speedKmh : null,
-      setup: state.setup ? { ...state.setup, indoor: { source: 'treadmill', speedKmh, inclinePct } } : state.setup,
-    });
+    applyBelt(get, set, elapsedNow(), speedKmh, inclinePct);
     void fireHaptic('tick');
+    if (state.workout) {
+      const workout = retargetPhases(state.workout, state.phaseIndex, { kmh: speedKmh, inclinePct });
+      set({ workout });
+      if (state.runId) void saveRunWorkout(db, state.runId, workout);
+      return;
+    }
     void saveRunPrefs(db, userId, { treadmillKmh: speedKmh, inclinePct });
+  },
+
+  skipPhase: (db) => {
+    const { workout, runId, status } = get();
+    if (!workout || !runId || status !== 'active') return;
+    const activeMs = elapsedNow();
+    const next = skipPhaseAt(workout, activeMs);
+    if (next === workout) return;
+    set({ workout: next });
+    void saveRunWorkout(db, runId, next);
+    advancePhase(get, set, activeMs);
   },
 
   prepareGps: async () => {
@@ -432,6 +498,7 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
       routeVisible: setup.routeVisible,
       kind: setup.kind ?? 'outdoor',
       indoorSource: setup.indoor?.source ?? null,
+      workout: setup.workout ?? null,
     });
 
     clearWatch();
@@ -450,6 +517,11 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
     const motion = indoor ? await requestMotionAccess() : null;
     const strideM = opts?.strideM && opts.strideM > 0.3 ? opts.strideM : defaultStrideM(opts?.heightCm ?? null, true);
     if (!indoor) void ensureRunHealthAccess();
+    const workout = setup.workout ?? null;
+    const belt = indoorSource === 'treadmill' ? workout?.phases[0] : undefined;
+    const speedKmh = belt?.kmh ?? setup.indoor?.speedKmh ?? 9;
+    const inclinePct = belt?.inclinePct ?? setup.indoor?.inclinePct ?? 1;
+    lastTickSecond = -1;
 
     set({
       runId: session.id,
@@ -479,11 +551,13 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
       tick: 0,
       kind: indoor ? 'indoor' : 'outdoor',
       indoorSource,
-      speedKmh: setup.indoor?.speedKmh ?? 9,
-      inclinePct: setup.indoor?.inclinePct ?? 1,
+      speedKmh,
+      inclinePct,
       strideM,
       motion,
-      currentPaceSecPerKm: indoorSource === 'treadmill' && (setup.indoor?.speedKmh ?? 0) > 0 ? 3600 / setup.indoor!.speedKmh : null,
+      workout,
+      phaseIndex: 0,
+      currentPaceSecPerKm: indoorSource === 'treadmill' && speedKmh > 0 ? 3600 / speedKmh : null,
     });
 
     void fireHaptic('success');
@@ -636,7 +710,7 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
       caloriesValue: String(Math.round(detail.calories)),
       caloriesLabel: `${Math.round(detail.calories)} kcal`,
       detail: 'Run complete',
-      kindLabel: indoorRun ? 'INDOOR RUN' : 'OUTDOOR RUN',
+      kindLabel: state.workout?.name.toUpperCase() ?? (indoorRun ? 'INDOOR RUN' : 'OUTDOOR RUN'),
     });
     void fireHaptic('success');
     return detail;
@@ -694,8 +768,13 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
 
     const indoorRun = detail.kind === 'indoor';
     const indoorSource: IndoorSource | null = indoorRun ? (detail.distanceSource === 'sensor' ? 'sensor' : 'treadmill') : null;
-    const speedKmh = indoorPrefs?.speedKmh ?? 9;
-    const inclinePct = indoorPrefs?.inclinePct ?? 1;
+    const workout = detail.workout;
+    const at = workout ? phaseAt(workout, detail.durationMs) : null;
+    const phaseIndex = at?.index ?? 0;
+    lastTickSecond = -1;
+    const belt = at?.phase ?? workout?.phases[workout.phases.length - 1];
+    const speedKmh = belt?.kmh ?? indoorPrefs?.speedKmh ?? 9;
+    const inclinePct = belt?.inclinePct ?? indoorPrefs?.inclinePct ?? 1;
     const setup: RunSetupOptions = {
       goal: { kind: detail.goalKind, value: detail.goalValue },
       audioCues: detail.audioCues,
@@ -705,6 +784,7 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
       indoor: indoorSource ? { source: indoorSource, speedKmh, inclinePct } : null,
       distanceUnit: units?.distanceUnit ?? 'km',
       lengthUnit: units?.lengthUnit ?? 'cm',
+      workout,
     };
 
     if (indoorRun) {
@@ -734,6 +814,8 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
         inclinePct,
         strideM,
         motion,
+        workout,
+        phaseIndex,
       });
       await ensureLiveBrandAssets();
       syncLive({ setup, currentPaceSecPerKm: null }, detail.status, detail.distanceM, detail.durationMs, detail.calories, 0);
@@ -760,6 +842,8 @@ export const useRunStore = create<LiveRunState>((set, get) => ({
       pausedMs: detail.pausedMs,
       weightKg,
       setup,
+      workout,
+      phaseIndex,
       splitM,
       lastError: null,
       gps: 'searching',

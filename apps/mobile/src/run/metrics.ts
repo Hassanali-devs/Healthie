@@ -62,10 +62,10 @@ export function elevationGainM(points: RunPoint[]): number {
   return gain;
 }
 
-/** Running estimate ≈ 1.036 kcal per kg per km. */
-export function estimateCalories(distanceM: number, weightKg: number | null): number {
+/** Running ≈ 1.036 kcal per kg per km; brisk walking ≈ 0.7 (ACSM walking equation at 5-6 km/h). */
+export function estimateCalories(distanceM: number, weightKg: number | null, walking = false): number {
   const kg = weightKg && weightKg > 30 ? weightKg : 70;
-  return Math.max(0, (distanceM / 1000) * kg * 1.036);
+  return Math.max(0, (distanceM / 1000) * kg * (walking ? 0.7 : 1.036));
 }
 
 export function estimateSteps(distanceM: number): number {
@@ -209,20 +209,17 @@ export function goalLabel(kind: 'open' | 'distance' | 'time', value: number | nu
 
 export { splitMeters };
 
+/** Free runs only: distance says nothing about effort, so the title never claims a run type. */
 export function runTitleFrom(distanceM: number, localDate: string): string {
   const km = distanceM / 1000;
   if (km >= 10) return 'Long run';
-  if (km >= 5) return 'Tempo run';
-  if (km >= 2) return 'Easy run';
-  if (km > 0.2) return 'Short run';
+  if (km > 0.2) return 'Outdoor run';
   return `Run · ${localDate}`;
 }
 
 export function indoorTitleFrom(distanceM: number): string {
   const km = distanceM / 1000;
   if (km >= 10) return 'Indoor long run';
-  if (km >= 5) return 'Indoor tempo run';
-  if (km >= 2) return 'Indoor easy run';
   return 'Indoor run';
 }
 

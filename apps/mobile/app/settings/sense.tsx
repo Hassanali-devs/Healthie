@@ -28,7 +28,7 @@ function demoEvent(key: PrefKey): 'success' | 'tick' | 'select' | 'restGo' {
 }
 
 export default function SenseSettings() {
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
   const [draft, setDraft] = useState<SensePrefs>(() => sense.prefs());
   const [saved, setSaved] = useState(false);
 
@@ -68,6 +68,7 @@ export default function SenseSettings() {
     <Stage
       quiet
       photo="watch"
+      sex={profile?.sex}
       chapters={CHAPTERS}
       active={0}
       copy={{

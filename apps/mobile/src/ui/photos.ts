@@ -81,6 +81,23 @@ export const photos = {
   progress_analytics: require('../../assets/brand/progress/flex-progress-analytics.jpg'),
   progress_records: require('../../assets/brand/progress/flex-progress-records.jpg'),
   progress_runs: require('../../assets/brand/progress/flex-progress-runs.jpg'),
+  progress_runs_female: require('../../assets/brand/progress/flex-progress-runs-female.jpg'),
+  food_banana: require('../../assets/photos/food/banana.jpg'),
+  food_blueberries: require('../../assets/photos/food/blueberries.jpg'),
+  food_chicken: require('../../assets/photos/food/chicken.jpg'),
+  food_chickpeas: require('../../assets/photos/food/chickpeas.jpg'),
+  food_cucumber: require('../../assets/photos/food/cucumber.jpg'),
+  food_dal: require('../../assets/photos/food/dal.jpg'),
+  food_egg: require('../../assets/photos/food/egg.jpg'),
+  food_lentil_soup: require('../../assets/photos/food/lentil-soup.jpg'),
+  food_oats: require('../../assets/photos/food/oats.jpg'),
+  food_olive_oil: require('../../assets/photos/food/olive-oil.jpg'),
+  food_paneer: require('../../assets/photos/food/paneer.jpg'),
+  food_rice: require('../../assets/photos/food/rice.jpg'),
+  food_roti: require('../../assets/photos/food/roti.jpg'),
+  food_spinach: require('../../assets/photos/food/spinach.jpg'),
+  food_tomato: require('../../assets/photos/food/tomato.jpg'),
+  food_yogurt: require('../../assets/photos/food/yogurt.jpg'),
   progress_achievements: require('../../assets/brand/progress/flex-progress-achievements.jpg'),
   progress_challenges: require('../../assets/brand/progress/flex-progress-challenges.jpg'),
   progress_weigh: require('../../assets/brand/progress/flex-progress-weigh.jpg'),
@@ -91,17 +108,10 @@ export const photos = {
   progress_photo: require('../../assets/brand/progress/flex-progress-photo.jpg'),
   progress_body: require('../../assets/photos/cond_weight.jpg'),
 
-  // Health-map condition cues (lifestyle coaching angles — not clinical imagery)
-  cond_diabetes: require('../../assets/photos/cond_diabetes.jpg'),
+  // Vitals logging stages
   cond_prediabetes: require('../../assets/photos/cond_prediabetes.jpg'),
-  cond_weight: require('../../assets/photos/cond_weight.jpg'),
   cond_pressure: require('../../assets/photos/cond_pressure.jpg'),
-  cond_cholesterol: require('../../assets/photos/cond_cholesterol.jpg'),
-  cond_pcos: require('../../assets/photos/cond_pcos.jpg'),
-  cond_thyroid: require('../../assets/photos/cond_thyroid.jpg'),
-  cond_asthma: require('../../assets/photos/cond_asthma.jpg'),
-  cond_anxiety: require('../../assets/photos/cond_anxiety.jpg'),
-  cond_none: require('../../assets/photos/cond_none.jpg'),
+
 } as const;
 
 /** Flat home glyphs cut from a generated sheet — transparent PNG. */
@@ -116,28 +126,71 @@ export const homeMarks = {
   water: require('../../assets/run/icons/png/water-lime.png'),
 } as const;
 
+/**
+ * Signup photos, one for each sex: black studio, lime rim, and a picture of the thing being asked.
+ * `stage_` frames sit behind a question; `row_` frames keep the subject to the right so it fades into an option row.
+ */
+export const pairedPhotos = {
+  // Stage backdrops
+  stage_health: { male: require('../../assets/photos/intake/male/stage-health.jpg'), female: require('../../assets/photos/intake/female/stage-health.jpg') },
+  stage_meds: { male: require('../../assets/photos/intake/male/stage-meds.jpg'), female: require('../../assets/photos/intake/female/stage-meds.jpg') },
+  stage_name: { male: require('../../assets/photos/intake/male/stage-name.jpg'), female: require('../../assets/photos/intake/female/stage-name.jpg') },
+  stage_units: { male: require('../../assets/photos/intake/male/stage-units.jpg'), female: require('../../assets/photos/intake/female/stage-units.jpg') },
+  stage_age: { male: require('../../assets/photos/intake/male/stage-age.jpg'), female: require('../../assets/photos/intake/female/stage-age.jpg') },
+  stage_height: { male: require('../../assets/photos/intake/male/stage-height.jpg'), female: require('../../assets/photos/intake/female/stage-height.jpg') },
+  stage_weight: { male: require('../../assets/photos/intake/male/stage-weight.jpg'), female: require('../../assets/photos/intake/female/stage-weight.jpg') },
+  stage_timeline: { male: require('../../assets/photos/intake/male/stage-timeline.jpg'), female: require('../../assets/photos/intake/female/stage-timeline.jpg') },
+  stage_limits: { male: require('../../assets/photos/intake/male/stage-limits.jpg'), female: require('../../assets/photos/intake/female/stage-limits.jpg') },
+  stage_menu: { male: require('../../assets/photos/intake/male/stage-menu.jpg'), female: require('../../assets/photos/intake/female/stage-menu.jpg') },
+  stage_eating: { male: require('../../assets/photos/intake/male/stage-eating.jpg'), female: require('../../assets/photos/intake/female/stage-eating.jpg') },
+  stage_connect: { male: require('../../assets/photos/intake/male/stage-connect.jpg'), female: require('../../assets/photos/intake/female/stage-connect.jpg') },
+
+  stage_tape: { male: require('../../assets/brand/progress/flex-stage-measure.jpg'), female: require('../../assets/photos/intake/female/stage-units.jpg') },
+  stage_rest: { male: require('../../assets/photos/rest_day.jpg'), female: require('../../assets/photos/rest_day_female.jpg') },
+
+  // Health conditions
+  row_diabetes: { male: require('../../assets/photos/intake/male/row-diabetes.jpg'), female: require('../../assets/photos/intake/female/row-diabetes.jpg') },
+  row_prediabetes: { male: require('../../assets/photos/intake/male/row-prediabetes.jpg'), female: require('../../assets/photos/intake/female/row-prediabetes.jpg') },
+  row_weight: { male: require('../../assets/photos/intake/male/row-weight.jpg'), female: require('../../assets/photos/intake/female/row-weight.jpg') },
+  row_pressure: { male: require('../../assets/photos/intake/row-pressure.jpg'), female: require('../../assets/photos/intake/row-pressure.jpg') },
+  row_cholesterol: { male: require('../../assets/photos/intake/male/row-cholesterol.jpg'), female: require('../../assets/photos/intake/female/row-cholesterol.jpg') },
+  row_pcos: { male: require('../../assets/photos/intake/row-pcos.jpg'), female: require('../../assets/photos/intake/row-pcos.jpg') },
+  row_thyroid: { male: require('../../assets/photos/intake/male/row-thyroid.jpg'), female: require('../../assets/photos/intake/female/row-thyroid.jpg') },
+  row_asthma: { male: require('../../assets/photos/intake/male/row-asthma.jpg'), female: require('../../assets/photos/intake/female/row-asthma.jpg') },
+  row_anxiety: { male: require('../../assets/photos/intake/male/row-anxiety.jpg'), female: require('../../assets/photos/intake/female/row-anxiety.jpg') },
+
+  // Equipment
+  row_gym: { male: require('../../assets/photos/intake/male/row-gym.jpg'), female: require('../../assets/photos/intake/female/row-gym.jpg') },
+  row_dumbbells: { male: require('../../assets/photos/intake/male/row-dumbbells.jpg'), female: require('../../assets/photos/intake/female/row-dumbbells.jpg') },
+  row_bodyweight: { male: require('../../assets/photos/intake/male/row-bodyweight.jpg'), female: require('../../assets/photos/intake/female/row-bodyweight.jpg') },
+  row_bands: { male: require('../../assets/photos/intake/male/row-bands.jpg'), female: require('../../assets/photos/intake/female/row-bands.jpg') },
+
+  // Movements to avoid — a hand on the exact spot
+  row_knee: { male: require('../../assets/photos/intake/male/row-knee.jpg'), female: require('../../assets/photos/intake/female/row-knee.jpg') },
+  row_back: { male: require('../../assets/photos/intake/male/row-back.jpg'), female: require('../../assets/photos/intake/female/row-back.jpg') },
+  row_shoulder: { male: require('../../assets/photos/intake/male/row-shoulder.jpg'), female: require('../../assets/photos/intake/female/row-shoulder.jpg') },
+  row_wrist: { male: require('../../assets/photos/intake/male/row-wrist.jpg'), female: require('../../assets/photos/intake/female/row-wrist.jpg') },
+} as const;
+
 export type PhotoKey = keyof typeof photos;
 
-/**
- * Lifestyle cues that match each coaching angle — fuel, pacing, recovery —
- * not gym-flex leftovers and never clinical/symptom imagery.
- */
-export const CONDITION_PHOTO: Record<ConditionId, PhotoKey> = {
-  type2_diabetes: 'cond_diabetes', // balanced plate → glucose-aware fuel
-  prediabetes: 'cond_prediabetes', // steady smoothie/fuel habits
-  obesity: 'cond_weight', // sustainable everyday movement
-  hypertension: 'cond_pressure', // calm lower-intensity practice
-  high_cholesterol: 'cond_cholesterol', // heart-forward food
-  pcos: 'cond_pcos', // consistent movement practice
-  hypothyroid: 'cond_thyroid', // quiet rest / energy-aware days
-  asthma: 'cond_asthma', // open-air breathing room
-  anxiety: 'cond_anxiety', // recovery rest
-  none: 'cond_none', // clear path, no clinical tags
-};
+export type PairedPhotoKey = keyof typeof pairedPhotos;
 
-export function conditionPhotoKey(id: string): PhotoKey | null {
-  return (CONDITION_PHOTO as Record<string, PhotoKey | undefined>)[id] ?? null;
-}
+/** Anything a stage or option row can show. Paired photos and exercise stills follow the person's sex. */
+export type StillKey = PhotoKey | PairedPhotoKey | ExercisePhotoId;
+
+/** Each photo names its condition at a glance, at row size. "None of these" has no photo. */
+export const CONDITION_PHOTO: Record<Exclude<ConditionId, 'none'>, PairedPhotoKey> = {
+  type2_diabetes: 'row_diabetes', // testing a fingertip with a glucose meter
+  prediabetes: 'row_prediabetes', // weighing up a spoon of sugar
+  obesity: 'row_weight', // fuller-bodied adult, face in frame
+  hypertension: 'row_pressure', // arm cuff and monitor
+  high_cholesterol: 'row_cholesterol', // holding a red heart
+  pcos: 'row_pcos', // hands on lower abdomen
+  hypothyroid: 'row_thyroid', // fingertips on the throat
+  asthma: 'row_asthma', // inhaler
+  anxiety: 'row_anxiety', // fingertips on the temples
+};
 
 export type ProgramPhotoKey = 'press' | 'squat' | 'strength' | 'row' | 'stretch' | 'run' | 'deadlift' | 'hiit_hd' | 'kettlebell';
 
@@ -163,34 +216,32 @@ export const journeyPhotos = {
 
 export type JourneyPhotoId = keyof typeof journeyPhotos;
 
-export function journeyStill(journey: { id: string; photoKey: string }) {
+/** The journey set was shot with one athlete; women get the same movement from the female set. */
+const JOURNEY_MOVE: Partial<Record<JourneyPhotoId, ExercisePhotoId>> = {
+  '90-days-hot': 'kettlebell-swing',
+  'sugar-steady-12': 'farmer-carry',
+  'lean-strong-8': 'dumbbell-shoulder-press',
+  'home-shape-60': 'push-up',
+  'heart-light-pace': 'step-up',
+  'beginner-rebuild-6': 'bodyweight-squat',
+};
+
+export function journeyStill(journey: { id: string; photoKey: string }, sex?: AthleteSex | null) {
+  // A food journey shows food.
+  if (journey.id === 'desi-plate-reset') return pairedPhotos.stage_eating[athleteSex(sex)];
+  const move = JOURNEY_MOVE[journey.id as JourneyPhotoId];
+  if (move && athleteSex(sex) === 'female') return exercisePhoto(move, sex);
   if (journey.id in journeyPhotos) {
     return journeyPhotos[journey.id as JourneyPhotoId];
   }
   return programPhoto(journey.photoKey);
 }
 
-export function goalPhotoKey(goal: Goal): PhotoKey {
-  if (goal === 'strength') return 'strength_bar';
-  if (goal === 'fitness') return 'fitness_run';
-  if (goal === 'composition') return 'composition_lift';
-  return 'mobility_yoga';
-}
-
-export function goalPhoto(goal: Goal) {
-  return photos[goalPhotoKey(goal)];
-}
-
-export function equipmentPhotoKey(id: string): PhotoKey {
-  if (id === 'gym') return 'equip_gym';
-  if (id === 'dumbbells') return 'equip_dumbbells';
-  if (id === 'bodyweight') return 'equip_body';
-  if (id === 'bands') return 'equip_bands';
-  return 'equip_gym';
-}
-
-export function equipmentPhoto(id: string) {
-  return photos[equipmentPhotoKey(id)];
+export function goalStillKey(goal: Goal): ExercisePhotoId {
+  if (goal === 'strength') return 'barbell-squat';
+  if (goal === 'fitness') return 'step-up';
+  if (goal === 'composition') return 'kettlebell-swing';
+  return 'bird-dog';
 }
 
 export function sessionPhoto(label: string) {
@@ -588,8 +639,25 @@ export function restStill(sex?: AthleteSex | null) {
   return restPhotos[athleteSex(sex)];
 }
 
+/** Stages that asked for an off-brand stock frame (a cat for sleep, red leggings for a watch) or a single-sex still. */
+const PAIRED_STAGE: Record<string, PairedPhotoKey | undefined> = {
+  sleep: 'stage_rest',
+  night_rest: 'stage_rest',
+  watch: 'stage_connect',
+  weigh_in: 'stage_eating', // the calorie display question, not a scale
+  stage_weigh: 'stage_weight',
+  stage_measure: 'stage_tape',
+  portrait: 'stage_name',
+  yoga_mat: 'stage_health',
+  mobility_yoga: 'stage_limits',
+  squat: 'stage_limits', // the soreness question
+};
+
 /** Resolve a themed exercise still or a lifestyle photo key into an Image source. */
 export function stillSource(key: string, sex?: AthleteSex | null) {
+  const paired = PAIRED_STAGE[key];
+  if (paired) return pairedPhotos[paired][athleteSex(sex)];
+  if (key in pairedPhotos) return pairedPhotos[key as PairedPhotoKey][athleteSex(sex)];
   const resolved = resolveExerciseMediaId(key);
   if (resolved in exercisePhotos) return exercisePhoto(resolved as ExercisePhotoId, sex);
   if (key in photos) return photos[key as PhotoKey];

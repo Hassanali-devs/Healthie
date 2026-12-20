@@ -4,6 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import { LivingPhoto } from '../media';
 import { PressScale, StaggerItem } from '../motion';
 import { exerciseStill } from '../photos';
+import { stillFocus } from '@/src/ui/stillFocus';
 import { useResponsive } from '../responsive';
 import { useTheme } from '../theme';
 
@@ -14,14 +15,18 @@ type ExercisePreviewCardProps = {
   /** Profile sex — picks the matching FLEX athlete still. */
   sex?: 'female' | 'male' | null;
   onPress: () => void;
+  /** What a tap does, when it is not opening the instructions. */
+  cta?: string;
+  selected?: boolean;
 };
 
 /**
  * Illustrated exercise row — movement still on the right, copy never overlays the photo.
  */
-export function ExercisePreviewCard({ exercise, index = 0, detail, sex, onPress }: ExercisePreviewCardProps) {
+export function ExercisePreviewCard({ exercise, index = 0, detail, sex, onPress, cta = 'Instructions', selected }: ExercisePreviewCardProps) {
   const theme = useTheme();
   const { isPhone } = useResponsive();
+  const still = exerciseStill(exercise.id, exercise.primaryMuscle, exercise.pattern, sex);
   const height = isPhone ? 118 : 128;
   const titleSize = isPhone ? 16 : 18;
   const meta =
@@ -32,7 +37,8 @@ export function ExercisePreviewCard({ exercise, index = 0, detail, sex, onPress 
     <StaggerItem index={index} style={{ marginBottom: 12, width: '100%' }}>
       <PressScale
         accessibilityRole="button"
-        accessibilityLabel={`${exercise.name}. ${meta}. Instructions`}
+        accessibilityLabel={`${exercise.name}. ${meta}. ${cta}`}
+        accessibilityState={selected === undefined ? undefined : { selected }}
         onPress={onPress}
         style={{ width: '100%' }}
       >
@@ -43,6 +49,8 @@ export function ExercisePreviewCard({ exercise, index = 0, detail, sex, onPress 
             borderRadius: 28,
             overflow: 'hidden',
             backgroundColor: theme.card,
+            borderWidth: selected === undefined ? 0 : 2,
+            borderColor: selected ? theme.primary : 'transparent',
             flexDirection: 'row',
             width: '100%',
             alignItems: 'stretch',
@@ -94,7 +102,7 @@ export function ExercisePreviewCard({ exercise, index = 0, detail, sex, onPress 
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 }}>
-                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 13 }}>Instructions</Text>
+                <Text style={{ color: theme.primary, fontWeight: '800', fontSize: 13 }}>{cta}</Text>
                 <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
                   <Path d="m9 5 7 7-7 7" stroke={theme.primary} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
                 </Svg>
@@ -113,7 +121,8 @@ export function ExercisePreviewCard({ exercise, index = 0, detail, sex, onPress 
             }}
           >
             <LivingPhoto
-              source={exerciseStill(exercise.id, exercise.primaryMuscle, exercise.pattern, sex)}
+              source={still}
+              focusY={stillFocus(still)}
               style={{ width: '100%', height: '100%' }}
               intensity={0.55}
               delay={index * 90}

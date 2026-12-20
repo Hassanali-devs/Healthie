@@ -10,7 +10,7 @@ import { unitsOf } from '@/src/units/prefs';
 import { runTokens } from '@/src/run/tokens';
 import type { RunPoint, RunSession } from '@/src/run/types';
 import { useApp } from '@/src/state/app';
-import { Screen } from '@/src/ui/kit';
+import { Icon, Screen } from '@/src/ui/kit';
 import { PressScale } from '@/src/ui/motion';
 import { useTheme } from '@/src/ui/theme';
 
@@ -66,9 +66,14 @@ export default function RunLog() {
         title="Run Log"
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/run'))}
         right={
-          <PressScale accessibilityRole="button" accessibilityLabel="Add manual run" onPress={() => router.push('/run/manual')} style={styles.circle}>
-            <RunMark name="plus" tone="lime" size={18} />
-          </PressScale>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <PressScale accessibilityRole="button" accessibilityLabel="Run analytics" onPress={() => router.push('/run/analytics')} style={styles.circle}>
+              <Icon name="progress" color={runTokens.colors.primary} size={18} />
+            </PressScale>
+            <PressScale accessibilityRole="button" accessibilityLabel="Add manual run" onPress={() => router.push('/run/manual')} style={styles.circle}>
+              <RunMark name="plus" tone="lime" size={18} />
+            </PressScale>
+          </View>
         }
       />
 

@@ -25,7 +25,7 @@ export default function HealthHome() {
   return (
     <Screen>
       <StackHeader title="Health" />
-      <Title>Living map</Title>
+      <Title subtitle="What you log, and what your devices share.">Your health</Title>
 
       {health.needsConnect ? (
         <StaggerItem index={0}>

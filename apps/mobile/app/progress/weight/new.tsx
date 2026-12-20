@@ -58,6 +58,7 @@ export default function LogWeight() {
   return (
     <Stage
       photo="stage_weigh"
+      sex={profile?.sex}
       chapters={CHAPTERS}
       active={0}
       copy={weighIn.copy(unit, lastKg === null ? null : formatWeight(lastKg, unit))}

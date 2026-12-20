@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,6 +20,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buildCoachContext } from '@/src/data/buildCoachContext';
+import { readableWeekKeys } from '@/src/data/dates';
 import { applyCoachMemoryUpdates } from '@/src/data/coachMemory';
 import { askCoach, transcribeCoachAudio } from '@/src/data/coachClient';
 import { persistCoachVoice } from '@/src/data/coachVoiceFiles';
@@ -231,7 +233,6 @@ export default function Coach() {
 
   useEffect(() => {
     if (!holdingVoice) {
-      setHoldMs(0);
       void liveActivities.endVoice(true);
       return;
     }
@@ -252,6 +253,7 @@ export default function Coach() {
     }, 100);
     return () => {
       clearInterval(tick);
+      setHoldMs(0);
       void liveActivities.endVoice(true);
     };
   }, [holdingVoice]);
@@ -651,6 +653,7 @@ export default function Coach() {
 
       <Modal visible={showTools} animationType="slide" transparent onRequestClose={() => setShowTools(false)}>
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowTools(false)} style={StyleSheet.absoluteFill} />
           <View
             style={{
               backgroundColor: theme.background,
@@ -716,6 +719,7 @@ export default function Coach() {
 
       <Modal visible={showMemory} animationType="slide" transparent onRequestClose={() => setShowMemory(false)}>
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setShowMemory(false)} style={StyleSheet.absoluteFill} />
           <View
             style={{
               maxHeight: '70%',
@@ -748,9 +752,9 @@ export default function Coach() {
                       {memory.kind.toUpperCase()} · {memory.source}
                     </Text>
                     <Text style={{ color: theme.ink, marginTop: 6, fontWeight: '700' }}>
-                      {memory.key.replace(/_/g, ' ')}
+                      {readableWeekKeys(memory.key.replace(/(\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2})/, ' $1')).replace(/_/g, ' ')}
                     </Text>
-                    <Text style={{ color: theme.muted, marginTop: 4, lineHeight: 19 }}>{memory.value}</Text>
+                    <Text style={{ color: theme.muted, marginTop: 4, lineHeight: 19 }}>{readableWeekKeys(memory.value)}</Text>
                   </View>
                 ))
               )}

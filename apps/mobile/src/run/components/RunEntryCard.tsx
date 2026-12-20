@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FlexMark } from '@/src/brand';
 import { PressScale } from '@/src/ui/motion';
-import { runPhotos } from '../assets';
+import { runPhotosFor } from '../assets';
 import { formatClockHms, formatDistance, formatPaceFor, paceUnit } from '../metrics';
 import { useApp } from '@/src/state/app';
 import { unitsOf } from '@/src/units/prefs';
@@ -28,7 +28,9 @@ export function RunEntryCard({
   const distanceM = useRunStore((s) => s.distanceM);
   const durationMs = useRunStore((s) => s.durationMs);
   const pace = useRunStore((s) => s.currentPaceSecPerKm ?? s.avgPaceSecPerKm);
-  const unit = unitsOf(useApp().profile).distanceUnit;
+  const { profile } = useApp();
+  const unit = unitsOf(profile).distanceUnit;
+  const runPhotos = runPhotosFor(profile?.sex);
 
   const inMemory = status === 'active' || status === 'paused';
   const live = !!resume || inMemory;

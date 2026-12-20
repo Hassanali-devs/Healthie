@@ -45,6 +45,7 @@ export default function CheckIn() {
   return (
     <Stage
       photo={checkIn.backdrop(beat, draft)}
+      sex={profile?.sex}
       chapters={checkIn.chapters}
       active={pager.index}
       copy={checkIn.copy(beat, draft)}

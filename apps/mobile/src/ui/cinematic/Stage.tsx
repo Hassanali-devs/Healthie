@@ -13,6 +13,7 @@ import {
   Text,
   View,
   type StyleProp,
+  type ImageStyle,
   type ViewStyle,
 } from 'react-native';
 import Animated, {
@@ -35,7 +36,7 @@ import { sense } from '../../sense';
 import { Icon } from '../kit';
 import { LivingPhoto } from '../media';
 import { PressScale, settleCurve, settleIn } from '../motion';
-import { stillSource, type PhotoKey } from '../photos';
+import { stillSource, type AthleteSex, type PhotoKey } from '../photos';
 import { useTheme } from '../theme';
 import { ChapterRail } from './ChapterRail';
 import { useStageMetrics } from './metrics';
@@ -108,6 +109,12 @@ type StageScene =
   | { photo?: undefined; backdrop: (frame: StageFrame) => ReactNode };
 
 type StageProps = StageScene & {
+  /** Full-figure stills: start the frame under the top bar, so the rail never crosses the head. */
+  poster?: boolean;
+  /** Pulls a poster still up by this much, for steps whose copy starts high enough to meet the face. */
+  posterLift?: number;
+  /** Picks the male or female version of a paired photo or exercise still. */
+  sex?: AthleteSex | null;
   chapters: Chapter[];
   active: number;
   step?: { index: number; count: number };
@@ -131,6 +138,11 @@ type StageProps = StageScene & {
    * `top` lifts interactive content (e.g. week day strip) into the first viewport.
    */
   contentAnchor?: 'bottom' | 'top';
+  /**
+   * For lists taller than the screen: the copy starts this far down, as a share of the screen width.
+   * The still scales with width too, so a face stays clear on every phone. It fades out once the list scrolls over it.
+   */
+  heroShare?: number;
   /** Small control at the trailing edge of the top bar (e.g. the coach voice toggle). */
   topAccessory?: ReactNode;
   footer: ReactNode;
@@ -143,6 +155,9 @@ type StageProps = StageScene & {
 export function Stage({
   photo,
   backdrop,
+  poster = false,
+  posterLift = 0,
+  sex,
   chapters,
   active,
   step,
@@ -153,6 +168,7 @@ export function Stage({
   chapterCard = false,
   quiet = false,
   contentAnchor = 'bottom',
+  heroShare = 0,
   topAccessory,
   footer,
   children,
@@ -194,9 +210,12 @@ export function Stage({
 
   const lead = dual ? width * 0.5 : 0;
   const barBottom = insets.top + 54;
+  const clearHero = heroShare > 0 && !dual;
+  const scrolled = useSharedValue(0);
+  const heroVeil = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, scrolled.value / 180)) * 0.94 }));
 
   function scene() {
-    if (!backdrop) return <Backdrop photo={photo} quiet={quiet} />;
+    if (!backdrop) return <Backdrop photo={photo} sex={sex} poster={poster} posterLift={posterLift} quiet={quiet} />;
     if (copyY === null) return null;
     return backdrop({
       hero: dual
@@ -209,6 +228,7 @@ export function Stage({
   return (
     <View style={styles.root}>
       {scene()}
+      {clearHero ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.dip, heroVeil]} /> : null}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
         <Animated.View style={[{ paddingTop: insets.top + 6, paddingHorizontal: gutter }, chromeStyle]}>
           <View style={styles.topBar}>
@@ -237,9 +257,13 @@ export function Stage({
             styles.body,
             contentAnchor === 'top' ? styles.bodyTop : null,
             { paddingLeft: gutter + lead, paddingRight: gutter },
+            clearHero ? { paddingTop: Math.max(18, width * heroShare - barBottom) } : null,
           ]}
           onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
+          onScroll={clearHero ? (event) => { scrolled.value = event.nativeEvent.contentOffset.y; } : undefined}
+          scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
         >
           <View
@@ -316,28 +340,32 @@ export function ChapterCard({ number, label, total }: { number: number; label: s
 /** Low-res stills stay crisp as a "poster" over a blurred ambient copy of themselves. */
 export function Backdrop({
   photo,
+  sex,
   poster = false,
+  posterLift = 0,
   quiet = false,
   video,
   playing = true,
   full = false,
 }: {
   photo: PhotoKey | string;
+  sex?: AthleteSex | null;
   /** Edge-to-edge frame with a clear middle — for the in-set stage where the athlete must stay visible. */
   full?: boolean;
   /** The opening title card: a top-pinned still running most of the way down the screen. On phones it starts below the top bar, so the rail never crosses a face. */
   poster?: boolean;
+  posterLift?: number;
   /** Locked still + heavier veil — for dense utility stages where the list must win. */
   quiet?: boolean;
   /** Looping muted demo clip animated from the same still; plays over it once the first frame lands. */
   video?: number | null;
   playing?: boolean;
 }) {
-  const source = stillSource(photo);
+  const source = stillSource(photo, sex);
   const insets = useSafeAreaInsets();
   const { width, height, dual } = useStageMetrics();
   const reduceMotion = useReducedMotion();
-  const frameTop = poster && !dual ? insets.top + 54 : 0;
+  const frameTop = poster && !dual ? insets.top + 54 - posterLift : 0;
   const frameWidth = dual ? Math.round(width * 0.52) : width;
   const frameHeight = dual || full
     ? height
@@ -355,6 +383,7 @@ export function Backdrop({
     full && !dual
       ? { position: 'absolute', top: insets.top + 8, left: Math.round((width - fullWidth) / 2), width: fullWidth, height: Math.round((fullWidth * 4) / 3) }
       : { position: 'absolute', top: frameTop, left: 0, width: frameWidth, height: frameHeight };
+  const dissolve = full && !dual ? webDissolve : null;
   const dip = useSharedValue(0);
   const shown = useRef(photo);
 
@@ -371,17 +400,17 @@ export function Backdrop({
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, styles.clip]}>
       <Animated.View key={photo} entering={backdropIn} exiting={backdropOut} style={StyleSheet.absoluteFill}>
-        <Image source={source} blurRadius={quiet ? 40 : 28} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.ambient]} />
+        <Image source={source} blurRadius={quiet ? 40 : 28} resizeMode="cover" style={[StyleSheet.absoluteFill, styles.ambient, Platform.OS === 'web' ? ({ filter: 'blur(28px)' } as ImageStyle) : null]} />
         {full && !dual ? <View style={[StyleSheet.absoluteFill, styles.ambientVeil]} /> : null}
         <LivingPhoto
           source={source}
           intensity={quiet ? 0 : 0.8}
           motion={quiet || full ? 'none' : 'in'}
           focus={poster ? 'top' : 'center'}
-          style={frame}
+          style={[frame, dissolve]}
         />
-        {video && !reduceMotion ? <BackdropVideo key={video} source={video} playing={playing} style={frame} /> : null}
-        {full && !dual ? <FrameFade style={frame} /> : null}
+        {video && !reduceMotion ? <BackdropVideo key={video} source={video} playing={playing} style={[frame, dissolve]} /> : null}
+        {full && !dual && !dissolve ? <FrameFade style={frame} /> : null}
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, styles.dip, dipStyle]} />
       <Scrim
@@ -441,10 +470,16 @@ function BackdropVideo({ source, playing, style }: { source: number; playing: bo
 
   return (
     <Animated.View style={[style, fade]}>
-      <VideoView style={StyleSheet.absoluteFill} player={player} contentFit="cover" nativeControls={false} />
+      <VideoView style={[StyleSheet.absoluteFill, styles.video]} player={player} contentFit="cover" nativeControls={false} />
     </Animated.View>
   );
 }
+
+// A browser shows the clip's lower edge as a hard line through the fade, so there the clip itself fades out.
+const webDissolve =
+  Platform.OS === 'web'
+    ? ({ maskImage: 'linear-gradient(to bottom, transparent, #000 64px, #000 calc(100% - 140px), transparent)' } as ViewStyle)
+    : null;
 
 /** Feathers the fitted clip's top and bottom edges into the veiled ambient copy behind it. */
 function FrameFade({ style }: { style: ViewStyle }) {
@@ -691,6 +726,8 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   // Bundled stills carry their pixel size as a default width/height, which outranks absoluteFill's insets.
   ambient: { width: '100%', height: '100%', opacity: 0.85, transform: [{ scale: 1.15 }] },
+  // A browser draws a video at its own pixel size unless told otherwise, and showed only a corner of the clip.
+  video: { width: '100%', height: '100%' },
   ambientVeil: { backgroundColor: 'rgba(0,0,0,0.5)' },
   dip: { backgroundColor: '#000000' },
   // Soft wash only behind the top plate — form copy below stays readable.

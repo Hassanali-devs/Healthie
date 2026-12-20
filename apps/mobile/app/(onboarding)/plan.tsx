@@ -24,7 +24,7 @@ import {
 } from '@/src/ui/cinematic';
 import { LivingPhoto } from '@/src/ui/media';
 import { enterRight } from '@/src/ui/motion';
-import { photos, sessionStill } from '@/src/ui/photos';
+import { hasExercisePhoto, restStill, sessionStill } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -131,6 +131,8 @@ export default function PlanPreview() {
   return (
     <Stage
       photo={intake.backdrop(beat, story)}
+      poster={hasExercisePhoto(intake.backdrop(beat, story))}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}
@@ -182,7 +184,7 @@ function WeekStrip({ plan, sex }: { plan: WeeklyPlan; sex?: 'female' | 'male' | 
       {plan.days.map((day, index) => {
         const rest = day.kind === 'rest';
         const moves = day.exerciseIds.map((id) => exerciseById(id)?.name ?? id).join(', ');
-        const still = rest ? photos.yoga_mat : sessionStill(day.label, day.exerciseIds, sex);
+        const still = rest ? restStill(sex) : sessionStill(day.label, day.exerciseIds, sex);
         return (
           <Animated.View
             key={day.weekday}

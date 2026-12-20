@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { Image, StyleSheet, Text, View, type ImageSourcePropType, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polygon, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import { FillSvg } from '@/src/ui/FillSvg';
 import { act, MetricGlyph, MiniBars, MiniLine, metricTone, ToneIcon, type MetricTone } from '@/src/ui/activity/primitives';
 import { PressScale } from '@/src/ui/motion';
-import { photos } from '@/src/ui/photos';
+import { LivingPhoto } from '@/src/ui/media';
+import { stillFocus } from '@/src/ui/stillFocus';
+import { useApp } from '@/src/state/app';
+import { progressPhotos } from './progressPhotos';
 
 /*
  * Progress uses the same language as Home and the weigh-in Stage:
@@ -157,6 +161,7 @@ export function WeightTrendCard({
   const PAD = 8;
   const latest = points.at(-1);
   const first = points[0];
+  const { profile } = useApp();
   const hasTrend = points.length >= 2;
   const H = latest || hasTrend ? 96 : 72;
   const change = latest && first ? latest.value - first.value : 0;
@@ -184,7 +189,7 @@ export function WeightTrendCard({
 
   return (
     <View style={styles.weightCard}>
-      <Image source={photos.progress_body} style={styles.weightPhoto} resizeMode="cover" accessibilityIgnoresInvertColors />
+      <Image source={progressPhotos(profile?.sex).body} style={styles.weightPhoto} resizeMode="cover" accessibilityIgnoresInvertColors />
       <View pointerEvents="none" style={styles.weightScrim} />
       <View style={styles.weightBody}>
       <View style={styles.rowBetween}>
@@ -506,7 +511,7 @@ function Veil({ id, wide }: { id: string; wide?: boolean }) {
         [1, 1],
       ];
   return (
-    <Svg pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <FillSvg>
       <Defs>
         <LinearGradient id={id} x1="0" y1="0" x2={wide ? '1' : '0'} y2={wide ? '0' : '1'}>
           {stops.map(([offset, opacity]) => (
@@ -515,7 +520,7 @@ function Veil({ id, wide }: { id: string; wide?: boolean }) {
         </LinearGradient>
       </Defs>
       <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
+    </FillSvg>
   );
 }
 
@@ -541,6 +546,8 @@ function PhotoTile({
   marks?: { source: ImageSourcePropType; label: string }[];
   onPress: () => void;
 }) {
+  // Full-figure FLEX stills: keep the head in the frame.
+  const focusY = stillFocus(photo);
   const id = `veil${title.replace(/[^a-zA-Z]/g, '')}`;
   return (
     <PressScale
@@ -549,12 +556,16 @@ function PhotoTile({
       onPress={onPress}
       style={[styles.photoTile, { height }, !wide && { flex: 1 }]}
     >
-      <Image
-        source={photo}
-        style={[styles.photoImg, wide ? { left: marks ? '22%' : '28%' } : null]}
-        resizeMode="cover"
-        accessibilityIgnoresInvertColors
-      />
+      {wide && focusY !== undefined ? (
+        <LivingPhoto source={photo} style={[styles.photoImg, { left: '45%', width: '55%' }]} focusY={focusY} motion="none" />
+      ) : (
+        <Image
+          source={photo}
+          style={[styles.photoImg, wide ? { left: marks ? '22%' : '28%', width: marks ? '78%' : '72%' } : null]}
+          resizeMode="cover"
+          accessibilityIgnoresInvertColors
+        />
+      )}
       <Veil id={id} wide={wide} />
       {marks?.length ? (
         <View pointerEvents="none" style={styles.markCluster}>
@@ -572,7 +583,7 @@ function PhotoTile({
           ))}
         </View>
       ) : null}
-      <View style={[styles.photoContent, wide && { width: marks ? '54%' : '62%' }]}>
+      <View style={[styles.photoContent, wide && { width: '62%' }]}>
         <View style={styles.rowBetween}>
           <View />
           {value ? (
@@ -588,7 +599,7 @@ function PhotoTile({
             {title}
           </Text>
           {body ? (
-            <Text style={styles.photoBody} numberOfLines={wide ? 2 : 1}>
+            <Text style={[styles.photoBody, marks ? { maxWidth: '86%' } : null]} numberOfLines={wide ? 2 : 1}>
               {body}
             </Text>
           ) : null}
@@ -655,7 +666,7 @@ const styles = StyleSheet.create({
 
   /* Body weight — photographic card. The still is pinned to the bottom so the scale stays in frame. */
   weightCard: { ...surface, marginBottom: 18, backgroundColor: '#050708' },
-  weightPhoto: { position: 'absolute', left: 0, right: 0, top: -118, height: '168%', width: undefined },
+  weightPhoto: { position: 'absolute', left: 0, right: 0, top: -118, height: '168%', width: '100%' },
   weightScrim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(5,7,8,0.58)' },
   weightLogo: { width: 92, height: 26 },
   weightBody: { padding: 18 },
@@ -736,7 +747,7 @@ const styles = StyleSheet.create({
   /* Photo tiles */
   photoTile: { ...surface, backgroundColor: '#000000' },
   // Bundled stills carry their pixel size as a default width/height, which outranks absoluteFill's insets.
-  photoImg: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, width: undefined, height: undefined },
+  photoImg: { position: 'absolute', top: 0, bottom: 0, left: 0, width: '100%', height: '100%' },
   photoContent: { flex: 1, padding: 14, justifyContent: 'space-between' },
   photoTitle: { color: '#FFFFFF', fontSize: 20, lineHeight: 24, fontWeight: '800', letterSpacing: -0.5 },
   photoTitleWide: { fontSize: 26, lineHeight: 30, letterSpacing: -0.7 },

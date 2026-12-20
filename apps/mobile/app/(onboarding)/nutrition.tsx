@@ -37,6 +37,7 @@ export default function NutritionPrefs() {
   return (
     <Stage
       photo={intake.backdrop(beat, story)}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}

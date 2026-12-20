@@ -199,18 +199,23 @@ async function tryAnthropic(userContent: string): Promise<LlmResult | null> {
       },
       body: JSON.stringify({
         model,
-        max_tokens: 700,
-        temperature: 0.75,
+        // These models think before answering, and that counts toward max_tokens.
+        max_tokens: 3000,
+        output_config: { effort: 'low' },
         system: SYSTEM,
         messages: [{ role: 'user', content: userContent }],
       }),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      console.warn('[coach] anthropic status', response.status);
+      return null;
+    }
     const json = (await response.json()) as { content?: { type?: string; text?: string }[] };
     const content = json.content?.find((block) => block.type === 'text')?.text?.trim();
     if (!content) return null;
     return toResult(content, 'anthropic', model);
-  } catch {
+  } catch (error) {
+    console.warn('[coach] anthropic error', error);
     return null;
   }
 }

@@ -7,6 +7,8 @@ import { useApp } from '@/src/state/app';
 import { Button, Card, Note, Screen, StackHeader, Title } from '@/src/ui/kit';
 import { useTheme } from '@/src/ui/theme';
 
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
 export default function DietSwap() {
   const theme = useTheme();
   const { weekday: weekdayParam, mealType: mealTypeParam } = useLocalSearchParams<{
@@ -45,10 +47,10 @@ export default function DietSwap() {
   return (
     <Screen>
       <StackHeader title="Swap meal" />
-      <Title subtitle={`${mealType} · day ${weekday + 1}`}>Pick an alternative</Title>
-      {error ? <Note title="Blocked" body={error} /> : null}
+      <Title subtitle={`${mealType} · ${DAYS[weekday] ?? 'This week'}`}>Pick an alternative</Title>
+      {error ? <Note title="Can’t swap yet" body={error} /> : null}
       {!error && options.length === 0 ? (
-        <Note title="No swaps in band" body="Nothing else sits close enough on calories and protein after allergen filters." />
+        <Note title="No close match" body="Nothing else is close enough on calories and protein without your allergens." />
       ) : null}
       {options.map((option) => {
         const recipe = recipeById(option.recipeId);

@@ -23,6 +23,8 @@ import type {
   RunStatus,
   RunSyncState,
 } from './types';
+import { isRunTypeId, runTypeById } from './workouts/catalog';
+import type { RunWorkout } from './workouts/types';
 
 type Db = SQLiteDatabase;
 
@@ -97,13 +99,27 @@ export async function ensureRunSchema(db: Db): Promise<void> {
   const has = new Set(columns.map((column) => column.name));
   if (!has.has('kind')) await db.execAsync(`ALTER TABLE run_sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'outdoor'`);
   if (!has.has('distance_source')) await db.execAsync(`ALTER TABLE run_sessions ADD COLUMN distance_source TEXT`);
+  if (!has.has('run_type')) await db.execAsync(`ALTER TABLE run_sessions ADD COLUMN run_type TEXT`);
+  if (!has.has('workout_json')) await db.execAsync(`ALTER TABLE run_sessions ADD COLUMN workout_json TEXT`);
+  const prefColumns = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(run_prefs)`);
+  if (!prefColumns.some((column) => column.name === 'easy_kmh')) await db.execAsync(`ALTER TABLE run_prefs ADD COLUMN easy_kmh REAL`);
 }
 
-const DEFAULT_PREFS: RunPrefs = { strideM: null, treadmillKmh: 9, inclinePct: 1, indoorSource: 'treadmill' };
+const DEFAULT_PREFS: RunPrefs = { strideM: null, treadmillKmh: 9, inclinePct: 1, indoorSource: 'treadmill', easyKmh: null };
+
+function parseWorkout(raw: string | null | undefined): RunWorkout | null {
+  if (!raw) return null;
+  try {
+    const workout = JSON.parse(raw) as RunWorkout;
+    return isRunTypeId(workout.typeId) && Array.isArray(workout.phases) && workout.phases.length ? workout : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function getRunPrefs(db: Db, userId: string): Promise<RunPrefs> {
-  const row = await db.getFirstAsync<{ stride_m: number | null; treadmill_kmh: number; incline_pct: number; indoor_source: string }>(
-    `SELECT stride_m, treadmill_kmh, incline_pct, indoor_source FROM run_prefs WHERE user_id = ?`,
+  const row = await db.getFirstAsync<{ stride_m: number | null; treadmill_kmh: number; incline_pct: number; indoor_source: string; easy_kmh: number | null }>(
+    `SELECT stride_m, treadmill_kmh, incline_pct, indoor_source, easy_kmh FROM run_prefs WHERE user_id = ?`,
     userId,
   );
   if (!row) return DEFAULT_PREFS;
@@ -112,25 +128,28 @@ export async function getRunPrefs(db: Db, userId: string): Promise<RunPrefs> {
     treadmillKmh: row.treadmill_kmh,
     inclinePct: row.incline_pct,
     indoorSource: row.indoor_source === 'sensor' ? 'sensor' : 'treadmill',
+    easyKmh: row.easy_kmh,
   };
 }
 
 export async function saveRunPrefs(db: Db, userId: string, patch: Partial<RunPrefs>): Promise<RunPrefs> {
   const next = { ...(await getRunPrefs(db, userId)), ...patch };
   await db.runAsync(
-    `INSERT INTO run_prefs (user_id, stride_m, treadmill_kmh, incline_pct, indoor_source, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO run_prefs (user_id, stride_m, treadmill_kmh, incline_pct, indoor_source, easy_kmh, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET
        stride_m = excluded.stride_m,
        treadmill_kmh = excluded.treadmill_kmh,
        incline_pct = excluded.incline_pct,
        indoor_source = excluded.indoor_source,
+       easy_kmh = excluded.easy_kmh,
        updated_at = excluded.updated_at`,
     userId,
     next.strideM,
     next.treadmillKmh,
     next.inclinePct,
     next.indoorSource,
+    next.easyKmh,
     nowIso(),
   );
   return next;
@@ -159,6 +178,8 @@ function mapSession(row: {
   elev_gain_m: number;
   sync_state: string;
   title: string;
+  run_type?: string | null;
+  workout_json?: string | null;
   created_at: string;
   updated_at: string;
 }): RunSession {
@@ -185,6 +206,8 @@ function mapSession(row: {
     elevGainM: row.elev_gain_m,
     syncState: row.sync_state as RunSyncState,
     title: row.title,
+    runType: isRunTypeId(row.run_type) ? row.run_type : null,
+    workout: parseWorkout(row.workout_json),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -278,6 +301,7 @@ export async function startRunSession(
     routeVisible: boolean;
     kind?: RunKind;
     indoorSource?: IndoorSource | null;
+    workout?: RunWorkout | null;
   },
 ): Promise<RunSession> {
   const existing = await getActiveRun(db, input.userId);
@@ -288,8 +312,8 @@ export async function startRunSession(
     `INSERT INTO run_sessions (
       id, user_id, status, goal_kind, goal_value, audio_cues, pace_goal_sec_per_km, route_visible,
       started_at, finished_at, paused_ms, local_date, distance_m, duration_ms, calories, steps, avg_hr,
-      elev_gain_m, sync_state, title, created_at, updated_at, kind, distance_source
-    ) VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?, NULL, 0, ?, 0, 0, 0, 0, NULL, 0, 'pending', '', ?, ?, ?, ?)`,
+      elev_gain_m, sync_state, title, created_at, updated_at, kind, distance_source, run_type, workout_json
+    ) VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?, NULL, 0, ?, 0, 0, 0, 0, NULL, 0, 'pending', '', ?, ?, ?, ?, ?, ?)`,
     id,
     input.userId,
     input.goalKind,
@@ -303,6 +327,8 @@ export async function startRunSession(
     stamp,
     input.kind ?? 'outdoor',
     input.kind === 'indoor' ? (input.indoorSource ?? 'treadmill') : 'gps',
+    input.workout?.typeId ?? null,
+    input.workout ? JSON.stringify(input.workout) : null,
   );
   const created = await getRun(db, id);
   if (!created) throw new Error('Run was not saved.');
@@ -368,6 +394,11 @@ export async function updateRunLive(
   );
 }
 
+/** Keeps skips and belt changes, so a restart and the summary show what really happened. */
+export async function saveRunWorkout(db: Db, runId: string, workout: RunWorkout): Promise<void> {
+  await db.runAsync(`UPDATE run_sessions SET workout_json = ?, updated_at = ? WHERE id = ?`, JSON.stringify(workout), nowIso(), runId);
+}
+
 export async function finishRunSession(
   db: Db,
   runId: string,
@@ -389,11 +420,12 @@ export async function finishRunSession(
 ): Promise<RunSessionDetail> {
   const distanceM = input.distanceM ?? pathDistanceM(input.points);
   const elevGainM = elevationGainM(input.points);
-  const calories = input.calories ?? estimateCalories(distanceM, input.weightKg);
+  const workout = (await getRun(db, runId))?.workout;
+  const calories = input.calories ?? estimateCalories(distanceM, input.weightKg, runTypeById(workout?.typeId)?.walking);
   const steps = input.steps ?? estimateSteps(distanceM);
   const laps = input.indoor ? [] : buildAutoLaps(input.points, input.durationMs, input.splitM ?? 1000);
   const stamp = nowIso();
-  const title = input.indoor ? indoorTitleFrom(distanceM) : runTitleFrom(distanceM, todayISO());
+  const title = workout?.name ?? (input.indoor ? indoorTitleFrom(distanceM) : runTitleFrom(distanceM, todayISO()));
 
   await db.runAsync(
     `UPDATE run_sessions SET
@@ -454,7 +486,7 @@ export async function correctIndoorDistance(db: Db, runId: string, distanceM: nu
     `UPDATE run_sessions SET distance_m = ?, calories = ?, distance_source = 'manual', title = ?, updated_at = ? WHERE id = ?`,
     distanceM,
     current.distanceM > 0 ? current.calories * ratio : current.calories,
-    indoorTitleFrom(distanceM),
+    current.workout?.name ?? indoorTitleFrom(distanceM),
     nowIso(),
     runId,
   );

@@ -13,7 +13,7 @@ const CHAPTERS = [{ id: 'set', label: 'Edit set' }];
 
 export default function EditSet() {
   const { setId, sessionId } = useLocalSearchParams<{ setId: string; sessionId: string }>();
-  const { db } = useApp();
+  const { db, profile } = useApp();
   const units = useUnits();
   const unit = units.weightUnit === 'lb' ? 'imperial' : 'metric';
   const [weight, setWeight] = useState('');
@@ -49,7 +49,7 @@ export default function EditSet() {
     if (!Number.isInteger(parsedReps) || parsedReps < 0 || !Number.isFinite(parsedWeight) || parsedWeight < 0) return setError('Use a whole rep count and a weight of zero or more.');
     const weightKg = unit === 'imperial' && parsedWeight > 0 ? lbToKg(parsedWeight) : parsedWeight;
     await updateSetValues(db, String(setId), weightKg, parsedReps);
-    router.replace(`/workout/active/${sessionId}`);
+    router.dismissTo(`/workout/active/${sessionId}`);
   }
 
   if (session === undefined) return <View style={styles.blank} />;
@@ -57,6 +57,7 @@ export default function EditSet() {
   return (
     <Stage
       photo={blockPhoto(block)}
+      sex={profile?.sex}
       chapters={CHAPTERS}
       active={0}
       copy={{

@@ -40,6 +40,7 @@ export default function Permissions() {
   return (
     <Stage
       photo={intake.backdrop('connections', story)}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}

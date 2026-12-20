@@ -40,6 +40,7 @@ import { loadCoachBrief } from '@/src/data/loadCoachBrief';
 import { sense } from '@/src/sense';
 import {
   confirmRestDay,
+  isRestDayConfirmed,
   getGamificationPrefs,
   getStreakSnapshot,
   nextAttainable,
@@ -56,10 +57,9 @@ import { firstName } from '@/src/ui/cinematic/narrative';
 import { SectionHeader } from '@/src/ui/activity/primitives';
 import { TodayActivityCard } from '@/src/ui/activity/TodayActivityCard';
 import { CoachBriefCard } from '@/src/ui/coach/CoachBriefCard';
-import { GuidanceRail } from '@/src/ui/GuidanceRail';
-import { Icon, TabScreen } from '@/src/ui/kit';
+import { TabScreen } from '@/src/ui/kit';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { photos, restStill, sessionStill } from '@/src/ui/photos';
+import { athleteSex, pairedPhotos, photos, restStill, sessionStill } from '@/src/ui/photos';
 import { useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
 import { AchievementsRow, HydrationCard, NutritionCard, RecoveryCard, WeeklyActivityCard, WorkoutCard } from '@/src/ui/home/HomeCards';
@@ -112,6 +112,7 @@ export default function Today() {
   const [bpLabel, setBpLabel] = useState<string | null>(null);
   const [sleepManual, setSleepManual] = useState<string | null>(null);
   const [streak, setStreak] = useState<StreakSnapshot | null>(null);
+  const [restConfirmed, setRestConfirmed] = useState(false);
   const [nextBadge, setNextBadge] = useState<AchievementView | null>(null);
   const [streaksVisible, setStreaksVisible] = useState(true);
   const [weekSessions, setWeekSessions] = useState(0);
@@ -211,6 +212,7 @@ export default function Today() {
     getGamificationPrefs(db, account.id).then((prefs) => setStreaksVisible(prefs.streaksVisible));
     getStreakSnapshot(db, account.id).then(setStreak);
     nextAttainable(db, account.id).then(setNextBadge);
+    isRestDayConfirmed(db, account.id, today).then(setRestConfirmed);
     listSessions(db, account.id).then((rows) => {
       const doneThisWeek = rows.filter(
         (row) => row.status === 'completed' && row.localDate >= week.from && row.localDate <= week.to,
@@ -276,7 +278,6 @@ export default function Today() {
   const completedForSelected = completedSessionByDate.get(selectedDate) ?? null;
   const totals = sumNutrients(meals.map((meal) => ({ kcal: meal.kcal, proteinG: meal.proteinG, carbsG: meal.carbsG, fatG: meal.fatG })));
   const hideCalories = profile?.hideCalorieTargets || targets?.hideCalories;
-  const guidance = coachBrief?.cards ?? [];
   const stepsValue = steps ? Math.round(steps.value) : 0;
   const stepsRemaining = Math.max(0, STEP_GOAL - stepsValue);
   const activeKcal = activeEnergy ? Math.round(activeEnergy.value) : 0;
@@ -386,7 +387,7 @@ export default function Today() {
       return;
     }
     if (completedForSelected) {
-      openSession(completedForSelected.id);
+      router.push(`/workout/history/${completedForSelected.id}`);
       return;
     }
     if (day?.kind === 'training') {
@@ -412,16 +413,8 @@ export default function Today() {
     setSelectedDate(iso);
   }, []);
 
-  // Steps-left lives on the Run card. Keep Priority only for rest / recovery days.
-  const priorityCopy =
-    stepsRemaining > 0 || todayPlanDay?.kind === 'training' || active
-      ? null
-      : {
-          title: 'Recovery focus',
-          body: 'No programmed session today.',
-          cta: 'Log a check-in',
-          href: '/recovery/check-in' as const,
-        };
+  // Only for a day off: the workout card already leads a training day.
+  const isRestToday = !!todayPlanDay && todayPlanDay.kind !== 'training' && !activeJourney && !active && !completedSessionDates.has(today);
 
   const greetLine = `${greeting().replace(/\.$/, '')},`;
 
@@ -429,6 +422,7 @@ export default function Today() {
     <TabScreen autoScroll={captureScroll} flushTop showBrand={false}>
       <FlexHomeHero
         firstName={heroName || undefined}
+        sex={profile?.sex}
         greeting={greetLine}
         unreadNotifications={false}
         onNotifications={() => router.push('/settings/notifications')}
@@ -474,44 +468,39 @@ export default function Today() {
           />
         </StaggerItem>
 
-        {priorityCopy ? (
+        {isRestToday ? (
           <StaggerItem index={3}>
-            <SectionHeader title="Priority" />
+            <SectionHeader title="Rest day" />
             <View style={[styles.card, styles.darkCard]}>
               <Text style={{ color: theme.ink, fontSize: 16, fontWeight: '700', lineHeight: 22, marginBottom: 14 }}>
-                {priorityCopy.title} · {priorityCopy.body}
+                {restConfirmed ? 'Rest day confirmed. It counts toward your streak.' : 'Nothing to train today. Confirm it and your streak carries on.'}
               </Text>
               <PressScale
                 accessibilityRole="button"
-                accessibilityLabel={priorityCopy.cta}
-                onPress={() => {
-                  if (priorityCopy.href) router.push(priorityCopy.href as never);
+                accessibilityLabel={restConfirmed ? 'Log a check-in' : 'Confirm rest day'}
+                onPress={async () => {
+                  if (restConfirmed) {
+                    router.push('/recovery/check-in');
+                    return;
+                  }
+                  if (!db || !account) return;
+                  await confirmRestDay(db, account.id, today);
+                  void sense.play('success');
+                  load();
                 }}
-                style={[styles.primaryBtn, { backgroundColor: theme.primary }]}
+                style={[styles.primaryBtn, { backgroundColor: restConfirmed ? theme.surface : theme.primary }]}
               >
-                <Icon name="play" color={theme.onPrimary} size={16} />
-                <Text style={{ color: theme.onPrimary, fontWeight: '800', fontSize: 15, marginLeft: 8 }}>{priorityCopy.cta}</Text>
+                
+                <Text style={{ color: restConfirmed ? theme.ink : theme.onPrimary, fontWeight: '800', fontSize: 15 }}>
+                  {restConfirmed ? 'Log a check-in' : 'Confirm rest day'}
+                </Text>
               </PressScale>
-              {todayPlanDay?.kind !== 'training' && !active ? (
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel="Confirm rest day"
-                  onPress={async () => {
-                    if (!db || !account) return;
-                    await confirmRestDay(db, account.id, today);
-                    load();
-                  }}
-                  style={styles.softLink}
-                >
-                  <Text style={{ color: theme.primary, fontWeight: '700' }}>Confirm rest day</Text>
-                </PressScale>
-              ) : null}
             </View>
           </StaggerItem>
         ) : null}
 
       {/* Week strip + day's workout */}
-      <StaggerItem index={2}>
+      <StaggerItem index={4}>
         <YourWeekStrip
           selectedDate={selectedDate}
           onSelectDate={onSelectWeekDate}
@@ -530,7 +519,7 @@ export default function Today() {
       </StaggerItem>
 
       {/* Nutrition + Hydration */}
-      <StaggerItem index={3}>
+      <StaggerItem index={5}>
         <View style={styles.splitRow}>
           <NutritionCard
             kcal={totals.kcal}
@@ -541,6 +530,7 @@ export default function Today() {
             carbs={{ value: totals.carbsG, target: targets?.carbsG ?? null }}
             fat={{ value: totals.fatG, target: targets?.fatG ?? null }}
             onPress={() => router.push('/(tabs)/fuel')}
+            onLog={() => router.push('/nutrition/search')}
           />
           <HydrationCard
             ml={waterMl}
@@ -553,7 +543,7 @@ export default function Today() {
       </StaggerItem>
 
       {/* Weekly activity */}
-      <StaggerItem index={3}>
+      <StaggerItem index={6}>
         <SectionHeader title="Weekly Activity" action="Progress" onAction={() => router.push('/(tabs)/progress')} />
         <WeeklyActivityCard
           bars={weekBars}
@@ -563,11 +553,11 @@ export default function Today() {
       </StaggerItem>
 
       {/* Recovery — check-in based, not a medical score */}
-      <StaggerItem index={4}>
+      <StaggerItem index={7}>
         <SectionHeader title="Recovery" />
         <RecoveryCard
           pct={recoveryPct}
-          photo={photos.recovery_hd}
+          photo={pairedPhotos.stage_health[athleteSex(profile?.sex)]}
           status={recoveryPct == null ? 'How do you feel?' : readiness.label.includes('Ready') ? 'Good to train' : 'Train carefully'}
           note={recoveryPct == null ? '30-second check-in unlocks today’s readiness.' : readiness.note}
           onPress={() => router.push('/recovery/check-in')}
@@ -576,7 +566,7 @@ export default function Today() {
 
       {/* Protective vitals when relevant */}
       {protectiveBits.length ? (
-        <StaggerItem index={4}>
+        <StaggerItem index={8}>
           <View style={[styles.card, styles.darkCard]}>
             <Text style={{ color: theme.primary, fontSize: 11, fontWeight: '800', letterSpacing: 1 }}>YOUR LOGS</Text>
             <Text style={{ color: theme.ink, fontWeight: '700', marginTop: 8 }}>{protectiveBits.join(' · ')}</Text>
@@ -586,7 +576,7 @@ export default function Today() {
       ) : null}
 
       {coachBrief ? (
-        <StaggerItem index={4}>
+        <StaggerItem index={9}>
           <CoachBriefCard
             brief={coachBrief}
             onOpenItem={openBriefItem}
@@ -597,17 +587,15 @@ export default function Today() {
             }}
           />
         </StaggerItem>
-      ) : (
-        <GuidanceRail cards={guidance} title="Protective focus" />
-      )}
+      ) : null}
 
       {/* Achievements */}
       {streaksVisible ? (
-        <StaggerItem index={5}>
+        <StaggerItem index={10}>
           <SectionHeader title="Achievements" action="All" onAction={() => router.push('/achievements')} />
           <AchievementsRow
             tiles={[
-              { tone: 'streak', value: String(streak?.current ?? 0), label: (streak?.current ?? 0) === 1 ? 'Day streak' : 'Day streak', onPress: () => router.push('/achievements') },
+              { tone: 'streak', value: String(streak?.current ?? 0), label: 'Day streak', onPress: () => router.push('/achievements') },
               { tone: 'workouts', value: String(weekSessions), label: 'This week', onPress: () => router.push('/(tabs)/progress') },
               {
                 tone: 'trophy',
@@ -622,7 +610,7 @@ export default function Today() {
       ) : null}
 
       {activeJourney && journeyEnrollment ? (
-        <StaggerItem index={5}>
+        <StaggerItem index={11}>
           <PressScale
             accessibilityRole="button"
             onPress={() => router.push(`/workout/journey/${activeJourney.id}`)}
@@ -643,19 +631,6 @@ export default function Today() {
 }
 
 const styles = StyleSheet.create({
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-    marginBottom: 8,
-  },
-  sectionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-    width: '100%',
-  },
   card: {
     borderRadius: 28,
     padding: 16,
@@ -668,44 +643,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.08)',
   },
-  activityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  ringCenter: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statStack: {
-    flex: 1,
-    minWidth: 0,
-    gap: 10,
-  },
-  statRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  statIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  priorityHead: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 14,
-  },
-  priorityIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   primaryBtn: {
     minHeight: 48,
     borderRadius: 24,
@@ -714,96 +651,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     marginBottom: 4,
   },
-  softLink: {
-    alignSelf: 'center',
-    paddingVertical: 10,
-  },
-  workoutCard: {
-    borderRadius: 28,
-    overflow: 'hidden',
-    marginBottom: 18,
-    width: '100%',
-  },
-  workoutMedia: {
-    width: '100%',
-    height: 168,
-  },
-  workoutBody: {
-    padding: 16,
-  },
   splitRow: {
     flexDirection: 'row',
     gap: 12,
     marginBottom: 18,
     width: '100%',
-  },
-  splitCard: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: 28,
-    padding: 14,
-  },
-  waterTrack: {
-    height: 8,
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginTop: 10,
-    marginBottom: 8,
-  },
-  waterFill: {
-    height: 8,
-    borderRadius: 8,
-  },
-  bottle: {
-    width: '100%',
-    height: 148,
-    marginTop: 2,
-  },
-  weekBars: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    height: 128,
-    paddingTop: 8,
-  },
-  weekCol: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  weekBar: {
-    width: 18,
-    borderRadius: 10,
-  },
-  recoveryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  badge: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  achieveRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginBottom: 18,
-    width: '100%',
-  },
-  achieveCard: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: 22,
-    padding: 12,
-    alignItems: 'flex-start',
-  },
-  achieveIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
   },
 });

@@ -16,7 +16,7 @@ const QUALITY = [
 ];
 
 export default function SleepScreen() {
-  const { db, account, refresh } = useApp();
+  const { db, account, refresh, profile } = useApp();
   const [hours, setHours] = useState<number | null>(null);
   const [saved, setSaved] = useState(false);
   const [quality, setQuality] = useState('3');
@@ -52,6 +52,7 @@ export default function SleepScreen() {
   return (
     <Stage
       photo="sleep"
+      sex={profile?.sex}
       chapters={[
         { id: 'sleep', label: 'Sleep' },
         { id: 'health', label: 'Health' },

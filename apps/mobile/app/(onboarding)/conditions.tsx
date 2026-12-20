@@ -3,15 +3,16 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { emptyProfile, saveProfile } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
-import { FinePrint, PosterChoice, Stage, StageCTA, intake, leaveStage, storyOf, type PosterOption } from '@/src/ui/cinematic';
+import { FinePrint, PhotoListChoice, Stage, StageCTA, intake, leaveStage, storyOf, type PhotoListOption } from '@/src/ui/cinematic';
 import { CONDITION_PHOTO } from '@/src/ui/photos';
 
-const OPTIONS: PosterOption<ConditionId>[] = CONDITIONS.map((item) => ({
-  value: item.id,
-  label: item.label,
-  detail: item.detail,
-  photo: CONDITION_PHOTO[item.id],
-}));
+const NONE: PhotoListOption<ConditionId> = { value: 'none', label: 'None of these', detail: 'You can add one later in Settings' };
+
+/** "None" leads the list, so most people can answer without scrolling past nine conditions. */
+const OPTIONS: PhotoListOption<ConditionId>[] = [
+  NONE,
+  ...CONDITIONS.flatMap(({ id, label, detail }) => (id === 'none' ? [] : [{ value: id, label, detail, photo: CONDITION_PHOTO[id] }])),
+];
 
 export default function ConditionsScreen() {
   const { db, account, profile, refresh } = useApp();
@@ -35,7 +36,7 @@ export default function ConditionsScreen() {
     });
     await refresh();
     if (profile?.onboardingComplete) {
-      router.back();
+      leaveStage();
       return;
     }
     router.push('/(onboarding)/medications');
@@ -44,16 +45,18 @@ export default function ConditionsScreen() {
   return (
     <Stage
       photo={intake.backdrop('conditions', story)}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}
       copy={intake.copy('conditions', story)}
       echo={intake.echo('conditions', story)}
       onBack={leaveStage}
+      heroShare={0.66}
       chapterCard={!profile?.onboardingComplete}
       footer={<StageCTA id="conditions" {...intake.cta('conditions', story)} onPress={next} disabled={!ids.length} />}
     >
-      <PosterChoice label="Health conditions" options={OPTIONS} value={ids} onChange={toggle} multiple />
+      <PhotoListChoice label="Health conditions" options={OPTIONS} value={ids} onChange={toggle} multiple sex={story.sex} />
       <FinePrint title="Lifestyle context only">
         FLEX uses this to shape training, fuel and coaching. It does not diagnose, treat, or replace your clinician.
       </FinePrint>

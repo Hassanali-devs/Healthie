@@ -7,15 +7,15 @@ import { todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
 import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { Stage, StageCTA, leaveStage } from '@/src/ui/cinematic';
-import { LivingPhoto } from '@/src/ui/media';
+import { FoodThumb } from '@/src/ui/food/FoodThumb';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
-import { mealPhoto } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
 
 export default function Diary() {
   const theme = useTheme();
   const { db, account, profile } = useApp();
   const massUnit = unitsOf(profile).massUnit;
+  const hideKcal = !!profile?.hideCalorieTargets;
   const [meals, setMeals] = useState<MealItem[]>([]);
   const load = useCallback(() => {
     if (!db || !account) return;
@@ -36,7 +36,7 @@ export default function Diary() {
       copy={{
         key: `diary-${meals.length}-${totals.kcal}`,
         eyebrow: 'Diary',
-        title: meals.length ? `*${totals.kcal}* kcal today` : 'Diary is *empty*',
+        title: meals.length ? (hideKcal ? `*${meals.length}* logged today` : `*${totals.kcal}* kcal today`) : 'Diary is *empty*',
         subtitle: meals.length
           ? `${meals.length} entr${meals.length === 1 ? 'y' : 'ies'} · P ${Math.round(totals.proteinG)} · C ${Math.round(totals.carbsG)} · F ${Math.round(totals.fatG)}`
           : 'Confirmed meals for today live here.',
@@ -53,13 +53,13 @@ export default function Diary() {
       {meals.map((meal, index) => (
         <StaggerItem key={meal.id} index={index}>
           <View style={styles.row}>
-            <LivingPhoto source={mealPhoto(meal.foodName)} style={styles.still} intensity={0.25} />
+            <FoodThumb name={meal.foodName} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.name} numberOfLines={1}>
                 {meal.foodName}
               </Text>
               <Text style={styles.meta}>
-                {meal.mealType} · {formatFoodMass(meal.grams, massUnit)} · {meal.kcal} kcal
+                {meal.mealType} · {formatFoodMass(meal.grams, massUnit)}{hideKcal ? '' : ` · ${meal.kcal} kcal`}
               </Text>
             </View>
             <PressScale
@@ -112,7 +112,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.1)',
   },
-  still: { width: 56, height: 56, borderRadius: 16, overflow: 'hidden' },
   name: { color: '#FFFFFF', fontWeight: '800', fontSize: 16, letterSpacing: -0.2 },
   meta: { color: 'rgba(255,255,255,0.55)', marginTop: 4, fontSize: 13, fontVariant: ['tabular-nums'] },
   remove: {

@@ -1,6 +1,8 @@
 import type { DistanceUnit } from '@flex/fitness-engine';
 import { formatDistance, formatDuration, formatPaceFor, paceSecPerKm, paceUnit } from '../run/metrics';
 import type { RunGoal, RunKind, RunStatus } from '../run/types';
+import { clock, phaseAt } from '../run/workouts/engine';
+import type { RunWorkout } from '../run/workouts/types';
 import { liveActivities } from './manager';
 import type { OutdoorRunLiveProps } from './types';
 import { withLiveBrand } from './withBrand';
@@ -16,7 +18,18 @@ export type RunLiveInput = {
   timerStartMs?: number;
   kind?: RunKind;
   distanceUnit?: DistanceUnit;
+  workout?: RunWorkout | null;
 };
+
+/** Guided runs show the current phase where a free run shows its goal. */
+function workoutText(workout: RunWorkout, durationMs: number): { label: string; detail: string; progress: number } {
+  const at = phaseAt(workout, durationMs);
+  const progress = Math.round(at.progress * 100) / 100;
+  if (!at.phase) return { label: 'Workout done', detail: 'Finish when you are ready', progress };
+  const rep = at.phase.rep && at.phase.reps ? ` ${at.phase.rep}/${at.phase.reps}` : '';
+  const detail = at.next ? `Next: ${at.next.label} ${clock(at.next.seconds)}` : 'Last part';
+  return { label: `${at.phase.label}${rep}`, detail, progress };
+}
 
 function goalProgress(goal: RunGoal | null | undefined, distanceM: number, durationMs: number): number {
   if (!goal || goal.kind === 'open' || !goal.value) return -1;
@@ -41,6 +54,7 @@ export function runLiveProps(input: RunLiveInput): OutdoorRunLiveProps | null {
   const now = Date.now();
   // Rounded to the second so the anchor stays stable and doesn't churn updates.
   const timerStartMs = Math.round((input.timerStartMs ?? now - input.durationMs) / 1000) * 1000;
+  const guided = input.workout ? workoutText(input.workout, input.durationMs) : null;
   return withLiveBrand({
     status,
     timeLabel: formatDuration(input.durationMs),
@@ -54,10 +68,10 @@ export function runLiveProps(input: RunLiveInput): OutdoorRunLiveProps | null {
     avgPaceValue: formatPaceFor(avg, unit),
     caloriesValue: String(Math.round(input.calories)),
     caloriesLabel: `${Math.round(input.calories)} kcal`,
-    goalLabel: goalText(input.goal, unit),
-    goalProgress: goalProgress(input.goal, input.distanceM, input.durationMs),
-    detail: status === 'paused' ? 'Paused' : status === 'finished' ? 'Run complete' : input.kind === 'indoor' ? 'Indoor run' : 'Outdoor run',
-    kindLabel: input.kind === 'indoor' ? 'INDOOR RUN' : 'OUTDOOR RUN',
+    goalLabel: guided?.label ?? goalText(input.goal, unit),
+    goalProgress: guided?.progress ?? goalProgress(input.goal, input.distanceM, input.durationMs),
+    detail: status === 'paused' ? 'Paused' : status === 'finished' ? 'Run complete' : guided ? guided.detail : input.kind === 'indoor' ? 'Indoor run' : 'Outdoor run',
+    kindLabel: input.workout ? input.workout.name.toUpperCase() : input.kind === 'indoor' ? 'INDOOR RUN' : 'OUTDOOR RUN',
   });
 }
 

@@ -13,7 +13,7 @@ import { currentWeek } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
 import { FinePrint, Stage, StageCTA, intake, leaveStage, storyOf } from '@/src/ui/cinematic';
 import { LivingPhoto } from '@/src/ui/media';
-import { journeyStill } from '@/src/ui/photos';
+import { hasExercisePhoto, journeyStill } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
 
 /**
@@ -93,6 +93,8 @@ export default function JourneyOfferScreen() {
   return (
     <Stage
       photo={intake.backdrop('week', story)}
+      poster={hasExercisePhoto(intake.backdrop('week', story))}
+      sex={story.sex}
       chapters={intake.chapters}
       active={chapter}
       step={step}

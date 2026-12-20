@@ -6,15 +6,13 @@ import {
 } from '@flex/fitness-engine';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import {
   abandonJourneyEnrollment,
   advanceJourneyWeek,
   enrollInJourney,
-  getActiveSession,
   getJourneyEnrollment,
   regenDietPlanForJourneyWeek,
-  startSession,
   syncJourneyEnrollmentWeek,
   type JourneyEnrollment,
 } from '@/src/data/db';
@@ -27,7 +25,7 @@ import { StaggerItem } from '@/src/ui/motion';
 import { journeyStill } from '@/src/ui/photos';
 import { useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
-import { openSession } from '@/src/ui/workout';
+import { startWorkout } from '@/src/ui/workout';
 
 export default function JourneyDetail() {
   const theme = useTheme();
@@ -93,11 +91,8 @@ export default function JourneyDetail() {
       const program = pick ? programById(pick.programId) : undefined;
       if (!program || program.exerciseIds.length === 0) return;
 
-      const existing = await getActiveSession(db, account.id);
       const label = `${journey.title} · W${activeEnrollment.currentWeek} · ${program.title}`;
-      const session =
-        existing ?? (await startSession(db, account.id, label, program.exerciseIds, todayISO()));
-      openSession(session.id);
+      await startWorkout(db, account.id, { label, exerciseIds: program.exerciseIds, localDate: todayISO() });
     } finally {
       setBusy(false);
     }
@@ -117,6 +112,13 @@ export default function JourneyDetail() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function confirmLeave() {
+    Alert.alert('Leave this journey?', 'Your finished workouts stay in your history. Joining again starts at week 1.', [
+      { text: 'Stay', style: 'cancel' },
+      { text: 'Leave', style: 'destructive', onPress: () => void leaveJourney() },
+    ]);
   }
 
   async function leaveJourney() {
@@ -159,7 +161,7 @@ export default function JourneyDetail() {
             <Button label="Mark week complete" variant="soft" onPress={nextWeek} disabled={busy} />
           ) : null}
           {isActive ? (
-            <Button label="Leave journey" variant="light" onPress={leaveJourney} disabled={busy} />
+            <Button label="Leave journey" variant="light" onPress={confirmLeave} disabled={busy} />
           ) : null}
         </View>
       }
@@ -172,7 +174,7 @@ export default function JourneyDetail() {
           subtitle={journey.subtitle}
           minutes={journey.minutesPerSession}
           level={`${journey.durationWeeks} weeks · ${journey.level}`}
-          image={journeyStill(journey)}
+          image={journeyStill(journey, profile?.sex)}
         />
       </StaggerItem>
 

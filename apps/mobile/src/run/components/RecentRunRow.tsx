@@ -7,10 +7,16 @@ import { formatDistance, formatDuration, formatPaceFor, paceSecPerKm, paceUnit }
 import { useApp } from '@/src/state/app';
 import { unitsOf } from '@/src/units/prefs';
 import type { RunPoint, RunSession } from '../types';
+import { RunMark } from './RunMark';
 
 function MiniRoute({ points }: { points: RunPoint[] }) {
   if (points.length < 2) {
-    return <View style={styles.thumbEmpty} />;
+    // Logged by hand, or the route was never recorded.
+    return (
+      <View style={[styles.thumb, { backgroundColor: 'rgba(199,255,50,0.1)' }]}>
+        <RunMark name="run" tone="lime" size={24} />
+      </View>
+    );
   }
   const lats = points.map((p) => p.lat);
   const lngs = points.map((p) => p.lng);
@@ -42,7 +48,7 @@ function IndoorThumb() {
       {Platform.OS === 'ios' ? (
         <SymbolView name="figure.run.treadmill" size={24} tintColor="#45C8EE" weight="semibold" />
       ) : (
-        <Text style={{ color: '#45C8EE', fontWeight: '900', fontSize: 12 }}>INDOOR</Text>
+        <RunMark name="tread" size={24} style={{ tintColor: '#45C8EE' }} />
       )}
     </View>
   );
@@ -100,11 +106,5 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  thumbEmpty: {
-    width: 64,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: '#0E0E0E',
   },
 });

@@ -2,7 +2,6 @@ import { exerciseById, type Exercise } from '@flex/fitness-engine';
 import { useApp } from '@/src/state/app';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
 import { Card, Eyebrow, Screen, Section, StackHeader, Title } from '@/src/ui/kit';
 import { DemoStill, DemoVideo } from '@/src/ui/media';
 import { PressScale, StaggerItem } from '@/src/ui/motion';
@@ -76,23 +75,6 @@ function Step({ step, last }: { step: StepSpec; last: boolean }) {
   );
 }
 
-/** A figure standing inside viewfinder corners: how the form camera would frame you. */
-function FramingArt({ color }: { color: string }) {
-  return (
-    <Svg width={34} height={34} viewBox="0 0 48 48" fill="none">
-      <Path
-        d="M6 16v-6a4 4 0 0 1 4-4h6M32 6h6a4 4 0 0 1 4 4v6M42 32v6a4 4 0 0 1-4 4h-6M16 42h-6a4 4 0 0 1-4-4v-6"
-        stroke={color}
-        strokeWidth={2.6}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Circle cx={24} cy={15.5} r={3} stroke={color} strokeWidth={2.4} />
-      <Path d="M24 20.5v9M17.5 23l6.5 2 6.5-2M19.5 37l4.5-7.5 4.5 7.5" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
 function Swap({ exercise, sex }: { exercise: Exercise; sex?: 'female' | 'male' | null }) {
   const theme = useTheme();
   return (
@@ -150,7 +132,6 @@ export default function ExerciseDetail() {
   ).filter((step) => step.lines.length > 0);
   const mistakes = cues(exercise.mistakes);
   const swaps = exercise.alternatives.map(exerciseById).filter((alt): alt is Exercise => alt !== undefined);
-  const pending = exercise.cameraMode === 'pending';
   const musclePhoto = muscleStill(exercise.primaryMuscle, sex);
   const still = exerciseStill(exercise.id, exercise.primaryMuscle, exercise.pattern, sex);
   const video = exerciseVideo(exercise.id, sex);
@@ -249,30 +230,6 @@ export default function ExerciseDetail() {
         </>
       ) : null}
 
-      <StaggerItem index={7}>
-        <PressScale
-          accessibilityRole="button"
-          accessibilityLabel="Form camera, off. Open camera setup."
-          onPress={() => router.push('/workout/form/setup')}
-          style={[styles.cameraCard, { backgroundColor: theme.card, borderColor: HAIRLINE }]}
-        >
-          <View style={[styles.cameraArt, { backgroundColor: theme.primarySoft }]}>
-            <FramingArt color={theme.primary} />
-          </View>
-          <View style={styles.stepBody}>
-            <View style={styles.cameraHead}>
-              <Text style={[styles.cameraTitle, { color: theme.ink }]}>Form camera</Text>
-              <View style={styles.offTag}>
-                <Text style={[styles.offText, { color: theme.muted }]}>Off</Text>
-              </View>
-            </View>
-            <Text style={[styles.cameraBody, { color: theme.muted }]}>
-              {pending ? 'Live form cues coming soon for this move.' : 'Live form cues aren’t available for this move.'}
-            </Text>
-          </View>
-          <Text style={[styles.arrow, { color: theme.primary }]}>→</Text>
-        </PressScale>
-      </StaggerItem>
     </Screen>
   );
 }
@@ -322,21 +279,4 @@ const styles = StyleSheet.create({
   // Two lines are always reserved so the captions under neighbouring tiles stay level.
   swapName: { fontSize: 13.5, lineHeight: 18, minHeight: 36, fontWeight: '700', letterSpacing: -0.1 },
   swapMeta: { fontSize: 12, lineHeight: 16, marginTop: 2 },
-
-  cameraCard: {
-    borderRadius: 28,
-    padding: 16,
-    marginTop: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  cameraArt: { width: 60, height: 60, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  cameraHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cameraTitle: { fontSize: 16, fontWeight: '800', letterSpacing: -0.2 },
-  offTag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)' },
-  offText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase' },
-  cameraBody: { marginTop: 4, fontSize: 13, lineHeight: 18 },
-  arrow: { fontWeight: '800', fontSize: 18 },
 });

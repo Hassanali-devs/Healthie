@@ -144,7 +144,7 @@ async function tryAnthropicSnap(
   const model =
     process.env.ANTHROPIC_VISION_MODEL?.trim() ||
     process.env.ANTHROPIC_MODEL?.trim() ||
-    'claude-sonnet-4-5';
+    'claude-sonnet-5-5';
 
   try {
     const response = await fetch('https://api.anthropic.com/v1/messages', {
@@ -156,7 +156,9 @@ async function tryAnthropicSnap(
       },
       body: JSON.stringify({
         model,
-        max_tokens: 1200,
+        // These models think before answering, and that counts toward max_tokens.
+        max_tokens: 4000,
+        output_config: { effort: 'low' },
         system: SYSTEM,
         messages: [
           {
@@ -181,6 +183,7 @@ async function tryAnthropicSnap(
     }
     const json = (await response.json()) as { content?: { type?: string; text?: string }[] };
     const content = json.content?.find((block) => block.type === 'text')?.text?.trim() ?? '';
+    if (!content) return null;
     return mapModelContent(content, 'anthropic', profile);
   } catch (error) {
     console.warn('[snap] anthropic error', error);

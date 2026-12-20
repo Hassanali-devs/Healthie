@@ -7,6 +7,8 @@ export default function RunLayout() {
     <RequireMember>
       <Stack screenOptions={stackScreenOptions}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="library" />
+        <Stack.Screen name="workout" />
         <Stack.Screen name="setup" />
         <Stack.Screen name="countdown" options={{ gestureEnabled: false }} />
         <Stack.Screen name="active" options={{ gestureEnabled: false }} />

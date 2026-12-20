@@ -19,6 +19,7 @@ import { PressScale, StaggerItem } from '@/src/ui/motion';
 import { journeyStill, programStill, sessionStill } from '@/src/ui/photos';
 import { ResponsiveGrid, ResponsiveSplit, useResponsive } from '@/src/ui/responsive';
 import { TodayPlanHero } from '@/src/ui/TodayPlanHero';
+import { YourWorkouts } from '@/src/ui/train/YourWorkouts';
 import { useTheme } from '@/src/ui/theme';
 
 export default function Train() {
@@ -30,7 +31,8 @@ export default function Train() {
   const [query, setQuery] = useState('');
   const today = weekdayIndex(todayISO());
   const current = plan?.plan.days[today];
-  const featured = featuredPrograms();
+  const featured = useMemo(() => featuredPrograms(), []);
+  const searching = query.trim().length > 0;
 
   const journeys = useMemo(() => {
     const recommended = recommendedJourneys(
@@ -55,29 +57,32 @@ export default function Train() {
 
   const journeyCatalog = useMemo(() => {
     const q = query.trim();
-    if (!q) return JOURNEYS;
+    // The picks above the list are not listed twice.
+    if (!q) return JOURNEYS.filter((journey) => !journeys.slice(0, 3).some((pick) => pick.id === journey.id));
     return searchJourneys(q);
-  }, [query]);
+  }, [query, journeys]);
 
   const programs = useMemo(() => {
     const base = programsByCategory(category);
     const q = query.trim().toLowerCase();
-    if (!q) return base;
+    if (!q) return category === 'all' ? base.filter((program) => !featured.slice(0, 3).some((pick) => pick.id === program.id)) : base;
     return base.filter((program) => {
       const hay = [program.title, program.subtitle, program.focus, ...program.tags].join(' ').toLowerCase();
       return hay.includes(q);
     });
-  }, [category, query]);
+  }, [category, query, featured]);
 
-  const hero = featured[0] ?? programs[0];
-  const secondary = featured.slice(1, 3);
+  // Picks step aside for a search or a category, so the first card always fits what was asked for.
+  const showPicks = !searching && category === 'all';
+  const hero = showPicks ? featured[0] : undefined;
+  const secondary = showPicks ? featured.slice(1, 3) : [];
 
   return (
     <TabScreen>
       <StaggerItem index={0}>
         <Text style={{ color: theme.muted, fontSize: 13, marginBottom: 4 }}>Explore</Text>
-        <Text accessibilityRole="header" style={{ color: theme.ink, fontSize: titleSize, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1.2 }}>
-          Train
+        <Text accessibilityRole="header" style={{ color: theme.ink, fontSize: titleSize, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1.2, marginBottom: 16 }}>
+          Plan
         </Text>
       </StaggerItem>
 
@@ -93,6 +98,8 @@ export default function Train() {
           />
         </StaggerItem>
       ) : null}
+
+      <YourWorkouts />
 
       <StaggerItem index={2}>
         <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6, marginBottom: 12 }}>
@@ -122,21 +129,21 @@ export default function Train() {
       <ResponsiveSplit
         style={{ marginBottom: 8, width: '100%' }}
         left={
-          journeyHero ? (
+          journeyHero && !searching ? (
             <StaggerItem index={4}>
               <HeroCard
                 title={journeyHero.title}
                 subtitle={journeyHero.subtitle}
                 minutes={journeyHero.minutesPerSession}
                 level={`${journeyHero.durationWeeks} weeks · ${journeyHero.level}`}
-                image={journeyStill(journeyHero)}
+                image={journeyStill(journeyHero, sex)}
                 onPress={() => router.push(`/workout/journey/${journeyHero.id}`)}
               />
             </StaggerItem>
           ) : null
         }
         right={
-          journeySecondary.length ? (
+          journeySecondary.length && !searching ? (
             <View style={{ gap: 12, width: '100%' }}>
               {journeySecondary.map((journey, index) => (
                 <StaggerItem key={journey.id} index={5 + index}>
@@ -144,7 +151,7 @@ export default function Train() {
                     title={journey.title}
                     subtitle={`${journey.durationWeeks} wk · ${journey.minutesPerSession} min`}
                     intensity={journey.level}
-                    image={journeyStill(journey)}
+                    image={journeyStill(journey, sex)}
                     onPress={() => router.push(`/workout/journey/${journey.id}`)}
                     light={index % 2 === 1}
                   />
@@ -157,7 +164,7 @@ export default function Train() {
 
       <StaggerItem index={7}>
         <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '900', fontStyle: 'italic', letterSpacing: -0.6, marginTop: 4, marginBottom: 10 }}>
-          All journeys
+          {searching ? 'Matching journeys' : 'More journeys'}
         </Text>
       </StaggerItem>
 
@@ -175,7 +182,7 @@ export default function Train() {
                 title={journey.title}
                 subtitle={`${journey.durationWeeks} wk · ${journey.level}`}
                 intensity={journey.level}
-                image={journeyStill(journey)}
+                image={journeyStill(journey, sex)}
                 onPress={() => router.push(`/workout/journey/${journey.id}`)}
                 light={index % 2 === 1}
               />
@@ -248,7 +255,7 @@ export default function Train() {
       <StaggerItem index={19}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, marginBottom: 12, width: '100%' }}>
           <Text style={{ color: theme.ink, fontSize: 20, fontWeight: '900', fontStyle: 'italic', flex: 1, minWidth: 0 }} numberOfLines={1}>
-            {category === 'all' ? 'All programs' : PROGRAM_CATEGORIES.find((item) => item.id === category)?.label}
+            {searching ? 'Matching sessions' : category === 'all' ? 'More sessions' : PROGRAM_CATEGORIES.find((item) => item.id === category)?.label}
           </Text>
           <PressScale accessibilityRole="button" onPress={() => router.push('/exercise/library')}>
             <Text style={{ color: theme.primary, fontWeight: '700' }}>Exercise library</Text>
@@ -279,11 +286,6 @@ export default function Train() {
         </ResponsiveGrid>
       )}
 
-      <StaggerItem index={30}>
-        <PressScale accessibilityRole="button" onPress={() => router.push('/workout/history')} style={{ marginTop: 8, marginBottom: 8 }}>
-          <Text style={{ color: theme.primary, fontWeight: '700' }}>Workout history</Text>
-        </PressScale>
-      </StaggerItem>
     </TabScreen>
   );
 }

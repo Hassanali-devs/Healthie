@@ -29,7 +29,7 @@ import {
 } from '@flex/fitness-engine';
 import * as SQLite from 'expo-sqlite';
 import { createId } from './auth';
-import { currentWeek } from './dates';
+import { currentWeek, readableWeekKeys } from './dates';
 
 export type Account = { id: string; email: string; verified: boolean };
 export type Profile = {
@@ -1109,7 +1109,7 @@ export async function acceptDietPlan(
   );
   await recordCoachCommitment(db, userId, {
     key: `diet_plan_${weekly.weekKey}`,
-    value: `Accepted diet plan for ${weekly.weekKey} (v${version}).`,
+    value: `Accepted diet plan for ${readableWeekKeys(weekly.weekKey)}.`,
   });
   await upsertCoachMemory(db, userId, {
     kind: 'follow_up',
@@ -1706,6 +1706,32 @@ export async function personalRecords(db: Db, userId: string): Promise<{ exercis
     }
   }
   return [...best.values()].sort((a, b) => a.name.localeCompare(b.name) || a.reps - b.reps);
+}
+
+/** Loads in this session that beat every earlier session at the same exercise and rep count. A first attempt is not a record. */
+export async function sessionRecords(db: Db, session: SessionRecord, userId: string): Promise<{ exerciseId: string; name: string; reps: number; weightKg: number }[]> {
+  const rows = await db.getAllAsync<{ exercise_id: string; reps: number; weight_kg: number }>(
+    `SELECT se.exercise_id, ws.reps, MAX(ws.weight_kg) AS weight_kg
+     FROM workout_sets ws
+     JOIN session_exercises se ON se.id = ws.session_exercise_id
+     JOIN workout_sessions s ON s.id = se.session_id
+     WHERE s.user_id = ? AND s.status = 'completed' AND s.id != ? AND s.started_at < ? AND ws.completed_at IS NOT NULL
+     GROUP BY se.exercise_id, ws.reps`,
+    userId,
+    session.id,
+    session.startedAt,
+  );
+  const before = new Map(rows.map((row) => [`${row.exercise_id}:${row.reps}`, row.weight_kg]));
+  const best = new Map<string, { exerciseId: string; name: string; reps: number; weightKg: number }>();
+  for (const block of session.exercises) {
+    for (const set of block.sets) {
+      if (!set.completedAt || !set.reps || !set.weightKg) continue;
+      const key = `${block.exerciseId}:${set.reps}`;
+      const previous = best.get(key)?.weightKg ?? before.get(key);
+      if (previous && set.weightKg > previous) best.set(key, { exerciseId: block.exerciseId, name: block.name, reps: set.reps, weightKg: set.weightKg });
+    }
+  }
+  return [...best.values()];
 }
 
 function mapFood(row: { id: string; name: string; source: string; kcal: number; protein: number; carbs: number; fat: number; allergens_json: string; note: string; user_id: string | null }): FoodRow {
@@ -2840,15 +2866,28 @@ export async function saveVoiceLineHistory(db: Db, userId: string, event: string
   );
 }
 
-export async function saveTemplate(db: Db, userId: string, name: string, items: { exerciseId: string; sets: number; repLow: number; repHigh: number }[]): Promise<string> {
-  const id = createId();
-  await db.runAsync('INSERT INTO templates (id, user_id, name, items_json, updated_at) VALUES (?, ?, ?, ?, ?)', id, userId, name, JSON.stringify(items), nowIso());
+export type WorkoutTemplate = { id: string; name: string; items: { exerciseId: string; sets: number; repLow: number; repHigh: number }[] };
+
+/** Saves a new workout, or overwrites the one named by `id`. */
+export async function saveTemplate(db: Db, userId: string, name: string, items: WorkoutTemplate['items'], id = createId()): Promise<string> {
+  await db.runAsync(
+    'INSERT INTO templates (id, user_id, name, items_json, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, items_json = excluded.items_json, updated_at = excluded.updated_at',
+    id,
+    userId,
+    name,
+    JSON.stringify(items),
+    nowIso(),
+  );
   return id;
 }
 
-export async function listTemplates(db: Db, userId: string): Promise<{ id: string; name: string; items: { exerciseId: string; sets: number; repLow: number; repHigh: number }[] }[]> {
+export async function listTemplates(db: Db, userId: string): Promise<WorkoutTemplate[]> {
   const rows = await db.getAllAsync<{ id: string; name: string; items_json: string }>('SELECT id, name, items_json FROM templates WHERE user_id = ? ORDER BY updated_at DESC', userId);
   return rows.map((row) => ({ id: row.id, name: row.name, items: json(row.items_json, []) }));
+}
+
+export async function deleteTemplate(db: Db, userId: string, id: string): Promise<void> {
+  await db.runAsync('DELETE FROM templates WHERE id = ? AND user_id = ?', id, userId);
 }
 
 export async function setGroceryCheck(db: Db, userId: string, foodId: string, checked: boolean): Promise<void> {

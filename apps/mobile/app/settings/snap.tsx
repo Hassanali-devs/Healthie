@@ -9,6 +9,7 @@ import {
 } from '@/src/data/snapActions';
 import { useApp } from '@/src/state/app';
 import { Note, Screen, StackHeader } from '@/src/ui/kit';
+import { switchColors } from '@/src/ui/switchColors';
 import { useTheme } from '@/src/ui/theme';
 
 export default function SnapSettings() {
@@ -51,6 +52,7 @@ export default function SnapSettings() {
             </Text>
           </View>
           <Switch
+            {...switchColors(theme)}
             value={consent}
             onValueChange={async (value) => {
               if (!db || !account) return;
@@ -68,6 +70,7 @@ export default function SnapSettings() {
             </Text>
           </View>
           <Switch
+            {...switchColors(theme)}
             value={autoLog}
             onValueChange={async (value) => {
               if (!db || !account) return;

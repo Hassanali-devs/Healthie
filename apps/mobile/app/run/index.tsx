@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { runPhotos } from '@/src/run/assets';
+import { runPhotosFor } from '@/src/run/assets';
 import {
   CinematicPhoto,
   cine,
@@ -25,6 +25,7 @@ import { getActiveRun } from '@/src/run/db';
 import { formatClockHms, formatDistance } from '@/src/run/metrics';
 import { unitsOf } from '@/src/units/prefs';
 import { useRunStore } from '@/src/run/store';
+import type { RunSession } from '@/src/run/types';
 import { useApp } from '@/src/state/app';
 import { PressScale } from '@/src/ui/motion';
 
@@ -32,16 +33,19 @@ export default function RunHub() {
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
   const { db, account, profile } = useApp();
+  const runPhotos = runPhotosFor(profile?.sex);
   const unit = unitsOf(profile).distanceUnit;
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeRun, setActiveRun] = useState<RunSession | null>(null);
   const status = useRunStore((s) => s.status);
+  const liveKind = useRunStore((s) => s.kind);
+  const liveWorkout = useRunStore((s) => s.workout);
   const distanceM = useRunStore((s) => s.distanceM);
   const durationMs = useRunStore((s) => s.durationMs);
 
   const load = useCallback(async () => {
     if (!db || !account) return;
     const active = await getActiveRun(db, account.id);
-    setActiveId(active?.id ?? null);
+    setActiveRun(active);
   }, [db, account]);
 
   useFocusEffect(
@@ -59,8 +63,10 @@ export default function RunHub() {
   const cardW = winW - 32;
   const cardH = Math.round(Math.min(Math.max(winH * 0.22, 168), 200));
   const inMemory = status === 'active' || status === 'paused';
-  const hasLive = !!activeId || inMemory;
+  const hasLive = !!activeRun || inMemory;
   const paused = status === 'paused';
+  const liveIndoor = (inMemory ? liveKind : activeRun?.kind) === 'indoor';
+  const liveName = (inMemory ? liveWorkout : activeRun?.workout)?.name ?? (liveIndoor ? 'Indoor run' : 'Outdoor run');
 
   return (
     <View style={styles.root}>
@@ -110,7 +116,7 @@ export default function RunHub() {
                 <Glow id="hubLiveGlow" color={paused ? cine.amber : cine.lime} cx={0} cy={0.5} r={0.9} opacity={0.18} />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.liveHint, { color: paused ? cine.amber : cine.lime }]}>
-                    {paused ? 'Paused outdoor run' : 'Outdoor run in progress'}
+                    {paused ? `${liveName} paused` : `${liveName} in progress`}
                   </Text>
                   {inMemory ? (
                     <Text style={styles.liveStats}>
@@ -136,9 +142,9 @@ export default function RunHub() {
             focusY={0.4}
             accent={cine.lime}
             title="Outdoor"
-            subtitle="Trail · GPS · route · splits"
-            cta="Start"
-            onPress={() => router.push(hasLive ? '/run/active' : '/run/setup')}
+            subtitle="Easy, hills, intervals and more"
+            cta="Choose"
+            onPress={() => router.push(hasLive ? '/run/active' : '/run/library')}
           />
 
           <ModePoster
@@ -148,9 +154,9 @@ export default function RunHub() {
             focusY={0.45}
             accent={cine.cyan}
             title="Indoor"
-            subtitle="Treadmill · speed · incline · steps"
-            cta="Start"
-            onPress={() => router.push(hasLive ? '/run/active' : { pathname: '/run/setup', params: { kind: 'indoor' } })}
+            subtitle="Guided treadmill runs and walks"
+            cta="Choose"
+            onPress={() => router.push(hasLive ? '/run/active' : { pathname: '/run/library', params: { kind: 'indoor' } })}
           />
 
           <View style={styles.footerLinks}>

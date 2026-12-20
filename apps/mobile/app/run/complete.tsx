@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { Keyboard, Modal, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { runPhotos } from '@/src/run/assets';
+import { runPhotosFor } from '@/src/run/assets';
 import { cine, Eyebrow, Glass, RunScene } from '@/src/run/components/Cinematic';
 import { RunChrome } from '@/src/run/components/RunChrome';
 import { RunMap } from '@/src/run/components/RunMap';
@@ -14,6 +14,8 @@ import { formatClockHms, formatDistance, formatElevationGain, formatPaceFor, for
 import { unitsOf } from '@/src/units/prefs';
 import type { RunSessionDetail } from '@/src/run/types';
 import { useRunStore } from '@/src/run/store';
+import { EffortGraph } from '@/src/run/components/EffortGraph';
+import { resultLabel } from '@/src/run/workouts/engine';
 import { useApp } from '@/src/state/app';
 import { Screen } from '@/src/ui/kit';
 import { PressScale } from '@/src/ui/motion';
@@ -23,6 +25,7 @@ export default function RunComplete() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { db, account, profile } = useApp();
+  const runPhotos = runPhotosFor(profile?.sex);
   const unit = unitsOf(profile).distanceUnit;
   const lengthUnit = unitsOf(profile).lengthUnit;
   const [editing, setEditing] = useState(false);
@@ -47,6 +50,16 @@ export default function RunComplete() {
 
   const pace = paceSecPerKm(detail.distanceM, detail.durationMs);
   const goal = goalLabel(detail.goalKind, detail.goalValue, unit);
+  const goalHit =
+    detail.goalValue != null &&
+    (detail.goalKind === 'distance' ? detail.distanceM >= detail.goalValue * 1000 : detail.goalKind === 'time' && detail.durationMs >= detail.goalValue * 60_000);
+  const headline = detail.workout
+    ? `${detail.workout.name}: ${resultLabel(detail.workout, detail.durationMs).toLowerCase()}.`
+    : detail.goalKind === 'open'
+      ? detail.title || 'Great run. Saved on this device.'
+      : goalHit
+        ? `Great job! You hit your ${goal} goal.`
+        : `Good work towards your ${goal} goal.`;
   const alreadySaved = params.saved === '1';
 
   const indoor = detail.kind === 'indoor';
@@ -102,7 +115,7 @@ export default function RunComplete() {
         </View>
         <Text style={styles.title}>Run Complete!</Text>
         <Text style={{ color: cine.soft, marginTop: 6, textAlign: 'center', lineHeight: 20, fontWeight: '600' }}>
-          {detail.goalKind !== 'open' ? `Great job! You hit your ${goal} goal.` : detail.title || 'Great run — metrics saved on this device.'}
+          {headline}
         </Text>
       </View>
 
@@ -118,6 +131,12 @@ export default function RunComplete() {
         <View style={[styles.vdiv, { backgroundColor: cine.hairline }]} />
         <HeroStat value={`${Math.round(detail.calories)}`} label="kcal" />
       </Glass>
+
+      {detail.workout ? (
+        <Glass style={styles.workoutCard}>
+          <EffortGraph phases={detail.workout.phases} height={48} />
+        </Glass>
+      ) : null}
 
       {indoor ? (
         <Glass style={styles.indoorCard}>
@@ -255,6 +274,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     letterSpacing: -1.2,
   },
+  workoutCard: { padding: 16, marginTop: 10 },
   bigDistance: {
     color: cine.ink,
     textAlign: 'center',

@@ -6,12 +6,12 @@ import { latestCheckIn, type CheckInRow } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
 import { Button, Card, Screen, StackHeader, Title } from '@/src/ui/kit';
 import { SceneBanner } from '@/src/ui/media';
-import { photos } from '@/src/ui/photos';
+import { restStill } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
 
 export default function Recovery() {
   const theme = useTheme();
-  const { db, account } = useApp();
+  const { db, account, profile } = useApp();
   const [checkIn, setCheckIn] = useState<CheckInRow | null>(null);
   useFocusEffect(useCallback(() => { if (db && account) latestCheckIn(db, account.id).then(setCheckIn); }, [db, account]));
   const readiness = readinessFromCheckIn(checkIn ? { energy: checkIn.energy, soreness: checkIn.soreness, stress: checkIn.stress } : null);
@@ -19,8 +19,10 @@ export default function Recovery() {
     <Screen footer={<Button label="Check in" onPress={() => router.push('/recovery/check-in')} />}>
       <StackHeader title="Recovery" />
       <SceneBanner
-        source={photos.night_rest}
-        height={140}
+        source={restStill(profile?.sex)}
+        height={220}
+        focusY={0.22}
+        overlay="rgba(0,0,0,0.28)"
         eyebrow="Recover"
         title="Sleep and check-in"
         body="Not a medical score — just how you feel."
