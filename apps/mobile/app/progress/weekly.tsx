@@ -1,4 +1,4 @@
-import { buildWeeklyInsight, energyBalance, sumNutrients, weeklyHealthReview } from '@flex/fitness-engine';
+import { buildWeeklyInsight, energyBalance, runCount, sumNutrients, trainingTally, weekOf, weeklyHealthReview } from '@flex/fitness-engine';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -6,12 +6,12 @@ import {
   averageDailySteps,
   averageSleepHoursWithSource,
   countCheckIns,
-  countCompletedSessions,
   countGlucoseLogs,
   countMedCheckIns,
   getTargets,
   listMeals,
 } from '@/src/data/db';
+import { loadTrainingCalendar } from '@/src/data/calendar';
 import { currentWeek, readableWeekKeys } from '@/src/data/dates';
 import { markWeeklyReportViewed } from '@/src/gamification';
 import { hasRequestedHealthAccess, runHealthSync } from '@/src/health/sync';
@@ -25,15 +25,16 @@ import { useTheme } from '@/src/ui/theme';
 
 export default function Weekly() {
   const theme = useTheme();
-  const { db, account, plan, profile } = useApp();
+  const { db, account, profile } = useApp();
   const week = currentWeek();
   const [body, setBody] = useState<ReturnType<typeof buildWeeklyInsight> | null>(null);
+  const [runs, setRuns] = useState(0);
   const [review, setReview] = useState<ReturnType<typeof weeklyHealthReview> | null>(null);
 
   const load = useCallback(() => {
     if (!db || !account) return;
     Promise.all([
-      countCompletedSessions(db, account.id, week.from, week.to),
+      loadTrainingCalendar(db, account.id),
       listMeals(db, account.id, week.from, week.to),
       countCheckIns(db, account.id, week.from, week.to),
       getTargets(db, account.id),
@@ -41,14 +42,15 @@ export default function Weekly() {
       countMedCheckIns(db, account.id, week.from, week.to),
       countGlucoseLogs(db, account.id, week.from, week.to),
       averageDailySteps(db, account.id, week.from, week.to),
-    ]).then(([completed, meals, checkIns, targets, sleep, medCheckIns, glucoseLogs, stepAvg]) => {
+    ]).then(([calendar, meals, checkIns, targets, sleep, medCheckIns, glucoseLogs, stepAvg]) => {
       const days = new Set(meals.map((meal) => meal.localDate));
-      const planned = plan?.plan.days.filter((day) => day.kind === 'training').length ?? 0;
+      const training = trainingTally(calendar, weekOf(week.from));
+      setRuns(training.runs);
       const insight = buildWeeklyInsight({
         from: week.from,
         to: week.to,
-        plannedSessions: planned,
-        completedSessions: completed,
+        plannedSessions: training.planned,
+        completedSessions: training.workouts,
         mealDaysLogged: days.size,
         daysInRange: 7,
         checkIns,
@@ -68,8 +70,9 @@ export default function Weekly() {
       });
       setReview(
         weeklyHealthReview({
-          completedSessions: completed,
-          plannedSessions: planned,
+          completedSessions: training.workouts,
+          plannedSessions: training.planned,
+          runs: training.runs,
           mealDaysLogged: days.size,
           daysInRange: 7,
           conditionIds: profile?.conditionIds,
@@ -81,7 +84,7 @@ export default function Weekly() {
         }),
       );
     });
-  }, [db, account, plan, profile?.conditionIds, profile?.hideCalorieTargets, week.from, week.to]);
+  }, [db, account, profile?.conditionIds, profile?.hideCalorieTargets, week.from, week.to]);
 
   useFocusEffect(
     useCallback(() => {
@@ -152,7 +155,8 @@ export default function Weekly() {
       {body ? (
         <Card index={2}>
           <Text style={{ color: theme.ink, fontWeight: '700' }}>
-            Training {body.training.completed} of {body.training.planned}
+            Workouts {body.training.completed} of {body.training.planned}
+            {runs ? ` · ${runCount(runs)}` : ''}
           </Text>
           <Text style={{ color: theme.ink, marginTop: 8 }}>
             Meals logged on {body.meals.daysLogged} of {body.meals.days} days

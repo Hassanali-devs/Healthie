@@ -3,6 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
 import { deleteTemplate, listTemplates, type WorkoutTemplate } from '@/src/data/db';
+import { templateWorkout } from '@/src/data/calendar';
 import { todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
 import { HeroCard } from '@/src/ui/HeroCard';
@@ -10,12 +11,6 @@ import { Button, Screen, Section, StackHeader, Title } from '@/src/ui/kit';
 import { StaggerItem } from '@/src/ui/motion';
 import { sessionStill } from '@/src/ui/photos';
 import { ExercisePreviewCard, startWorkout } from '@/src/ui/workout';
-
-/** About 40 seconds of work a set, plus the rest after it. */
-function estimateMinutes(template: WorkoutTemplate): number {
-  const seconds = template.items.reduce((sum, item) => sum + item.sets * (40 + (exerciseById(item.exerciseId)?.restSeconds ?? 60)), 0);
-  return Math.max(5, Math.round(seconds / 300) * 5);
-}
 
 export default function CustomWorkout() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -38,8 +33,7 @@ export default function CustomWorkout() {
     );
   }
 
-  const exerciseIds = template.items.map((item) => item.exerciseId);
-  const minutes = estimateMinutes(template);
+  const { exerciseIds, minutes } = templateWorkout(template);
 
   return (
     <Screen

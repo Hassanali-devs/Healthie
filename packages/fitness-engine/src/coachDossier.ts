@@ -2,6 +2,9 @@ import { exerciseById, EXERCISES } from './catalog';
 import { COACH_WEEKDAYS } from './coachActions';
 import { dietDayForWeekday, recipeById, type WeeklyDietPlan } from './dietPlan';
 import { addDays, buildGoalPath, dayNumber, type GoalHabits, type GoalPath } from './goalPath';
+import { weekdayOf } from './units';
+
+export { weekdayOf };
 import { scaleRecipe } from './nutrition';
 import { epley1Rm, suggestLoadChange, type Goal, type PlanDay, type WeeklyPlan } from './training';
 import {
@@ -101,9 +104,6 @@ export const COACH_DOSSIER_LIMITS = { sections: 16, lines: 40, line: 420 } as co
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export function weekdayOf(iso: string): number {
-  return (((dayNumber(iso) + 3) % 7) + 7) % 7;
-}
 
 function shortDate(iso: string): string {
   const [, month, day] = iso.split('-').map(Number);
@@ -552,7 +552,7 @@ function momentumLines(facts: CoachFacts): string[] {
   return [
     facts.streak?.current ? `Streak: ${facts.streak.current} days${facts.streak.longest > facts.streak.current ? `, best ever ${facts.streak.longest}` : ', their best yet'}` : '',
     facts.journey
-      ? `On the “${facts.journey.title}” journey, week ${facts.journey.week} of ${facts.journey.durationWeeks}${facts.journey.phase ? `, ${facts.journey.phase} phase` : ''}${facts.journey.focus ? `: ${facts.journey.focus}` : ''}`
+      ? `On the “${facts.journey.title}” program, week ${facts.journey.week} of ${facts.journey.durationWeeks}${facts.journey.phase ? `, ${facts.journey.phase} phase` : ''}${facts.journey.focus ? `: ${facts.journey.focus}` : ''}`
       : '',
     ...facts.challenges.map((line) => `Challenge: ${line}`),
     facts.snaps.length

@@ -112,6 +112,7 @@ export const coachRequestSchema = z.object({
   message: z.string().min(1).max(2000),
   completedSessionsThisWeek: z.number().int().nonnegative(),
   plannedSessionsThisWeek: z.number().int().nonnegative(),
+  runsThisWeek: z.number().int().nonnegative().optional(),
   mealsLoggedToday: z.number().int().nonnegative(),
   latestCheckIn: z
     .object({

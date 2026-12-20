@@ -2,9 +2,9 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { addBpLog, listBpLogs, type BpRow } from '@/src/data/db';
-import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
+import { useLogDate } from '@/src/state/useLogDate';
 import { FinePrint, NumberDial, ReadingTiles, RecentLog, Stage, StageCTA, StageError, StageLink, TagChoice, leaveStage } from '@/src/ui/cinematic';
 
 const CONTEXTS = [
@@ -16,6 +16,7 @@ const CONTEXTS = [
 
 export default function BloodPressureScreen() {
   const { db, account, refresh } = useApp();
+  const { past, logDate, dated } = useLogDate();
   const [systolic, setSystolic] = useState<number | null>(null);
   const [diastolic, setDiastolic] = useState<number | null>(null);
   const [active, setActive] = useState<'systolic' | 'diastolic'>('systolic');
@@ -45,11 +46,12 @@ export default function BloodPressureScreen() {
       systolic,
       diastolic,
       context,
-      localDate: todayISO(),
+      localDate: logDate(),
       note: 'Manual cuff entry. Not a wearable import.',
     });
     void sense.play('success');
     await refresh();
+    if (past) return leaveStage();
     setSystolic(null);
     setDiastolic(null);
     setActive('systolic');
@@ -63,14 +65,11 @@ export default function BloodPressureScreen() {
   return (
     <Stage
       photo="cond_pressure"
-      chapters={[
-        { id: 'bp', label: 'Blood pressure' },
-        { id: 'health', label: 'Health' },
-      ]}
+      chapters={[{ id: 'bp', label: 'Blood pressure' }]}
       active={0}
       copy={{
         key: 'bp',
-        eyebrow: 'Health map · vitals',
+        eyebrow: dated('Health map · vitals'),
         title: 'Log *blood pressure*',
         subtitle: 'Home cuff reading.',
       }}

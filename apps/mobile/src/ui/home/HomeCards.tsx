@@ -74,11 +74,11 @@ export function WorkoutCard({
   title: string;
   meta: string;
   cta: string;
-  status?: 'live' | 'done' | 'upcoming' | null;
+  status?: 'live' | 'done' | 'upcoming' | 'missed' | null;
   onPress: () => void;
 }) {
   const chip =
-    status === 'live' ? { label: 'In progress', color: act.lime } : status === 'done' ? { label: 'Completed', color: '#8FE3B0' } : status === 'upcoming' ? { label: 'Upcoming', color: act.soft } : null;
+    status === 'live' ? { label: 'In progress', color: act.lime } : status === 'done' ? { label: 'Completed', color: '#8FE3B0' } : status === 'upcoming' ? { label: 'Upcoming', color: act.soft } : status === 'missed' ? { label: 'Missed', color: act.soft } : null;
   const still = image ?? photos.press;
   return (
     <PressScale accessibilityRole="button" accessibilityLabel={`Open ${title}`} onPress={onPress} style={styles.workout}>

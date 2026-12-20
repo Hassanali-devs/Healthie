@@ -1,5 +1,7 @@
 import type { Goal } from './training';
-import { roundTo } from './units';
+import { addDays, roundTo } from './units';
+
+export { addDays };
 
 /**
  * Where someone is, where they want to be, and what stands between. Numbers only, so the coach
@@ -84,9 +86,6 @@ export function dayNumber(iso: string): number {
   return Math.round(Date.parse(`${iso}T00:00:00.000Z`) / DAY);
 }
 
-export function addDays(iso: string, days: number): string {
-  return new Date((dayNumber(iso) + days) * DAY).toISOString().slice(0, 10);
-}
 
 function weightTrend(points: { day: number; kg: number }[]): number | null {
   if (points.length < 3 || points.at(-1)!.day - points[0]!.day < 10) return null;

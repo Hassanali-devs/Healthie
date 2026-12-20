@@ -26,16 +26,16 @@ export default function ProgramDetail() {
   if (!program) {
     return (
       <Screen>
-        <StackHeader title="Program" />
-        <Title>That program was not found.</Title>
-        <Button label="Browse programs" onPress={() => router.replace('/(tabs)/train')} />
+        <StackHeader title="Workout" />
+        <Title>That workout was not found.</Title>
+        <Button label="See all workouts" onPress={() => router.replace('/(tabs)/train')} />
       </Screen>
     );
   }
 
   return (
     <Screen footer={<Button label={program.exerciseIds.length ? 'Start workout' : 'No exercises yet'} onPress={start} disabled={!program.exerciseIds.length} />}>
-      <StackHeader title="Program" />
+      <StackHeader title="Workout" />
 
       <StaggerItem index={0}>
         <HeroCard
@@ -48,8 +48,8 @@ export default function ProgramDetail() {
       </StaggerItem>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 8, width: '100%' }}>
-        <MetricTile accent icon={<Icon name="bolt" color={theme.onPrimary} />} value={`${program.estimatedKcal}kcal`} label="Est. calories" />
-        <MetricTile icon={<Icon name="clock" color={theme.ink} />} value={`${program.minutes}min`} label="Duration" />
+        <MetricTile accent icon={<Icon name="bolt" color={theme.onPrimary} />} value={`${program.estimatedKcal} kcal`} label="About this much burned" />
+        <MetricTile icon={<Icon name="clock" color={theme.ink} />} value={`${program.minutes} min`} label="How long" />
       </View>
 
       <StaggerItem index={2}>

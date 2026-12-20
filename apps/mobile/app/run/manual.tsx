@@ -1,10 +1,11 @@
 import { distanceToMeters, displayDistance } from '@flex/fitness-engine';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { todayISO } from '@/src/data/dates';
-import { addManualRun } from '@/src/run/db';
+import { saveManualRun } from '@/src/run/db';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
+import { useLogDate } from '@/src/state/useLogDate';
 import { BigInput, NumberDial, ReadingTiles, Stage, StageCTA, StageError, leaveStage } from '@/src/ui/cinematic';
 import { UnitSwitch } from '@/src/units/UnitSwitch';
 import { useUnits } from '@/src/units/useUnits';
@@ -18,26 +19,28 @@ function paceLabel(distance: number, min: number, unit: string) {
 
 export default function ManualRun() {
   const { db, account } = useApp();
+  const { logDate, dated } = useLogDate();
+  /** The plan opens this page with the distance that was planned. */
+  const { km } = useLocalSearchParams<{ km?: string }>();
   const units = useUnits();
   const unit = units.distanceUnit;
   // Always meters, so flipping the unit back and forth never shifts the value.
-  const [meters, setMeters] = useState<number | null>(null);
+  const [meters, setMeters] = useState<number | null>(Number(km) > 0 ? Number(km) * 1000 : null);
   const distance = meters === null ? null : Number(displayDistance(meters, unit));
   const [min, setMin] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
-  const [active, setActive] = useState<'km' | 'min'>('km');
+  const [active, setActive] = useState<'km' | 'min'>(Number(km) > 0 ? 'min' : 'km');
   const [error, setError] = useState<string | null>(null);
   const ready = distance !== null && min !== null;
 
   async function save() {
     if (!db || !account || meters === null || distance === null || min === null) return;
     try {
-      await addManualRun(db, account.id, {
-        meters,
+      await saveManualRun(db, account.id, {
+        localDate: logDate(),
+        distanceM: Math.round(meters),
         durationMs: min * 60_000,
         title: notes.trim() || `Manual · ${distance.toFixed(2)} ${unit}`,
-        localDate: todayISO(),
-        at: new Date().toISOString(),
       });
     } catch {
       return setError('That didn’t save. Please try again.');
@@ -60,7 +63,7 @@ export default function ManualRun() {
       photo="progress_runs"
       chapters={CHAPTERS}
       active={0}
-      copy={{ key: 'manual', eyebrow: 'Run log', title: 'Add a *run*', subtitle: ready ? `Pace ${paceLabel(distance!, min!, unit)}` : 'Distance and time only, no GPS route.' }}
+      copy={{ key: 'manual', eyebrow: dated('Run log'), title: 'Add a *run*', subtitle: ready ? `Pace ${paceLabel(distance!, min!, unit)}` : 'Distance and time only, no GPS route.' }}
       onBack={leaveStage}
       footer={
         <>

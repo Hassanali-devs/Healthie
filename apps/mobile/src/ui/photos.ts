@@ -1,4 +1,4 @@
-import type { ConditionId, Goal } from '@flex/fitness-engine';
+import { PROGRAMS, type ConditionId, type Goal } from '@flex/fitness-engine';
 
 /**
  * Professional HD stills (Unsplash, ~1600×2400).
@@ -547,9 +547,9 @@ export const PROGRAM_HERO_STILL: Record<string, ExercisePhotoId> = {
   'arms-pump': 'bicep-curl',
   'knee-friendly-lower': 'wall-sit',
   'posture-fixiq': 'face-pull',
-  // Catch-up grind — hinge + load, not the same goblet squat as Full Body Ignite
+  // Catch-up grind — hinge + load, not the same goblet squat as the Full Body Workout
   'weekend-warrior': 'dumbbell-rdl',
-  'quick-core-carry': 'plank',
+  'quick-core-carry': 'farmer-carry',
 };
 
 /** Label / focus keywords → preferred stills (order = preference). */
@@ -624,6 +624,10 @@ export function programStill(program: {
  * using planned exercise ids when present.
  */
 export function sessionStill(label: string, exerciseIds?: readonly string[], sex?: AthleteSex | null) {
+  // A catalog workout keeps its own photo. Logged labels can start with "Program · W2 · ".
+  const title = label.split(' · ').at(-1);
+  const program = PROGRAMS.find((item) => item.title === title);
+  if (program) return programStill(program, sex);
   const fitted = pickFittingStill(label, exerciseIds ?? []);
   if (fitted) return exercisePhoto(fitted, sex);
   return sessionPhoto(label);

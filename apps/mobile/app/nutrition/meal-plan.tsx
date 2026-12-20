@@ -9,7 +9,7 @@ import {
   scaleRecipe,
   type MealType,
 } from '@flex/fitness-engine';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
@@ -44,7 +44,9 @@ function roundServings(value: number): number {
 export default function MealPlan() {
   const { db, account, profile, plan, refresh } = useApp();
   const [stored, setStored] = useState<StoredDietPlan | null | undefined>(undefined);
-  const [selectedDay, setSelectedDay] = useState(weekdayIndex(todayISO()));
+  // The Plan tab links here with the day it was showing.
+  const { date: linked } = useLocalSearchParams<{ date?: string }>();
+  const [selectedDay, setSelectedDay] = useState(weekdayIndex(linked ?? todayISO()));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const week = currentWeek();

@@ -217,3 +217,44 @@ export function localDateISO(instant: Date, timeZone: string): string {
   if (!year || !month || !day) throw new Error('Could not format the local date.');
   return `${year}-${month}-${day}`;
 }
+
+const DAY_MS = 86_400_000;
+
+function utcMs(date: string): number {
+  return Date.parse(`${date}T00:00:00Z`);
+}
+
+/** Calendar maths works on YYYY-MM-DD strings, so a clock change can never shift a day. */
+export function addDays(date: string, days: number): string {
+  return new Date(utcMs(date) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** The first day of the month that is `months` away. */
+export function addMonths(date: string, months: number): string {
+  const first = new Date(utcMs(`${date.slice(0, 7)}-01`));
+  first.setUTCMonth(first.getUTCMonth() + months);
+  return first.toISOString().slice(0, 10);
+}
+
+export function daysBetween(from: string, to: string): number {
+  return Math.round((utcMs(to) - utcMs(from)) / DAY_MS);
+}
+
+/** Monday is 0 and Sunday is 6, the same numbering as a plan's `weekday`. */
+export function weekdayOf(date: string): number {
+  return (new Date(utcMs(date)).getUTCDay() + 6) % 7;
+}
+
+/** The Monday-to-Sunday week that holds this date. */
+export function weekOf(date: string): string[] {
+  const monday = addDays(date, -weekdayOf(date));
+  return Array.from({ length: 7 }, (_, index) => addDays(monday, index));
+}
+
+/** Every full week that touches this date's month. */
+export function monthWeeks(date: string): string[][] {
+  const month = date.slice(0, 7);
+  const weeks: string[][] = [];
+  for (let week = weekOf(`${month}-01`); week[0]!.slice(0, 7) <= month; week = weekOf(addDays(week[0]!, 7))) weeks.push(week);
+  return weeks;
+}

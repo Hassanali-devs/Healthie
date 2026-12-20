@@ -15,6 +15,7 @@ import type { GoalPath } from './goalPath';
 import type { CheckIn } from './insights';
 import type { MealType } from './nutrition';
 import { METRIC_PREFS, displayWeight, type UnitPrefs } from './units';
+import { runsLogged } from './schedule';
 
 export type CoachProposedAction = {
   id: string;
@@ -64,6 +65,8 @@ export type CoachContext = {
   message: string;
   completedSessionsThisWeek: number;
   plannedSessionsThisWeek: number;
+  /** Finished runs. They are not part of the planned session count. */
+  runsThisWeek?: number;
   mealsLoggedToday: number;
   latestCheckIn: CheckIn | null;
   conditionHints?: string[];
@@ -297,9 +300,11 @@ function todaySession(input: CoachContext): string {
 }
 
 function weekCount(input: CoachContext): string {
-  return input.plannedSessionsThisWeek > 0
-    ? `You’re at ${input.completedSessionsThisWeek} of ${input.plannedSessionsThisWeek} sessions this week.`
-    : 'You don’t have a training week set up yet.';
+  const sessions =
+    input.plannedSessionsThisWeek > 0
+      ? `You’re at ${input.completedSessionsThisWeek} of ${input.plannedSessionsThisWeek} sessions this week.`
+      : 'You don’t have a training week set up yet.';
+  return `${sessions}${runsLogged(input.runsThisWeek)}`;
 }
 
 /** The one thing worth doing next, and the button for it. */
@@ -699,6 +704,7 @@ export type WeeklyHealthReview = {
 export function weeklyHealthReview(input: {
   completedSessions: number;
   plannedSessions: number;
+  runs?: number;
   mealDaysLogged: number;
   daysInRange: number;
   conditionIds?: string[];
@@ -712,14 +718,15 @@ export function weeklyHealthReview(input: {
   const coverage = input.plannedSessions > 0 ? input.completedSessions / input.plannedSessions : null;
   const mealRatio = input.daysInRange > 0 ? input.mealDaysLogged / input.daysInRange : null;
   const bullets: string[] = [];
+  const runsBit = runsLogged(input.runs);
   if (coverage != null) {
     const pct = Math.round(coverage * 100);
     bullets.push(
       coverage < 0.7
-        ? `Training coverage ${pct}% (${input.completedSessions}/${input.plannedSessions}) — behind the plan.`
-        : `Training coverage ${pct}% (${input.completedSessions}/${input.plannedSessions}).`,
+        ? `Training coverage ${pct}% (${input.completedSessions}/${input.plannedSessions}) — behind the plan.${runsBit}`
+        : `Training coverage ${pct}% (${input.completedSessions}/${input.plannedSessions}).${runsBit}`,
     );
-  } else bullets.push('No planned sessions to score this week.');
+  } else bullets.push(`No planned sessions to score this week.${runsBit}`);
   if (mealRatio != null) {
     bullets.push(
       mealRatio < 0.4

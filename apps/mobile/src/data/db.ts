@@ -8,6 +8,7 @@ import {
   exerciseById,
   fuelFocusForJourneyWeek,
   journeyById,
+  journeyWeekOn,
   recipeById,
   scaleRecipe,
   type Equipment,
@@ -30,7 +31,8 @@ import {
 import * as SQLite from 'expo-sqlite';
 import { createId } from './auth';
 import type { CoachMessageMeta, CoachUndo } from './coachChat';
-import { currentWeek, readableWeekKeys } from './dates';
+import { currentWeek, readableWeekKeys, stampOn, todayISO } from './dates';
+import { ensurePlanChangesSchema, listPlanChanges, listPlannedRuns } from './planChanges';
 
 export type Account = { id: string; email: string; verified: boolean };
 export type Profile = {
@@ -548,6 +550,7 @@ export async function openDatabase(): Promise<Db> {
   await ensureCoachMessageColumns(db);
   await ensureSnapSchema(db);
   await ensureJourneySchema(db);
+  await ensurePlanChangesSchema(db);
   await ensureDietPlanSchema(db);
   await ensureHealthImportSchema(db);
   const { ensureRunSchema } = await import('../run/db');
@@ -645,7 +648,8 @@ async function ensureHealthImportSchema(db: Db): Promise<void> {
   `);
 }
 
-async function bumpGamification(db: Db, userId: string): Promise<void> {
+/** Recounts the streak and badges after something was logged. */
+export async function bumpGamification(db: Db, userId: string): Promise<void> {
   try {
     const { refreshGamification } = await import('../gamification');
     await refreshGamification(db, userId);
@@ -1257,7 +1261,7 @@ export async function regenDietPlanForJourneyWeek(
   });
   const rationale =
     options?.rationale?.trim() ||
-    `Diet plan regenerated for journey “${journey.title}” week ${weekNum}${fuelFocus ? ` — ${fuelFocus}` : ''}.`;
+    `Your meal plan now matches “${journey.title}”, week ${weekNum}${fuelFocus ? `: ${fuelFocus}` : ''}.`;
   return acceptDietPlan(db, userId, diet, rationale);
 }
 
@@ -1289,7 +1293,7 @@ export async function logDietSlotAsMeals(
     });
     ids.push(id);
   }
-  await refreshDietFollowUps(db, userId, input.localDate);
+  await refreshDietFollowUps(db, userId);
   return ids;
 }
 
@@ -1312,8 +1316,8 @@ export async function getCoachMemoryByKey(db: Db, userId: string, key: string): 
 }
 
 /** Clear sticky diet follow-ups once planned slots are matched; otherwise keep a firm nudge. */
-export async function refreshDietFollowUps(db: Db, userId: string, localDate: string): Promise<void> {
-  const adherence = await getDietPlanAdherence(db, userId, localDate);
+export async function refreshDietFollowUps(db: Db, userId: string): Promise<void> {
+  const adherence = await getDietPlanAdherence(db, userId, todayISO());
   if (adherence.plannedSlots > 0 && adherence.matchedSlots >= adherence.plannedSlots) {
     await deleteCoachMemoryByKey(db, userId, 'follow_up_diet_log');
   } else if (adherence.plannedSlots > 0 && adherence.matchedSlots < adherence.plannedSlots) {
@@ -1324,11 +1328,14 @@ export async function refreshDietFollowUps(db: Db, userId: string, localDate: st
       source: 'system',
     });
   }
-  const dietFollowUp =
-    adherence.plannedSlots > 0 && adherence.matchedSlots < adherence.plannedSlots;
+  void refreshNudges(db, userId);
+}
+
+/** Reminders follow the plan, so they are set again after anything that changes what is left to do. */
+export async function refreshNudges(db: Db, userId: string): Promise<void> {
   try {
     const { rescheduleNudgesFromPrefs } = await import('./notifications');
-    await rescheduleNudgesFromPrefs(db, userId, { dietFollowUp });
+    await rescheduleNudgesFromPrefs(db, userId);
   } catch {
     // Notifications are best-effort on web / missing permission.
   }
@@ -1509,14 +1516,13 @@ export async function abandonJourneyEnrollment(db: Db, userId: string, enrollmen
   );
 }
 
-/** Advance current_week from calendar time since started_at (never moves backward). */
+/** Advance current_week from the calendar since started_at (never moves backward) and end the journey after its last week. */
 export async function syncJourneyEnrollmentWeek(
   db: Db,
   userId: string,
   enrollmentId: string,
   durationWeeks: number,
 ): Promise<JourneyEnrollment | null> {
-  const { currentJourneyWeek } = await import('@flex/fitness-engine');
   const row = await db.getFirstAsync<{
     id: string;
     user_id: string;
@@ -1528,11 +1534,11 @@ export async function syncJourneyEnrollmentWeek(
   }>('SELECT id, user_id, journey_id, started_at, current_week, status, updated_at FROM journey_enrollments WHERE id = ? AND user_id = ?', enrollmentId, userId);
   if (!row || row.status !== 'active') return row ? mapJourneyEnrollment(row) : null;
 
-  const calendarWeek = currentJourneyWeek(row.started_at, durationWeeks);
+  const calendarWeek = journeyWeekOn(todayISO(new Date(row.started_at)), todayISO());
   if (calendarWeek <= row.current_week) return mapJourneyEnrollment(row);
 
   const updatedAt = nowIso();
-  if (calendarWeek >= durationWeeks && row.current_week >= durationWeeks) {
+  if (calendarWeek > durationWeeks) {
     await db.runAsync(
       `UPDATE journey_enrollments SET current_week = ?, status = 'completed', updated_at = ? WHERE id = ?`,
       durationWeeks,
@@ -1617,7 +1623,7 @@ export async function startSession(db: Db, userId: string, label: string, exerci
     userId,
     label,
     'active',
-    nowIso(),
+    stampOn(localDate),
     localDate,
   );
   for (let index = 0; index < exerciseIds.length; index += 1) {
@@ -1705,9 +1711,17 @@ export async function swapExercise(db: Db, sessionExerciseId: string, nextExerci
 }
 
 export async function finishSession(db: Db, sessionId: string): Promise<void> {
-  await db.runAsync(`UPDATE workout_sessions SET status = 'completed', finished_at = ?, rest_deadline = NULL WHERE id = ?`, nowIso(), sessionId);
-  const row = await db.getFirstAsync<{ user_id: string }>('SELECT user_id FROM workout_sessions WHERE id = ?', sessionId);
-  if (row?.user_id) await bumpGamification(db, row.user_id);
+  const row = await db.getFirstAsync<{ user_id: string; started_at: string; local_date: string }>('SELECT user_id, started_at, local_date FROM workout_sessions WHERE id = ?', sessionId);
+  if (!row) return;
+  // A workout written down for an earlier day also ends on that day. One that ran past midnight ends now.
+  const onItsDay = stampOn(row.local_date);
+  await db.runAsync(
+    `UPDATE workout_sessions SET status = 'completed', finished_at = ?, rest_deadline = NULL WHERE id = ?`,
+    onItsDay > row.started_at ? onItsDay : nowIso(),
+    sessionId,
+  );
+  await bumpGamification(db, row.user_id);
+  void refreshNudges(db, row.user_id);
 }
 
 export async function discardSession(db: Db, sessionId: string): Promise<void> {
@@ -1936,7 +1950,7 @@ export async function addMeal(
     input.plannedRecipeId ?? null,
   );
   await bumpGamification(db, userId);
-  await refreshDietFollowUps(db, userId, input.localDate);
+  await refreshDietFollowUps(db, userId);
   return id;
 }
 
@@ -2211,7 +2225,7 @@ export async function addMeasurement(db: Db, userId: string, localDate: string, 
     values.waistCm,
     values.chestCm,
     values.hipsCm,
-    nowIso(),
+    stampOn(localDate),
   );
   return id;
 }
@@ -2222,7 +2236,7 @@ export async function listMeasurements(db: Db, userId: string): Promise<{ id: st
 }
 
 export async function addPhoto(db: Db, userId: string, localUri: string, localDate: string): Promise<void> {
-  await db.runAsync('INSERT INTO progress_photos (id, user_id, local_uri, local_date, created_at) VALUES (?, ?, ?, ?, ?)', createId(), userId, localUri, localDate, nowIso());
+  await db.runAsync('INSERT INTO progress_photos (id, user_id, local_uri, local_date, created_at) VALUES (?, ?, ?, ?, ?)', createId(), userId, localUri, localDate, stampOn(localDate));
 }
 
 export async function listPhotos(db: Db, userId: string): Promise<{ id: string; localUri: string; localDate: string }[]> {
@@ -2245,7 +2259,7 @@ export async function saveCheckIn(db: Db, userId: string, input: { localDate: st
     input.soreness,
     input.stress,
     input.note,
-    nowIso(),
+    stampOn(input.localDate),
   );
   await bumpGamification(db, userId);
   return id;
@@ -2278,7 +2292,7 @@ export async function addGlucoseLog(
     input.mgDl,
     input.context,
     input.note ?? '',
-    input.loggedAt ?? nowIso(),
+    input.loggedAt ?? stampOn(input.localDate),
     input.localDate,
   );
   return id;
@@ -2322,7 +2336,7 @@ export async function addBpLog(
     input.diastolic,
     input.context,
     input.note ?? '',
-    input.loggedAt ?? nowIso(),
+    input.loggedAt ?? stampOn(input.localDate),
     input.localDate,
   );
   return id;
@@ -2367,7 +2381,7 @@ export async function addSleepLog(
     input.hours,
     input.quality,
     input.note ?? '',
-    input.loggedAt ?? nowIso(),
+    input.loggedAt ?? stampOn(input.localDate),
     input.localDate,
   );
   await bumpGamification(db, userId);
@@ -2410,7 +2424,7 @@ export async function addMedCheckIn(
     userId,
     input.status,
     input.note ?? '',
-    input.loggedAt ?? nowIso(),
+    input.loggedAt ?? stampOn(input.localDate),
     input.localDate,
   );
   return id;
@@ -2465,11 +2479,6 @@ export async function countGlucoseLogs(db: Db, userId: string, from: string, to:
 
 export async function countCheckIns(db: Db, userId: string, from: string, to: string): Promise<number> {
   const row = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM recovery_checkins WHERE user_id = ? AND local_date >= ? AND local_date <= ?', userId, from, to);
-  return row?.count ?? 0;
-}
-
-export async function countCompletedSessions(db: Db, userId: string, from: string, to: string): Promise<number> {
-  const row = await db.getFirstAsync<{ count: number }>(`SELECT COUNT(*) AS count FROM workout_sessions WHERE user_id = ? AND status = 'completed' AND local_date >= ? AND local_date <= ?`, userId, from, to);
   return row?.count ?? 0;
 }
 
@@ -3182,6 +3191,8 @@ export async function deleteAccount(db: Db, userId: string): Promise<void> {
     'grocery_checks',
     'snaps',
     'journey_enrollments',
+    'plan_changes',
+    'planned_runs',
   ];
   for (const table of tables) {
     await db.runAsync(`DELETE FROM ${table} WHERE user_id = ?`, userId);
@@ -3212,6 +3223,8 @@ export async function exportAccount(db: Db, userId: string): Promise<Record<stri
       'Local device export. Daily health aggregates may be included; raw HealthKit/Health Connect payloads are not uploaded to the coach API. Snap photos and coach voice recordings stay on device; the chat includes what each voice note said.',
     profile,
     plan,
+    planChanges: await listPlanChanges(db, userId),
+    plannedRuns: await listPlannedRuns(db, userId),
     dietPlan,
     meals,
     weights,

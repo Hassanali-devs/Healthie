@@ -1,8 +1,12 @@
 import {
   journeyById,
+  nextTrainingDay,
   phaseForWeek,
   programById,
   sessionForJourneyWeek,
+  type TrainingCalendar,
+  type TransformationJourney,
+  type WorkoutProgram,
 } from '@flex/fitness-engine';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
@@ -16,9 +20,10 @@ import {
   syncJourneyEnrollmentWeek,
   type JourneyEnrollment,
 } from '@/src/data/db';
-import { todayISO, weekdayIndex } from '@/src/data/dates';
+import { todayISO } from '@/src/data/dates';
 import { markProgramCompleted } from '@/src/gamification';
 import { useApp } from '@/src/state/app';
+import { changePlan, refreshTraining, useTraining } from '@/src/state/training';
 import { HeroCard } from '@/src/ui/HeroCard';
 import { Button, Icon, Note, Screen, Section, StackHeader, Title } from '@/src/ui/kit';
 import { StaggerItem } from '@/src/ui/motion';
@@ -27,12 +32,20 @@ import { useResponsive } from '@/src/ui/responsive';
 import { useTheme } from '@/src/ui/theme';
 import { startWorkout } from '@/src/ui/workout';
 
+/** The journey's next workout on the plan. Before it is joined, the first one of the week as a preview. */
+function nextProgram(journey: TransformationJourney, week: number, calendar: TrainingCalendar | null): WorkoutProgram | undefined {
+  const next = calendar ? nextTrainingDay(calendar)?.journey : null;
+  const programId = next?.id === journey.id ? next.programId : sessionForJourneyWeek(journey, week)?.programId;
+  return programId ? programById(programId) : undefined;
+}
+
 export default function JourneyDetail() {
   const theme = useTheme();
   const { dual } = useResponsive();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, account, profile } = useApp();
   const journey = id ? journeyById(id) : undefined;
+  const calendar = useTraining((state) => state.calendar);
   const [enrollment, setEnrollment] = useState<JourneyEnrollment | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -50,6 +63,7 @@ export default function JourneyDetail() {
       if (row.status === 'active') {
         const synced = await syncJourneyEnrollmentWeek(db, account.id, row.id, journey.durationWeeks);
         setEnrollment(synced ?? row);
+        await refreshTraining(db, account.id);
         return;
       }
       setEnrollment(row.status === 'completed' ? row : null);
@@ -64,11 +78,7 @@ export default function JourneyDetail() {
 
   const week = enrollment?.status === 'active' ? enrollment.currentWeek : 1;
   const phase = useMemo(() => (journey ? phaseForWeek(journey, week) : undefined), [journey, week]);
-  const todaySession = useMemo(() => {
-    if (!journey) return undefined;
-    return sessionForJourneyWeek(journey, week, weekdayIndex(todayISO()));
-  }, [journey, week]);
-  const todayProgram = todaySession ? programById(todaySession.programId) : undefined;
+  const todayProgram = journey ? nextProgram(journey, week, calendar) : undefined;
   const isActive = enrollment?.status === 'active';
   const isCompleted = enrollment?.status === 'completed';
 
@@ -76,22 +86,25 @@ export default function JourneyDetail() {
     if (!db || !account || !journey || busy) return;
     setBusy(true);
     try {
-      let activeEnrollment = enrollment?.status === 'active' ? enrollment : null;
-      if (!activeEnrollment) {
-        activeEnrollment = await enrollInJourney(db, account.id, journey.id);
-        setEnrollment(activeEnrollment);
-        await regenDietPlanForJourneyWeek(db, account.id, {
-          week: activeEnrollment.currentWeek,
-          journeyId: journey.id,
-          rationale: `Meals to go with “${journey.title}”.`,
+      if (enrollment?.status !== 'active') {
+        const joined = await enrollInJourney(db, account.id, journey.id);
+        // The week on the Plan tab shows what changed. A workout starts from there.
+        await changePlan(db, account.id, profile, async () => {
+          await regenDietPlanForJourneyWeek(db, account.id, {
+            week: joined.currentWeek,
+            journeyId: journey.id,
+            rationale: `Your meal plan now matches “${journey.title}”.`,
+          });
         });
+        router.dismissTo('/(tabs)/train');
+        return;
       }
 
-      const pick = sessionForJourneyWeek(journey, activeEnrollment.currentWeek, weekdayIndex(todayISO()));
-      const program = pick ? programById(pick.programId) : undefined;
+      await refreshTraining(db, account.id);
+      const program = nextProgram(journey, enrollment.currentWeek, useTraining.getState().calendar);
       if (!program || program.exerciseIds.length === 0) return;
 
-      const label = `${journey.title} · W${activeEnrollment.currentWeek} · ${program.title}`;
+      const label = `${journey.title} · W${enrollment.currentWeek} · ${program.title}`;
       await startWorkout(db, account.id, { label, exerciseIds: program.exerciseIds, localDate: todayISO() });
     } finally {
       setBusy(false);
@@ -105,6 +118,7 @@ export default function JourneyDetail() {
       const weekKey = `${journey.id}:w${enrollment.currentWeek}`;
       const updated = await advanceJourneyWeek(db, account.id, enrollment.id, journey.durationWeeks);
       setEnrollment(updated);
+      await refreshTraining(db, account.id);
       void markProgramCompleted(db, account.id, weekKey);
       if (updated?.status === 'completed') {
         void markProgramCompleted(db, account.id, `journey:${journey.id}`);
@@ -115,7 +129,7 @@ export default function JourneyDetail() {
   }
 
   function confirmLeave() {
-    Alert.alert('Leave this journey?', 'Your finished workouts stay in your history. Joining again starts at week 1.', [
+    Alert.alert('Leave this program?', 'Your finished workouts stay in your history. Joining again starts at week 1.', [
       { text: 'Stay', style: 'cancel' },
       { text: 'Leave', style: 'destructive', onPress: () => void leaveJourney() },
     ]);
@@ -125,7 +139,7 @@ export default function JourneyDetail() {
     if (!db || !account || !enrollment || enrollment.status !== 'active' || busy) return;
     setBusy(true);
     try {
-      await abandonJourneyEnrollment(db, account.id, enrollment.id);
+      await changePlan(db, account.id, profile, () => abandonJourneyEnrollment(db, account.id, enrollment.id));
       setEnrollment(null);
     } finally {
       setBusy(false);
@@ -135,18 +149,18 @@ export default function JourneyDetail() {
   if (!journey) {
     return (
       <Screen>
-        <StackHeader title="Journey" />
-        <Title>That journey was not found.</Title>
+        <StackHeader title="Program" />
+        <Title>That program was not found.</Title>
         <Button label="Browse programs" onPress={() => router.replace('/(tabs)/train')} />
       </Screen>
     );
   }
 
   const footerLabel = isCompleted
-    ? 'Journey complete'
+    ? 'Start again'
     : isActive
       ? `Continue week ${enrollment.currentWeek}`
-      : 'Start journey';
+      : 'Start program';
 
   return (
     <Screen
@@ -155,18 +169,18 @@ export default function JourneyDetail() {
           <Button
             label={busy ? 'Working…' : footerLabel}
             onPress={startOrContinue}
-            disabled={busy || isCompleted || !todayProgram?.exerciseIds.length}
+            disabled={busy || !todayProgram?.exerciseIds.length}
           />
           {isActive && enrollment.currentWeek < journey.durationWeeks ? (
             <Button label="Mark week complete" variant="soft" onPress={nextWeek} disabled={busy} />
           ) : null}
           {isActive ? (
-            <Button label="Leave journey" variant="light" onPress={confirmLeave} disabled={busy} />
+            <Button label="Leave program" variant="light" onPress={confirmLeave} disabled={busy} />
           ) : null}
         </View>
       }
     >
-      <StackHeader title="Journey" />
+      <StackHeader title="Program" />
 
       <StaggerItem index={0}>
         <HeroCard
@@ -182,14 +196,14 @@ export default function JourneyDetail() {
         <MetricTile
           accent
           icon={<Icon name="bolt" color={theme.onPrimary} />}
-          value={`${journey.durationWeeks}w`}
-          label="Duration"
+          value={`${journey.durationWeeks} weeks`}
+          label="How long"
           dual={dual}
         />
         <MetricTile
           icon={<Icon name="clock" color={theme.ink} />}
-          value={`${journey.minutesPerSession}m`}
-          label="Per session"
+          value={`${journey.minutesPerSession} min`}
+          label="Each workout"
           dual={dual}
         />
       </View>
@@ -200,7 +214,7 @@ export default function JourneyDetail() {
 
       <StaggerItem index={3}>
         <View style={{ backgroundColor: theme.card, borderRadius: 24, padding: 16, marginBottom: 14, width: '100%' }}>
-          <Text style={{ color: theme.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.4 }}>OUTCOME FOCUS</Text>
+          <Text style={{ color: theme.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.4 }}>WHAT YOU GET</Text>
           <Text style={{ color: theme.ink, fontSize: 16, fontWeight: '700', marginTop: 6 }}>{journey.outcomeFocus}</Text>
           {isActive ? (
             <Text style={{ color: theme.muted, marginTop: 8, fontSize: 13 }}>
@@ -211,7 +225,7 @@ export default function JourneyDetail() {
         </View>
       </StaggerItem>
 
-      <Section title="Includes" />
+      <Section title="What’s inside" />
       <StaggerItem index={4}>
         <View style={{ gap: 8, marginBottom: 16, width: '100%' }}>
           {journey.includes.map((item) => (
@@ -225,7 +239,7 @@ export default function JourneyDetail() {
 
       {todayProgram ? (
         <>
-          <Section title={isActive ? `This week’s session` : 'Week 1 session preview'} />
+          <Section title={isActive ? 'Next workout' : 'Your first workout'} />
           <StaggerItem index={5}>
             <View style={{ backgroundColor: theme.card, borderRadius: 24, padding: 16, marginBottom: 14, width: '100%' }}>
               <Text style={{ color: theme.ink, fontWeight: '800', fontSize: 16 }}>{todayProgram.title}</Text>
@@ -234,12 +248,12 @@ export default function JourneyDetail() {
               </Text>
               {phase?.fuelFocus ? (
                 <Text style={{ color: theme.ink, marginTop: 10, fontSize: 13, lineHeight: 19 }}>
-                  Fuel · {phase.fuelFocus}
+                  Food: {phase.fuelFocus}
                 </Text>
               ) : null}
               <View style={{ marginTop: 12 }}>
                 <Button
-                  label="Open workout detail"
+                  label="See this workout"
                   variant="light"
                   onPress={() => router.push(`/workout/program/${todayProgram.id}`)}
                 />
@@ -249,7 +263,7 @@ export default function JourneyDetail() {
         </>
       ) : null}
 
-      <Section title="Phases" />
+      <Section title="Week by week" />
       {journey.phases.map((item, index) => {
         const activePhase = isActive && week >= item.weekStart && week <= item.weekEnd;
         return (
@@ -301,7 +315,7 @@ export default function JourneyDetail() {
                     lineHeight: 18,
                   }}
                 >
-                  Fuel: {item.fuelFocus}
+                  Food: {item.fuelFocus}
                 </Text>
               ) : null}
             </View>
@@ -318,16 +332,16 @@ export default function JourneyDetail() {
       </View>
 
       <Note
-        title="Lifestyle coaching only"
+        title="Good to know"
         body={
           journey.safetyNote ??
-          'Journeys shape training and fuel habits. They do not diagnose, treat, or replace your clinician.'
+          'This is fitness coaching. It does not replace your doctor.'
         }
       />
 
       {profile?.conditionIds?.length ? (
         <Text style={{ color: theme.muted, fontSize: 12, marginTop: 8, marginBottom: 24 }}>
-          Matched to your profile when conditions or goals overlap — always optional to follow.
+          Suggested from your goal and health details. Following it is up to you.
         </Text>
       ) : (
         <View style={{ height: 16 }} />

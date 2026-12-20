@@ -4,6 +4,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { FoodRow } from '@/src/data/db';
 import { searchFoodsMerged } from '@/src/data/foodSearchClient';
 import { useApp } from '@/src/state/app';
+import { useLogDate } from '@/src/state/useLogDate';
 import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { Stage, StageCTA, StageLink, leaveStage } from '@/src/ui/cinematic';
 import { FoodThumb } from '@/src/ui/food/FoodThumb';
@@ -15,6 +16,8 @@ export default function FoodSearch() {
   const theme = useTheme();
   const { db, account, profile } = useApp();
   const massUnit = unitsOf(profile).massUnit;
+  const { past, dated } = useLogDate();
+  const params = past ? { date: past } : {};
   const [query, setQuery] = useState('');
   const [foods, setFoods] = useState<FoodRow[]>([]);
   const [notice, setNotice] = useState('');
@@ -38,14 +41,15 @@ export default function FoodSearch() {
       active={0}
       copy={{
         key: `search-${query.trim() || 'idle'}`,
-        eyebrow: 'Add food',
+        eyebrow: dated('Add food'),
         title: query.trim() ? `Results for *${query.trim()}*` : 'Find a *food*',
       }}
       onBack={leaveStage}
       footer={
         <>
-          <StageCTA id="snap" label="Open Snap instead" tone="skip" onPress={() => router.push('/snap')} />
-          <StageLink label="Create a custom food" onPress={() => router.push('/nutrition/custom-food')} />
+          {/* Snap saves to today. */}
+          {past ? null : <StageCTA id="snap" label="Open Snap instead" tone="skip" onPress={() => router.push('/snap')} />}
+          <StageLink label="Create a custom food" onPress={() => router.push({ pathname: '/nutrition/custom-food', params })} />
         </>
       }
     >
@@ -72,7 +76,7 @@ export default function FoodSearch() {
           <StaggerItem key={food.id} index={index}>
             <PressScale
               accessibilityRole="button"
-              onPress={() => router.push(`/nutrition/food/${food.id}`)}
+              onPress={() => router.push({ pathname: '/nutrition/food/[id]', params: { id: food.id, ...params } })}
               style={styles.row}
             >
               <FoodThumb name={food.name} />

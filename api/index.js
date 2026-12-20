@@ -83081,6 +83081,7 @@ var coachRequestSchema = external_exports.object({
   message: external_exports.string().min(1).max(2e3),
   completedSessionsThisWeek: external_exports.number().int().nonnegative(),
   plannedSessionsThisWeek: external_exports.number().int().nonnegative(),
+  runsThisWeek: external_exports.number().int().nonnegative().optional(),
   mealsLoggedToday: external_exports.number().int().nonnegative(),
   latestCheckIn: external_exports.object({
     energy: external_exports.number().int().min(1).max(5),
@@ -83606,6 +83607,7 @@ function scaleRecipe(recipe, servings, foods = FOODS) {
 }
 
 // ../../packages/fitness-engine/src/dietPlan.ts
+var TRAINING_DAY_FUEL = 1.06;
 var WEEKDAY_LABELS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 var DEFAULT_SLOTS = ["Breakfast", "Lunch", "Dinner"];
 var WITH_SNACK = ["Breakfast", "Lunch", "Dinner", "Snack"];
@@ -83660,7 +83662,7 @@ function pickRecipe(pool, mealType, prefer, trainingDay, used, offset) {
 }
 function dayKcalTarget(baseKcal, trainingDay) {
   if (baseKcal == null || baseKcal <= 0) return null;
-  const adjusted = trainingDay ? roundTo(baseKcal * 1.06, 0) : baseKcal;
+  const adjusted = trainingDay ? roundTo(baseKcal * TRAINING_DAY_FUEL, 0) : baseKcal;
   return Math.min(4500, Math.max(1200, adjusted));
 }
 function scaleToDayTarget(slots, dayTarget, proteinTarget) {
@@ -83747,7 +83749,7 @@ function buildWeeklyDietPlan(input) {
   }
   const rationaleParts = [
     "Weekly diet plan from your targets, allergens, and training week.",
-    input.fuelFocus ? `Journey fuel focus: ${input.fuelFocus}.` : null,
+    input.fuelFocus ? `Food focus in your program: ${input.fuelFocus}.` : null,
     input.hideCalories || input.goal === "consistency" ? "Habit structure without calorie pressure." : input.targetKcal ? `Days aim near ${input.targetKcal} kcal (training days slightly higher).` : null
   ].filter(Boolean);
   return {
@@ -83941,8 +83943,8 @@ var ids = (...list2) => list2.filter((id) => exerciseById(id));
 var PROGRAMS = [
   {
     id: "full-body-ignite",
-    title: "Full Body Ignite",
-    subtitle: "Balanced push, pull, and squat in one session",
+    title: "Full Body Workout",
+    subtitle: "Works your whole body in one go",
     category: "full-body",
     level: "Beginner",
     intensity: "Moderate",
@@ -83950,7 +83952,7 @@ var PROGRAMS = [
     estimatedKcal: 280,
     equipment: ["Dumbbells", "Bodyweight"],
     tags: ["Full Body", "Beginner"],
-    focus: "Total body strength",
+    focus: "Whole body strength",
     seriesCount: 5,
     exerciseIds: ids("goblet-squat", "dumbbell-press", "one-arm-row", "dumbbell-rdl", "plank", "lateral-raise"),
     featured: true,
@@ -83959,7 +83961,7 @@ var PROGRAMS = [
   {
     id: "full-body-stretch",
     title: "Full Body Stretch",
-    subtitle: "Mobility flow to open hips, spine, and shoulders",
+    subtitle: "Loosen your hips, back and shoulders",
     category: "mobility",
     level: "Beginner",
     intensity: "Easy",
@@ -83967,7 +83969,7 @@ var PROGRAMS = [
     estimatedKcal: 90,
     equipment: ["Bodyweight"],
     tags: ["Mobility", "Recovery"],
-    focus: "Flexibility & recovery",
+    focus: "Stretching",
     seriesCount: 5,
     exerciseIds: ids("bird-dog", "dead-bug", "glute-bridge", "plank", "side-plank"),
     featured: true,
@@ -83975,8 +83977,8 @@ var PROGRAMS = [
   },
   {
     id: "morning-activation",
-    title: "Morning Activation",
-    subtitle: "Wake up the body before work or training",
+    title: "Morning Warm-Up",
+    subtitle: "Wake your body up before work or training",
     category: "beginner",
     level: "Beginner",
     intensity: "Easy",
@@ -83984,15 +83986,15 @@ var PROGRAMS = [
     estimatedKcal: 70,
     equipment: ["Bodyweight"],
     tags: ["Beginner", "Home"],
-    focus: "Light activation",
+    focus: "Gentle start",
     seriesCount: 4,
     exerciseIds: ids("bodyweight-squat", "incline-push-up", "glute-bridge", "bird-dog"),
     photoKey: "stretch"
   },
   {
     id: "home-zero-equipment",
-    title: "Zero Equipment Burn",
-    subtitle: "Apartment-friendly circuit, no gear required",
+    title: "No Equipment Workout",
+    subtitle: "A home workout with nothing to buy",
     category: "home",
     level: "Beginner",
     intensity: "Moderate",
@@ -84000,7 +84002,7 @@ var PROGRAMS = [
     estimatedKcal: 210,
     equipment: ["Bodyweight"],
     tags: ["Home", "Full Body"],
-    focus: "Conditioning at home",
+    focus: "Fitness at home",
     seriesCount: 6,
     exerciseIds: ids("bodyweight-squat", "push-up", "walking-lunge", "plank", "glute-bridge", "calf-raise", "jumping-jack"),
     featured: true,
@@ -84008,8 +84010,8 @@ var PROGRAMS = [
   },
   {
     id: "upper-sculpt",
-    title: "Upper Body Sculpt",
-    subtitle: "Chest, back, and shoulders with dumbbells",
+    title: "Upper Body Workout",
+    subtitle: "Chest, back and shoulders with dumbbells",
     category: "upper",
     level: "Intermediate",
     intensity: "Intense",
@@ -84017,7 +84019,7 @@ var PROGRAMS = [
     estimatedKcal: 320,
     equipment: ["Dumbbells"],
     tags: ["Upper", "Strength"],
-    focus: "Upper strength",
+    focus: "Upper body strength",
     seriesCount: 6,
     exerciseIds: ids("dumbbell-press", "one-arm-row", "dumbbell-shoulder-press", "band-pull-apart", "bicep-curl", "tricep-extension"),
     featured: true,
@@ -84025,8 +84027,8 @@ var PROGRAMS = [
   },
   {
     id: "push-day-classic",
-    title: "Push Day Classic",
-    subtitle: "Press patterns for chest and shoulders",
+    title: "Push Day",
+    subtitle: "Chest, shoulders and triceps",
     category: "upper",
     level: "Intermediate",
     intensity: "Intense",
@@ -84034,15 +84036,15 @@ var PROGRAMS = [
     estimatedKcal: 360,
     equipment: ["Barbell", "Dumbbells"],
     tags: ["Upper", "Push"],
-    focus: "Push strength",
+    focus: "Chest and shoulders",
     seriesCount: 5,
     exerciseIds: ids("barbell-bench", "dumbbell-press", "dumbbell-shoulder-press", "chest-fly", "tricep-extension"),
     photoKey: "press"
   },
   {
     id: "pull-day-thickness",
-    title: "Pull Day Thickness",
-    subtitle: "Rows and pulls for a stronger back",
+    title: "Pull Day",
+    subtitle: "Back and biceps",
     category: "upper",
     level: "Intermediate",
     intensity: "Intense",
@@ -84050,7 +84052,7 @@ var PROGRAMS = [
     estimatedKcal: 340,
     equipment: ["Dumbbells", "Machines", "Bands"],
     tags: ["Upper", "Pull"],
-    focus: "Back & posture",
+    focus: "Back and posture",
     seriesCount: 6,
     exerciseIds: ids("one-arm-row", "lat-pulldown", "seated-row", "band-row", "face-pull", "bicep-curl"),
     photoKey: "row"
@@ -84058,7 +84060,7 @@ var PROGRAMS = [
   {
     id: "side-lunge-stretch",
     title: "Side Lunge Stretch",
-    subtitle: "Hip openers and controlled lower-body mobility",
+    subtitle: "Open your hips and inner thighs",
     category: "lower",
     level: "Beginner",
     intensity: "Easy",
@@ -84066,15 +84068,15 @@ var PROGRAMS = [
     estimatedKcal: 110,
     equipment: ["Bodyweight"],
     tags: ["Lower", "Mobility"],
-    focus: "Hips & adductors",
+    focus: "Hips and inner thighs",
     seriesCount: 4,
     exerciseIds: ids("walking-lunge", "bodyweight-squat", "glute-bridge", "calf-raise"),
     photoKey: "squat"
   },
   {
     id: "lower-power",
-    title: "Lower Body Power",
-    subtitle: "Quads, glutes, and hamstrings under load",
+    title: "Lower Body Workout",
+    subtitle: "Thighs, glutes and hamstrings with weights",
     category: "lower",
     level: "Intermediate",
     intensity: "Intense",
@@ -84090,8 +84092,8 @@ var PROGRAMS = [
   },
   {
     id: "glute-focus",
-    title: "Glute Builder",
-    subtitle: "Posterior chain emphasis for hips and glutes",
+    title: "Glutes Workout",
+    subtitle: "Stronger hips and glutes",
     category: "lower",
     level: "Beginner",
     intensity: "Moderate",
@@ -84099,15 +84101,15 @@ var PROGRAMS = [
     estimatedKcal: 240,
     equipment: ["Dumbbells", "Bodyweight"],
     tags: ["Lower", "Glutes"],
-    focus: "Glutes & hips",
+    focus: "Glutes and hips",
     seriesCount: 6,
     exerciseIds: ids("glute-bridge", "hip-thrust", "dumbbell-rdl", "split-squat", "walking-lunge", "bodyweight-squat"),
     photoKey: "squat"
   },
   {
     id: "leg-day-machine",
-    title: "Machine Leg Day",
-    subtitle: "Guided lower-body work with machines",
+    title: "Leg Day on Machines",
+    subtitle: "Easy-to-follow leg training on gym machines",
     category: "lower",
     level: "Beginner",
     intensity: "Moderate",
@@ -84115,15 +84117,15 @@ var PROGRAMS = [
     estimatedKcal: 300,
     equipment: ["Machines"],
     tags: ["Lower", "Gym"],
-    focus: "Quads & posterior",
+    focus: "Legs",
     seriesCount: 4,
     exerciseIds: ids("leg-press", "dumbbell-rdl", "calf-raise", "glute-bridge"),
     photoKey: "squat"
   },
   {
     id: "core-armor",
-    title: "Core Armor",
-    subtitle: "Anti-rotation and deep core control",
+    title: "Core Strength",
+    subtitle: "A stronger stomach and lower back",
     category: "core",
     level: "Beginner",
     intensity: "Moderate",
@@ -84131,15 +84133,15 @@ var PROGRAMS = [
     estimatedKcal: 140,
     equipment: ["Bodyweight"],
     tags: ["Core"],
-    focus: "Core stability",
+    focus: "Core",
     seriesCount: 4,
     exerciseIds: ids("plank", "side-plank", "dead-bug", "bird-dog", "glute-bridge"),
     photoKey: "stretch"
   },
   {
     id: "abs-express",
-    title: "Abs Express",
-    subtitle: "Short core finisher after any lift",
+    title: "Quick Abs",
+    subtitle: "A short abs workout for the end of any session",
     category: "core",
     level: "Intermediate",
     intensity: "Intense",
@@ -84147,15 +84149,15 @@ var PROGRAMS = [
     estimatedKcal: 95,
     equipment: ["Bodyweight"],
     tags: ["Core", "Finisher"],
-    focus: "Core endurance",
+    focus: "Abs",
     seriesCount: 4,
     exerciseIds: ids("plank", "side-plank", "dead-bug", "mountain-climber"),
     photoKey: "stretch"
   },
   {
     id: "hiit-metcon-20",
-    title: "MetCon 20",
-    subtitle: "Twenty-minute metabolic conditioning blast",
+    title: "20-Minute HIIT",
+    subtitle: "Fast and sweaty, done in 20 minutes",
     category: "hiit",
     level: "Intermediate",
     intensity: "Intense",
@@ -84163,7 +84165,7 @@ var PROGRAMS = [
     estimatedKcal: 260,
     equipment: ["Bodyweight", "Dumbbells"],
     tags: ["HIIT", "Conditioning"],
-    focus: "Work capacity",
+    focus: "Stamina",
     seriesCount: 7,
     exerciseIds: ids("jumping-jack", "bodyweight-squat", "push-up", "walking-lunge", "farmer-carry", "mountain-climber", "plank"),
     featured: true,
@@ -84171,8 +84173,8 @@ var PROGRAMS = [
   },
   {
     id: "hiit-tabata-burn",
-    title: "Tabata Burn",
-    subtitle: "Short intervals, high effort, quick finish",
+    title: "Tabata",
+    subtitle: "Short bursts of hard work, short rests",
     category: "hiit",
     level: "Advanced",
     intensity: "Intense",
@@ -84180,15 +84182,15 @@ var PROGRAMS = [
     estimatedKcal: 220,
     equipment: ["Bodyweight"],
     tags: ["HIIT"],
-    focus: "Interval conditioning",
+    focus: "Stamina",
     seriesCount: 6,
     exerciseIds: ids("jumping-jack", "bodyweight-squat", "push-up", "walking-lunge", "mountain-climber", "plank"),
     photoKey: "run"
   },
   {
     id: "strength-foundation",
-    title: "Strength Foundation",
-    subtitle: "Compound lifts with controlled volume",
+    title: "Strength Basics",
+    subtitle: "The main lifts at a steady pace",
     category: "strength",
     level: "Intermediate",
     intensity: "Intense",
@@ -84196,7 +84198,7 @@ var PROGRAMS = [
     estimatedKcal: 400,
     equipment: ["Barbell", "Dumbbells"],
     tags: ["Strength"],
-    focus: "Compound strength",
+    focus: "Strength",
     seriesCount: 5,
     exerciseIds: ids("barbell-squat", "barbell-bench", "one-arm-row", "dumbbell-rdl", "dumbbell-shoulder-press"),
     featured: true,
@@ -84205,7 +84207,7 @@ var PROGRAMS = [
   {
     id: "barbell-basics",
     title: "Barbell Basics",
-    subtitle: "Learn the big three with solid technique cues",
+    subtitle: "Learn the squat, bench and deadlift safely",
     category: "strength",
     level: "Beginner",
     intensity: "Moderate",
@@ -84213,15 +84215,15 @@ var PROGRAMS = [
     estimatedKcal: 330,
     equipment: ["Barbell"],
     tags: ["Strength", "Beginner"],
-    focus: "Barbell skill",
+    focus: "Learning the lifts",
     seriesCount: 3,
     exerciseIds: ids("barbell-squat", "barbell-bench", "dumbbell-rdl"),
     photoKey: "strength"
   },
   {
     id: "dumbbell-only-hypertrophy",
-    title: "Dumbbell Hypertrophy",
-    subtitle: "Muscle-focused pump with dumbbells only",
+    title: "Dumbbell Muscle Builder",
+    subtitle: "Build muscle with only dumbbells",
     category: "strength",
     level: "Intermediate",
     intensity: "Intense",
@@ -84229,15 +84231,15 @@ var PROGRAMS = [
     estimatedKcal: 370,
     equipment: ["Dumbbells"],
     tags: ["Strength", "Upper"],
-    focus: "Hypertrophy",
+    focus: "Building muscle",
     seriesCount: 6,
     exerciseIds: ids("goblet-squat", "dumbbell-press", "one-arm-row", "split-squat", "dumbbell-shoulder-press", "dumbbell-rdl"),
     photoKey: "press"
   },
   {
     id: "desk-reset",
-    title: "Desk Worker Reset",
-    subtitle: "Undo sitting with posture and hip openers",
+    title: "Office Desk Stretch",
+    subtitle: "For stiff backs and hips after sitting all day",
     category: "mobility",
     level: "Beginner",
     intensity: "Easy",
@@ -84245,15 +84247,15 @@ var PROGRAMS = [
     estimatedKcal: 80,
     equipment: ["Bodyweight", "Bands"],
     tags: ["Mobility", "Recovery"],
-    focus: "Posture reset",
+    focus: "Posture",
     seriesCount: 4,
     exerciseIds: ids("band-pull-apart", "bird-dog", "dead-bug", "glute-bridge"),
     photoKey: "stretch"
   },
   {
     id: "recovery-flow",
-    title: "Active Recovery Flow",
-    subtitle: "Light movement on rest days",
+    title: "Easy Recovery",
+    subtitle: "Light movement for rest days",
     category: "mobility",
     level: "Beginner",
     intensity: "Easy",
@@ -84268,8 +84270,8 @@ var PROGRAMS = [
   },
   {
     id: "cardio-engine",
-    title: "Cardio Engine",
-    subtitle: "Steady effort with carries and bodyweight circuits",
+    title: "Cardio Workout",
+    subtitle: "Steady effort to build your stamina",
     category: "cardio",
     level: "Intermediate",
     intensity: "Moderate",
@@ -84277,15 +84279,15 @@ var PROGRAMS = [
     estimatedKcal: 290,
     equipment: ["Dumbbells", "Bodyweight"],
     tags: ["Cardio"],
-    focus: "Aerobic capacity",
+    focus: "Stamina",
     seriesCount: 5,
     exerciseIds: ids("farmer-carry", "step-up", "walking-lunge", "bodyweight-squat", "plank"),
     photoKey: "run"
   },
   {
     id: "lunch-break-sweat",
-    title: "Lunch Break Sweat",
-    subtitle: "Fit a quality session into a short break",
+    title: "Lunch Break Workout",
+    subtitle: "A full workout that fits a short break",
     category: "hiit",
     level: "Beginner",
     intensity: "Moderate",
@@ -84293,7 +84295,7 @@ var PROGRAMS = [
     estimatedKcal: 170,
     equipment: ["Bodyweight"],
     tags: ["HIIT", "Home"],
-    focus: "Quick sweat",
+    focus: "Quick workout",
     seriesCount: 4,
     exerciseIds: ids("bodyweight-squat", "incline-push-up", "walking-lunge", "plank"),
     photoKey: "run"
@@ -84301,7 +84303,7 @@ var PROGRAMS = [
   {
     id: "beginner-full-body-a",
     title: "Beginner Full Body A",
-    subtitle: "Week 1 starter session \u2014 keep form first",
+    subtitle: "Your first workout, slow and simple",
     category: "beginner",
     level: "Beginner",
     intensity: "Easy",
@@ -84309,7 +84311,7 @@ var PROGRAMS = [
     estimatedKcal: 200,
     equipment: ["Bodyweight", "Dumbbells"],
     tags: ["Beginner", "Full Body"],
-    focus: "Foundations",
+    focus: "The basics",
     seriesCount: 5,
     exerciseIds: ids("goblet-squat", "incline-push-up", "band-row", "glute-bridge", "plank"),
     featured: true,
@@ -84318,7 +84320,7 @@ var PROGRAMS = [
   {
     id: "beginner-full-body-b",
     title: "Beginner Full Body B",
-    subtitle: "Week 1 alternate \u2014 different patterns",
+    subtitle: "Your second workout, with new moves",
     category: "beginner",
     level: "Beginner",
     intensity: "Easy",
@@ -84326,15 +84328,15 @@ var PROGRAMS = [
     estimatedKcal: 200,
     equipment: ["Bodyweight", "Dumbbells"],
     tags: ["Beginner", "Full Body"],
-    focus: "Foundations",
+    focus: "The basics",
     seriesCount: 5,
     exerciseIds: ids("bodyweight-squat", "dumbbell-press", "one-arm-row", "dead-bug", "calf-raise"),
     photoKey: "press"
   },
   {
     id: "athlete-conditioning",
-    title: "Athlete Conditioning",
-    subtitle: "Mixed strength and carry work for field sports",
+    title: "Sports Fitness",
+    subtitle: "Strength and stamina for cricket, football and more",
     category: "hiit",
     level: "Advanced",
     intensity: "Intense",
@@ -84342,15 +84344,15 @@ var PROGRAMS = [
     estimatedKcal: 350,
     equipment: ["Dumbbells", "Bodyweight"],
     tags: ["HIIT", "Strength"],
-    focus: "Athletic conditioning",
+    focus: "Sports fitness",
     seriesCount: 6,
     exerciseIds: ids("split-squat", "farmer-carry", "push-up", "one-arm-row", "step-up", "plank"),
     photoKey: "run"
   },
   {
     id: "shoulder-stability",
-    title: "Shoulder Stability",
-    subtitle: "Healthy shoulders with controlled pressing and pulls",
+    title: "Shoulder Workout",
+    subtitle: "Strong, healthy shoulders",
     category: "upper",
     level: "Beginner",
     intensity: "Easy",
@@ -84358,15 +84360,15 @@ var PROGRAMS = [
     estimatedKcal: 150,
     equipment: ["Bands", "Dumbbells"],
     tags: ["Upper", "Mobility"],
-    focus: "Shoulder health",
+    focus: "Shoulders",
     seriesCount: 4,
     exerciseIds: ids("band-pull-apart", "dumbbell-shoulder-press", "band-row", "plank"),
     photoKey: "row"
   },
   {
     id: "posterior-chain",
-    title: "Posterior Chain Focus",
-    subtitle: "Hamstrings, glutes, and back in one block",
+    title: "Back, Glutes & Hamstrings",
+    subtitle: "Strengthen the whole back of your body",
     category: "lower",
     level: "Intermediate",
     intensity: "Intense",
@@ -84374,15 +84376,15 @@ var PROGRAMS = [
     estimatedKcal: 310,
     equipment: ["Dumbbells"],
     tags: ["Lower", "Strength"],
-    focus: "Posterior chain",
+    focus: "Back of the body",
     seriesCount: 5,
     exerciseIds: ids("dumbbell-rdl", "glute-bridge", "one-arm-row", "split-squat", "band-pull-apart"),
     photoKey: "squat"
   },
   {
     id: "hotel-room-express",
-    title: "Hotel Room Express",
-    subtitle: "Travel-friendly session with minimal space",
+    title: "Travel Workout",
+    subtitle: "Needs only a little space, anywhere",
     category: "home",
     level: "Beginner",
     intensity: "Moderate",
@@ -84390,15 +84392,15 @@ var PROGRAMS = [
     estimatedKcal: 180,
     equipment: ["Bodyweight"],
     tags: ["Home", "Travel"],
-    focus: "Travel fitness",
+    focus: "Workouts on the go",
     seriesCount: 5,
     exerciseIds: ids("bodyweight-squat", "incline-push-up", "walking-lunge", "dead-bug", "calf-raise"),
     photoKey: "press"
   },
   {
     id: "band-strength",
-    title: "Band Strength Circuit",
-    subtitle: "Tension training when weights are limited",
+    title: "Resistance Band Workout",
+    subtitle: "Full training with just a band",
     category: "home",
     level: "Beginner",
     intensity: "Moderate",
@@ -84406,15 +84408,15 @@ var PROGRAMS = [
     estimatedKcal: 190,
     equipment: ["Bands", "Bodyweight"],
     tags: ["Home", "Bands"],
-    focus: "Band resistance",
+    focus: "Band strength",
     seriesCount: 5,
     exerciseIds: ids("band-row", "band-pull-apart", "bodyweight-squat", "glute-bridge", "plank"),
     photoKey: "row"
   },
   {
     id: "machine-full-gym",
-    title: "Machine Full Gym",
-    subtitle: "Guided machine circuit for busy gym floors",
+    title: "Full Body on Machines",
+    subtitle: "Simple gym machines, one after another",
     category: "full-body",
     level: "Beginner",
     intensity: "Moderate",
@@ -84422,15 +84424,15 @@ var PROGRAMS = [
     estimatedKcal: 300,
     equipment: ["Machines"],
     tags: ["Full Body", "Gym"],
-    focus: "Machine circuit",
+    focus: "Whole body strength",
     seriesCount: 4,
     exerciseIds: ids("leg-press", "lat-pulldown", "seated-row", "plank"),
     photoKey: "strength"
   },
   {
     id: "push-pull-legs-push",
-    title: "PPL \u2014 Push",
-    subtitle: "Classic push day from a push/pull/legs split",
+    title: "Push Pull Legs: Push",
+    subtitle: "Day 1 of 3: chest, shoulders and triceps",
     category: "upper",
     level: "Intermediate",
     intensity: "Intense",
@@ -84438,15 +84440,15 @@ var PROGRAMS = [
     estimatedKcal: 390,
     equipment: ["Barbell", "Dumbbells"],
     tags: ["PPL", "Upper"],
-    focus: "Push hypertrophy",
+    focus: "Chest and shoulders",
     seriesCount: 5,
     exerciseIds: ids("barbell-bench", "dumbbell-press", "dumbbell-shoulder-press", "incline-push-up", "plank"),
     photoKey: "press"
   },
   {
     id: "push-pull-legs-pull",
-    title: "PPL \u2014 Pull",
-    subtitle: "Classic pull day from a push/pull/legs split",
+    title: "Push Pull Legs: Pull",
+    subtitle: "Day 2 of 3: back and biceps",
     category: "upper",
     level: "Intermediate",
     intensity: "Intense",
@@ -84454,15 +84456,15 @@ var PROGRAMS = [
     estimatedKcal: 380,
     equipment: ["Dumbbells", "Machines", "Bands"],
     tags: ["PPL", "Upper"],
-    focus: "Pull hypertrophy",
+    focus: "Back and biceps",
     seriesCount: 5,
     exerciseIds: ids("one-arm-row", "lat-pulldown", "seated-row", "band-row", "farmer-carry"),
     photoKey: "row"
   },
   {
     id: "push-pull-legs-legs",
-    title: "PPL \u2014 Legs",
-    subtitle: "Classic leg day from a push/pull/legs split",
+    title: "Push Pull Legs: Legs",
+    subtitle: "Day 3 of 3: legs and glutes",
     category: "lower",
     level: "Intermediate",
     intensity: "Intense",
@@ -84470,15 +84472,15 @@ var PROGRAMS = [
     estimatedKcal: 410,
     equipment: ["Barbell", "Dumbbells", "Machines"],
     tags: ["PPL", "Lower"],
-    focus: "Leg hypertrophy",
+    focus: "Legs",
     seriesCount: 5,
     exerciseIds: ids("barbell-squat", "leg-press", "dumbbell-rdl", "walking-lunge", "calf-raise"),
     photoKey: "squat"
   },
   {
     id: "evening-wind-down",
-    title: "Evening Wind Down",
-    subtitle: "Gentle mobility before sleep",
+    title: "Bedtime Stretch",
+    subtitle: "Gentle moves to relax before sleep",
     category: "mobility",
     level: "Beginner",
     intensity: "Easy",
@@ -84486,15 +84488,15 @@ var PROGRAMS = [
     estimatedKcal: 60,
     equipment: ["Bodyweight"],
     tags: ["Recovery", "Mobility"],
-    focus: "Wind down",
+    focus: "Relaxing",
     seriesCount: 3,
     exerciseIds: ids("bird-dog", "dead-bug", "glute-bridge"),
     photoKey: "stretch"
   },
   {
     id: "power-upper-lower-upper",
-    title: "Power Upper",
-    subtitle: "Heavier upper-body compounds",
+    title: "Heavy Upper Body",
+    subtitle: "Heavier weights for chest, back and shoulders",
     category: "strength",
     level: "Advanced",
     intensity: "Intense",
@@ -84502,15 +84504,15 @@ var PROGRAMS = [
     estimatedKcal: 420,
     equipment: ["Barbell", "Dumbbells"],
     tags: ["Strength", "Upper"],
-    focus: "Upper power",
+    focus: "Upper body strength",
     seriesCount: 5,
     exerciseIds: ids("barbell-bench", "one-arm-row", "dumbbell-shoulder-press", "dumbbell-press", "band-pull-apart"),
     photoKey: "strength"
   },
   {
     id: "power-upper-lower-lower",
-    title: "Power Lower",
-    subtitle: "Heavier lower-body compounds",
+    title: "Heavy Lower Body",
+    subtitle: "Heavier weights for legs and glutes",
     category: "strength",
     level: "Advanced",
     intensity: "Intense",
@@ -84518,15 +84520,15 @@ var PROGRAMS = [
     estimatedKcal: 440,
     equipment: ["Barbell", "Dumbbells"],
     tags: ["Strength", "Lower"],
-    focus: "Lower power",
+    focus: "Leg strength",
     seriesCount: 5,
     exerciseIds: ids("barbell-squat", "dumbbell-rdl", "split-squat", "walking-lunge", "calf-raise"),
     photoKey: "squat"
   },
   {
     id: "arms-pump",
-    title: "Arms Pump",
-    subtitle: "Biceps and triceps finisher for denser arms",
+    title: "Arms Workout",
+    subtitle: "Biceps and triceps",
     category: "upper",
     level: "Beginner",
     intensity: "Moderate",
@@ -84541,8 +84543,8 @@ var PROGRAMS = [
   },
   {
     id: "knee-friendly-lower",
-    title: "Knee-Friendly Lower",
-    subtitle: "Posterior emphasis with less knee stress cues",
+    title: "Knee-Friendly Legs",
+    subtitle: "Leg training that is easier on your knees",
     category: "lower",
     level: "Beginner",
     intensity: "Easy",
@@ -84550,15 +84552,15 @@ var PROGRAMS = [
     estimatedKcal: 200,
     equipment: ["Dumbbells", "Bodyweight"],
     tags: ["Lower", "Beginner"],
-    focus: "Hip hinge focus",
+    focus: "Legs, easy on knees",
     seriesCount: 4,
     exerciseIds: ids("glute-bridge", "hip-thrust", "dumbbell-rdl", "calf-raise"),
     photoKey: "squat"
   },
   {
     id: "posture-fixiq",
-    title: "Posture Rebuild",
-    subtitle: "Upper-back and core work for desk athletes",
+    title: "Posture Workout",
+    subtitle: "Stand taller with a stronger upper back",
     category: "mobility",
     level: "Beginner",
     intensity: "Easy",
@@ -84573,8 +84575,8 @@ var PROGRAMS = [
   },
   {
     id: "weekend-warrior",
-    title: "Weekend Warrior",
-    subtitle: "One longer full-body session when the week slipped",
+    title: "Weekend Full Body",
+    subtitle: "One longer workout when the week got busy",
     category: "full-body",
     level: "Intermediate",
     intensity: "Intense",
@@ -84582,7 +84584,7 @@ var PROGRAMS = [
     estimatedKcal: 450,
     equipment: ["Dumbbells", "Bodyweight"],
     tags: ["Full Body", "Strength"],
-    focus: "Catch-up session",
+    focus: "Whole body strength",
     seriesCount: 7,
     exerciseIds: ids("goblet-squat", "dumbbell-press", "one-arm-row", "dumbbell-rdl", "split-squat", "lateral-raise", "plank"),
     featured: true,
@@ -84590,8 +84592,8 @@ var PROGRAMS = [
   },
   {
     id: "quick-core-carry",
-    title: "Core + Carry",
-    subtitle: "Loaded carries paired with trunk stability",
+    title: "Core with Weights",
+    subtitle: "Carry weights and hold strong",
     category: "core",
     level: "Intermediate",
     intensity: "Moderate",
@@ -84599,7 +84601,7 @@ var PROGRAMS = [
     estimatedKcal: 190,
     equipment: ["Dumbbells", "Bodyweight"],
     tags: ["Core", "Strength"],
-    focus: "Core under load",
+    focus: "Core",
     seriesCount: 4,
     exerciseIds: ids("farmer-carry", "plank", "side-plank", "dead-bug"),
     photoKey: "strength"
@@ -84616,391 +84618,399 @@ function phase(name, weekStart, weekEnd, focus, sessionProgramIds, fuelFocus) {
 var JOURNEYS = [
   {
     id: "90-days-hot",
-    title: "90 Days Hot",
-    subtitle: "12-week reshape with strength, walking, and honest fuel",
-    pitch: "A full 90-day transformation track built for real life in Pakistan \u2014 busy weeks, family meals, and no crash diets. You train with progressive full-body strength, keep daily walking as non-negotiable movement, and use calorie-aware fuel without shame. Checkpoints every two weeks keep you honest on weight, waist, and consistency \u2014 not perfection.",
+    title: "3 Month Weight Loss",
+    subtitle: "Lose fat and get fit in 12 weeks",
+    pitch: "A full 3 month plan made for real life in Pakistan: busy weeks, family meals and no crash diets. You do simple strength workouts, walk every day and eat a little less of the things that add weight. You check your weight and waist every two weeks, so you can see it working.",
     durationWeeks: 12,
     level: "Intermediate",
     minutesPerSession: 40,
     equipment: ["Dumbbells", "Bodyweight"],
     includes: [
-      "12-week phased training plan",
-      "Walking + strength session mix",
-      "Sustainable deficit fuel focus",
-      "Bi-weekly progress checkpoints",
-      "Home and gym-friendly sessions"
+      "A clear plan for all 12 weeks",
+      "Strength workouts and daily walks",
+      "Simple food advice, no crash diet",
+      "A progress check every two weeks",
+      "Works at home or in the gym"
     ],
-    outcomeFocus: "Fat loss and reshape with strength retained",
+    outcomeFocus: "Lose fat and stay strong",
     goalTags: ["composition", "fitness"],
     conditionTags: ["obesity"],
-    safetyNote: "Lifestyle coaching only \u2014 not a medical weight-loss program. No crash diets. Stop and seek clinical care if you feel unwell.",
+    safetyNote: "This is fitness coaching, not medical treatment. No crash diets. Stop and see a doctor if you feel unwell.",
     featured: true,
     photoKey: "strength",
     phases: [
       phase(
-        "Ignite",
+        "Start",
         1,
         4,
-        "Build the habit: full-body strength and daily walks",
+        "Build the habit with full body workouts and a daily walk",
         ["full-body-ignite", "beginner-full-body-a", "home-zero-equipment", "recovery-flow", "cardio-engine"],
-        "Protein-forward plates; shrink sugary drinks first"
+        "Eat protein with every meal and cut sugary drinks first"
       ),
       phase(
-        "Carve",
+        "Build",
         5,
         8,
-        "Raise training density; keep walking volume",
+        "Workouts get a bit harder, and you keep walking",
         ["upper-sculpt", "lower-power", "hiit-metcon-20", "glute-focus", "full-body-stretch"],
-        "Steady deficit; portion rice and roti with awareness"
+        "Eat a little less each day, with smaller portions of rice and roti"
       ),
       phase(
-        "Polish",
+        "Finish",
         9,
         12,
-        "Finish strong with conditioning and compound lifts",
+        "Finish strong with bigger lifts and more stamina",
         ["strength-foundation", "weekend-warrior", "dumbbell-only-hypertrophy", "core-armor", "recovery-flow"],
-        "Lock in habits you can keep after day 90"
+        "Keep the habits you can follow after the 3 months"
       )
     ]
   },
   {
     id: "sugar-steady-12",
-    title: "Sugar Steady 12",
-    subtitle: "12 weeks of carb-aware fuel, after-meal walks, and moderate training",
-    pitch: "Built for people navigating type 2 diabetes or prediabetes who want movement and plate habits that feel sustainable \u2014 not extreme. Sessions stay moderate, warm-ups are longer, and every phase pairs training with after-meal walking. Fuel language stays carb-aware and plate-balanced. This is lifestyle context only; your clinician owns diagnosis and medication.",
+    title: "Diabetes (Sugar) Fitness",
+    subtitle: "Light workouts and walks for people with sugar",
+    pitch: "For people with type 2 diabetes or early sugar (prediabetes) who want to get active safely. Workouts are light to medium with longer warm-ups, and you walk after meals. Food advice is about balanced plates, not strict dieting. Your doctor decides your treatment and medicine.",
     durationWeeks: 12,
     level: "Beginner",
     minutesPerSession: 30,
     equipment: ["Bodyweight", "Dumbbells"],
     includes: [
-      "Moderate paced training blocks",
-      "After-meal walk cues",
-      "Carb-aware meal framing",
-      "Glucose log friendly habits",
-      "Clinician-safe lifestyle copy"
+      "Light to medium workouts",
+      "A short walk after meals",
+      "Help with roti, rice and sweets",
+      "Easy habits for checking your sugar",
+      "Longer, gentle warm-ups"
     ],
-    outcomeFocus: "Steady energy, stronger habits around glucose-aware living",
+    outcomeFocus: "More energy and better daily habits for living with sugar",
     goalTags: ["consistency", "fitness", "composition"],
     conditionTags: ["type2_diabetes", "prediabetes", "obesity"],
-    safetyNote: "Not medical treatment. Never changes insulin or medication dosing. Work with your clinician on glucose targets and meds.",
+    safetyNote: "This is not medical treatment. It never changes your insulin or medicine. Ask your doctor about your sugar targets and medicine.",
     featured: true,
     photoKey: "stretch",
     phases: [
       phase(
-        "Stabilize",
+        "Start",
         1,
         4,
-        "Easy strength + short walks after main meals",
+        "Easy strength workouts and short walks after main meals",
         ["morning-activation", "beginner-full-body-a", "desk-reset", "recovery-flow", "full-body-stretch"],
-        "Balanced plates; prefer fiber and protein with carbs"
+        "Balanced plates: have daal, vegetables and protein with your roti or rice"
       ),
       phase(
-        "Strengthen",
+        "Build",
         5,
         8,
-        "Build muscle gently; keep post-meal movement",
+        "Build muscle slowly and keep walking after meals",
         ["beginner-full-body-b", "band-strength", "knee-friendly-lower", "core-armor", "cardio-engine"],
-        "Watch portion size on rice, roti, and sweets"
+        "Watch your portions of rice, roti and sweets"
       ),
       phase(
-        "Sustain",
+        "Keep going",
         9,
         12,
-        "Confidence with moderate sessions you can repeat",
+        "Medium workouts you can repeat every week",
         ["full-body-ignite", "home-zero-equipment", "posture-fixiq", "lunch-break-sweat", "evening-wind-down"],
-        "Keep the after-meal walk even on busy days"
+        "Keep the walk after meals, even on busy days"
       )
     ]
   },
   {
     id: "desi-plate-reset",
-    title: "Desi Plate Reset",
-    subtitle: "8 weeks for South Asian plates and unwanted weight gain",
-    pitch: "Weight gain around desi meals is common \u2014 generous rice, roti, biryani, chai, and late dinners. This journey keeps your food culture in the picture while teaching plate awareness, sustainable deficits, and training you can do at home. No food shame. No \u201Cnever eat biryani.\u201D Just clearer structure for weekdays and weekends.",
+    title: "Desi Food Weight Loss",
+    subtitle: "Lose weight and still eat roti, rice and home food",
+    pitch: "Roti, rice, biryani, chai and late dinners make it easy to gain weight. This program keeps the food you love and teaches you how much to put on your plate. You also get workouts you can do at home. Nobody will tell you to never eat biryani.",
     durationWeeks: 8,
     level: "Beginner",
     minutesPerSession: 35,
     equipment: ["Bodyweight", "Dumbbells"],
     includes: [
-      "South Asian plate awareness cues",
-      "Home-friendly training",
-      "Sustainable deficit without crash cuts",
-      "Weekend meal strategy",
-      "Walking-focused recovery days"
+      "Portion help for desi food",
+      "Workouts you can do at home",
+      "Slow, steady weight loss",
+      "A plan for weekends and dawats",
+      "Easy walking on rest days"
     ],
-    outcomeFocus: "Sustainable weight-care habits around familiar foods",
+    outcomeFocus: "Lose weight while eating the food you know",
     goalTags: ["composition", "consistency"],
     conditionTags: ["obesity", "prediabetes", "high_cholesterol"],
-    safetyNote: "Lifestyle coaching only. Not a clinical diet prescription. Avoid extreme restriction; seek clinical care for rapid or forced weight loss needs.",
+    safetyNote: "This is fitness coaching, not a medical diet. Do not starve yourself. See a doctor if you need to lose weight quickly.",
     featured: true,
     photoKey: "squat",
     phases: [
       phase(
-        "Awareness",
+        "Start",
         1,
         3,
-        "Establish training rhythm and plate awareness",
+        "Get into a workout routine and notice your portions",
         ["home-zero-equipment", "beginner-full-body-a", "morning-activation", "recovery-flow"],
-        "Notice roti/rice portions; keep protein on the plate"
+        "Look at how much roti and rice you eat, and keep protein on the plate"
       ),
       phase(
-        "Reset",
+        "Build",
         4,
         6,
-        "Raise session quality; tighten weekday fuel",
+        "Better workouts and more regular weekday meals",
         ["full-body-ignite", "glute-focus", "upper-sculpt", "cardio-engine", "desk-reset"],
-        "Weekday structure; plan weekend biryani or sweets deliberately"
+        "Keep weekdays simple and plan your weekend biryani or sweets"
       ),
       phase(
-        "Own it",
+        "Finish",
         7,
         8,
-        "Lock habits you can keep with family meals",
+        "Keep the habits that work with family meals",
         ["weekend-warrior", "lower-power", "core-armor", "full-body-stretch"],
-        "Repeat what worked \u2014 not perfection"
+        "Repeat what worked for you. It does not have to be perfect"
       )
     ]
   },
   {
     id: "lean-strong-8",
-    title: "Lean Strong 8",
-    subtitle: "8-week recomp with progressive strength",
-    pitch: "For people who want to look stronger while leaning out. Progressive dumbbell and bodyweight strength, clear weekly focus, and fuel that supports training \u2014 not starvation. Works with a home setup or a basic gym.",
+    title: "Lose Fat, Build Muscle",
+    subtitle: "Get stronger and slimmer in 8 weeks",
+    pitch: "For people who want to look stronger while losing fat. You train with dumbbells and your own body weight, lift a little more as the weeks go by, and eat enough to train well. Works at home or in a basic gym.",
     durationWeeks: 8,
     level: "Intermediate",
     minutesPerSession: 45,
     equipment: ["Dumbbells", "Bodyweight"],
     includes: [
-      "Progressive strength sessions",
-      "Upper / lower / full-body mix",
-      "Recomp-friendly fuel focus",
-      "Recovery mobility blocks"
+      "Strength workouts that build up slowly",
+      "Upper body, lower body and full body days",
+      "Food advice for losing fat and building muscle",
+      "Stretching and recovery days"
     ],
-    outcomeFocus: "Stronger lifts with leaner composition",
+    outcomeFocus: "Stronger muscles and less body fat",
     goalTags: ["strength", "composition"],
     conditionTags: ["obesity"],
     featured: false,
     photoKey: "press",
     phases: [
       phase(
-        "Base",
+        "Start",
         1,
         3,
-        "Groove compounds and recovery",
+        "Learn the main lifts and recover well",
         ["strength-foundation", "beginner-full-body-a", "full-body-stretch", "core-armor"],
-        "Hit protein targets; mild deficit only if fat loss is the goal"
+        "Reach your protein target, and eat slightly less if you want to lose fat"
       ),
       phase(
         "Build",
         4,
         6,
-        "Increase volume on push, pull, and legs",
+        "Do more sets for your chest, back and legs",
         ["push-day-classic", "pull-day-thickness", "lower-power", "dumbbell-only-hypertrophy"],
-        "Fuel training days a bit higher"
+        "Eat a little more on workout days"
       ),
       phase(
-        "Peak",
+        "Finish",
         7,
         8,
-        "Consolidate strength and conditioning",
+        "Your strongest weeks, with some fast workouts too",
         ["power-upper-lower-upper", "power-upper-lower-lower", "hiit-metcon-20", "recovery-flow"],
-        "Keep the surplus/deficit honest to your goal"
+        "Eat for your goal: a little less to lose fat, a little more to build muscle"
       )
     ]
   },
   {
     id: "home-shape-60",
-    title: "Home Shape 60",
-    subtitle: "Nine weeks of apartment-friendly training \u2014 no gym required",
-    pitch: "Designed for Pakistani apartments and busy households: bodyweight and band-friendly sessions, short enough for real schedules, structured enough to change how you feel in about two months. Zero equipment days are first-class, not a fallback.",
+    title: "Home Workout, No Gym",
+    subtitle: "9 weeks of training at home",
+    pitch: "For people who train at home. You use your own body weight and a resistance band, and the workouts are short enough for a busy house. Nothing is too loud for a flat, and many workouts need no equipment at all.",
     durationWeeks: 9,
     level: "Beginner",
     minutesPerSession: 28,
     equipment: ["Bodyweight", "Bands"],
     includes: [
-      "No-gym session library",
-      "Quiet apartment-friendly moves",
-      "Progression across 9 weeks",
-      "Mobility and recovery days"
+      "No gym needed",
+      "Quiet moves, fine for a flat",
+      "Gets harder slowly over 9 weeks",
+      "Stretching and recovery days"
     ],
-    outcomeFocus: "Visible shape and stamina without a gym membership",
+    outcomeFocus: "Get in shape and build stamina without a gym",
     goalTags: ["composition", "fitness", "consistency"],
     conditionTags: ["obesity"],
     featured: false,
     photoKey: "run",
     phases: [
       phase(
-        "Move in",
+        "Start",
         1,
         3,
-        "Learn the home circuit language",
+        "Learn the home workouts",
         ["home-zero-equipment", "morning-activation", "hotel-room-express", "full-body-stretch"],
-        "Simple protein + veg with every main meal"
+        "Have protein and vegetables with every main meal"
       ),
       phase(
-        "Shape up",
+        "Build",
         4,
         6,
-        "Add density and band strength",
+        "Longer workouts, and training with a band",
         ["band-strength", "lunch-break-sweat", "glute-focus", "core-armor", "desk-reset"],
-        "Cut liquid calories first"
+        "Cut sugary drinks first"
       ),
       phase(
-        "Own the floor",
+        "Finish",
         7,
         9,
-        "Finish with harder home circuits",
+        "Finish with harder home workouts",
         ["weekend-warrior", "hiit-metcon-20", "beginner-full-body-b", "recovery-flow"],
-        "Keep the home rhythm after the journey ends"
+        "Keep the same routine after the program ends"
       )
     ]
   },
   {
     id: "heart-light-pace",
-    title: "Heart-Light Pace",
-    subtitle: "6 weeks of BP-aware lower intensity and consistency",
-    pitch: "A calmer track for people managing high blood pressure who still want to train. Lower peak intensity, longer warm-ups, steady aerobic work, and strength that never asks you to push through dizziness. Consistency beats hero sessions.",
+    title: "High BP Fitness",
+    subtitle: "Easy exercise for people with high blood pressure",
+    pitch: "A calm program for people with high blood pressure who still want to train. Workouts are lighter, warm-ups are longer and the cardio is steady. You never push through dizziness. Doing it regularly matters more than doing it hard.",
     durationWeeks: 6,
     level: "Beginner",
     minutesPerSession: 25,
     equipment: ["Bodyweight", "Bands"],
     includes: [
-      "Lower-intensity session plan",
-      "Breathing-aware warm-ups",
-      "Steady cardio options",
-      "Stop-if-dizzy safety cues"
+      "Lighter workouts",
+      "Longer warm-ups with slow breathing",
+      "Easy, steady cardio",
+      "Clear advice on when to stop"
     ],
-    outcomeFocus: "Consistent movement with sensible intensity",
+    outcomeFocus: "Regular exercise at a safe, easy pace",
     goalTags: ["consistency", "fitness"],
     conditionTags: ["hypertension", "high_cholesterol", "anxiety"],
-    safetyNote: "Lifestyle coaching only. Do not push through dizziness, chest pain, or unusual shortness of breath \u2014 stop and seek care. Not a substitute for clinical BP management.",
+    safetyNote: "This is fitness coaching, not treatment for blood pressure. If you feel dizzy, have chest pain or are unusually short of breath, stop and get medical help.",
     featured: false,
     photoKey: "stretch",
     phases: [
       phase(
-        "Ease in",
+        "Start",
         1,
         2,
-        "Gentle activation and mobility",
+        "Gentle movement and stretching",
         ["morning-activation", "desk-reset", "full-body-stretch", "evening-wind-down"],
-        "Favor fiber-rich plates; limit ultra-salty packaged snacks"
+        "Eat more vegetables and daal, and less salty packet food"
       ),
       phase(
-        "Steady",
+        "Build",
         3,
         4,
-        "Light strength and easy cardio",
+        "Light strength workouts and easy cardio",
         ["beginner-full-body-a", "band-strength", "cardio-engine", "recovery-flow"],
-        "Keep caffeine timing sensible if BP is a concern"
+        "Go easy on chai and coffee if your BP is high"
       ),
       phase(
-        "Confidence",
+        "Keep going",
         5,
         6,
-        "Repeatable sessions you can keep forever",
+        "Simple workouts you can keep doing for good",
         ["beginner-full-body-b", "posture-fixiq", "knee-friendly-lower", "core-armor"],
-        "Sustainable plates beat short extremes"
+        "Small changes you can keep are better than a strict diet"
       )
     ]
   },
   {
     id: "pcos-steady",
-    title: "PCOS Steady",
-    subtitle: "8 weeks of hormone-aware consistency and protein-forward fuel",
-    pitch: "PCOS journeys fail when they demand perfection. This one prioritizes consistent training, protein-forward plates, stress-aware recovery, and strength that builds without burning you out. No miracle claims \u2014 just habits that stack.",
+    title: "PCOS Fitness",
+    subtitle: "Regular workouts and simple food for PCOS",
+    pitch: "For women with PCOS. You train regularly, eat more protein, rest properly and build strength without wearing yourself out. No miracle promises, just habits that add up.",
     durationWeeks: 8,
     level: "Beginner",
     minutesPerSession: 35,
     equipment: ["Dumbbells", "Bodyweight"],
     includes: [
-      "Consistency-first training",
-      "Protein-forward fuel cues",
-      "Stress and recovery check-ins",
-      "Strength without overreaching"
+      "Regular workouts, not extreme ones",
+      "Simple, protein-rich food advice",
+      "Check-ins for stress and rest",
+      "Strength without overdoing it"
     ],
-    outcomeFocus: "Steady habits that respect energy and cycle variability",
+    outcomeFocus: "Steady habits that fit your energy and your cycle",
     goalTags: ["consistency", "composition", "fitness"],
     conditionTags: ["pcos", "obesity", "anxiety"],
-    safetyNote: "Lifestyle coaching only \u2014 not fertility or medical treatment. Work with your clinician for diagnosis and care plans.",
+    safetyNote: "This is fitness coaching, not fertility or medical treatment. See your doctor for diagnosis and care.",
     featured: false,
     photoKey: "row",
     phases: [
       phase(
-        "Settle",
+        "Start",
         1,
         3,
-        "Easy full-body and recovery rhythm",
+        "Easy full body workouts and plenty of rest",
         ["beginner-full-body-a", "morning-activation", "recovery-flow", "full-body-stretch"],
-        "Protein at each meal; skip all-or-nothing diets"
+        "Protein with each meal, and no extreme diets"
       ),
       phase(
-        "Strengthen",
+        "Build",
         4,
         6,
         "Build muscle and confidence",
         ["full-body-ignite", "glute-focus", "upper-sculpt", "core-armor", "desk-reset"],
-        "Carb timing around training if it helps energy"
+        "Eat your roti or rice around workouts if it gives you energy"
       ),
       phase(
-        "Sustain",
+        "Keep going",
         7,
         8,
-        "Make the rhythm yours",
+        "Make the routine your own",
         ["home-zero-equipment", "lower-power", "band-strength", "evening-wind-down"],
-        "Consistency over intensity spikes"
+        "Doing it regularly matters more than doing it hard"
       )
     ]
   },
   {
     id: "beginner-rebuild-6",
-    title: "Beginner Rebuild 6",
-    subtitle: "6 weeks to restart if you have been sedentary",
-    pitch: "If it has been months (or years) since you trained, start here. Short sessions, form-first cues, and habit scaffolding so week six feels normal \u2014 not heroic. Perfect entry before 90 Days Hot or Lean Strong.",
+    title: "Beginner Fitness",
+    subtitle: "Start from zero in 6 weeks",
+    pitch: "If you have not exercised for months or years, start here. The workouts are short, you learn each move properly, and by week six it feels normal. A good first step before 3 Month Weight Loss or Lose Fat, Build Muscle.",
     durationWeeks: 6,
     level: "Beginner",
     minutesPerSession: 25,
     equipment: ["Bodyweight", "Dumbbells"],
     includes: [
-      "Habit-first schedule",
-      "Form-first beginner sessions",
-      "Mobility every week",
-      "Clear next-journey handoff"
+      "Short, easy workouts",
+      "Learn every move properly",
+      "Stretching every week",
+      "Help choosing your next program"
     ],
-    outcomeFocus: "Rebuild the training habit without overwhelm",
+    outcomeFocus: "Get back into exercise without it feeling too much",
     goalTags: ["consistency", "fitness"],
     conditionTags: [],
     featured: false,
     photoKey: "stretch",
     phases: [
       phase(
-        "Show up",
+        "Start",
         1,
         2,
-        "Tiny sessions that always finish",
+        "Very short workouts you will always finish",
         ["morning-activation", "desk-reset", "full-body-stretch"],
-        "Hydration and sleep before aggressive cuts"
+        "Drink water and sleep well before you think about dieting"
       ),
       phase(
         "Build",
         3,
         4,
-        "Add beginner full-body strength",
+        "Add full body workouts for beginners",
         ["beginner-full-body-a", "beginner-full-body-b", "recovery-flow", "core-armor"],
-        "Add a simple protein source to two meals"
+        "Add some protein to two meals a day"
       ),
       phase(
         "Ready",
         5,
         6,
-        "Bridge into longer programs",
+        "Get ready for a longer program",
         ["full-body-ignite", "home-zero-equipment", "lunch-break-sweat", "evening-wind-down"],
-        "Decide your next journey with confidence"
+        "Choose your next program"
       )
     ]
   }
 ];
 function journeyById(id) {
   return JOURNEYS.find((journey) => journey.id === id);
+}
+
+// ../../packages/fitness-engine/src/schedule.ts
+function runCount(runs) {
+  return `${runs} run${runs === 1 ? "" : "s"}`;
+}
+function runsLogged(runsThisWeek) {
+  return runsThisWeek ? ` ${runCount(runsThisWeek)} logged this week.` : "";
 }
 
 // ../../packages/fitness-engine/src/health.ts
@@ -85731,7 +85741,8 @@ function todaySession(input) {
   return `Today is ${day.label}${day.minutes ? `, about ${day.minutes} minutes` : ""}${day.exerciseNames?.length ? `: ${listed(day.exerciseNames.slice(0, 4).map((name) => name.toLowerCase()))}` : ""}.`;
 }
 function weekCount(input) {
-  return input.plannedSessionsThisWeek > 0 ? `You\u2019re at ${input.completedSessionsThisWeek} of ${input.plannedSessionsThisWeek} sessions this week.` : "You don\u2019t have a training week set up yet.";
+  const sessions = input.plannedSessionsThisWeek > 0 ? `You\u2019re at ${input.completedSessionsThisWeek} of ${input.plannedSessionsThisWeek} sessions this week.` : "You don\u2019t have a training week set up yet.";
+  return `${sessions}${runsLogged(input.runsThisWeek)}`;
 }
 function nextThing(input) {
   if (input.activeSessionLabel) return { line: `You\u2019ve still got ${input.activeSessionLabel} running. Go finish it.`, actions: [openTrain("Back to your workout")] };
@@ -86826,7 +86837,7 @@ ${exercises.join("\n")}`,
 ${recipes.join("\n")}`,
     `Guided runs:
 ${Object.entries(COACH_RUNS).map(([id, run2]) => `${id}: ${run2.name}; ${run2.about}`).join("\n")}`,
-    `Journeys, plans of several weeks:
+    `Programs, plans of several weeks (call them programs, never journeys):
 ${JOURNEYS.map((item) => `${item.id}: ${item.title}; ${item.durationWeeks} weeks, ${item.level.toLowerCase()}; ${item.outcomeFocus}`).join("\n")}`,
     `Single workouts (programs):
 ${PROGRAMS.map((item) => `${item.id}: ${item.title}; ${item.minutes} min, ${item.level.toLowerCase()}; ${item.equipment.join(" + ")}; ${item.focus}`).join("\n")}`
@@ -86919,7 +86930,7 @@ function dossierFromOldApp(input) {
         input.latestBpLabel ? `Last blood pressure: ${input.latestBpLabel}` : "",
         input.latestGlucoseLabel ? `Last glucose: ${input.latestGlucoseLabel}` : "",
         input.waterMlToday ? `Water today: ${input.waterMlToday} ml` : "",
-        journey ? `On the \u201C${journey.title}\u201D journey, week ${journey.week} of ${journey.durationWeeks}` : "",
+        journey ? `On the \u201C${journey.title}\u201D program, week ${journey.week} of ${journey.durationWeeks}` : "",
         list2("Recent workouts", input.recentSessionLabels),
         list2("Recent food photos", input.recentSnaps?.map((snap) => `${snap.title} (${snap.verdict})`)),
         swap ? `A meal swap that fits: ${swap.fromRecipeName} to ${swap.recipeName} (id ${swap.recipeId}) for ${swap.mealType}` : ""

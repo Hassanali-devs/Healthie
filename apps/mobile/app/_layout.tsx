@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BrandLaunchProvider } from '@/src/brand';
 import '@/src/run/location';
 import { CelebrationHost } from '@/src/gamification/CelebrationHost';
@@ -18,11 +19,13 @@ export default function RootLayout() {
   }, []);
   useEffect(() => startRunVoice(), []);
   return (
-    <AppProvider>
-      <BrandLaunchProvider>
-        <RootNavigation />
-      </BrandLaunchProvider>
-    </AppProvider>
+    <GestureHandlerRootView>
+      <AppProvider>
+        <BrandLaunchProvider>
+          <RootNavigation />
+        </BrandLaunchProvider>
+      </AppProvider>
+    </GestureHandlerRootView>
   );
 }
 

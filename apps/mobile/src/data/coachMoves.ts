@@ -94,7 +94,7 @@ export async function undoCoachMove(db: Db, userId: string, undo: CoachUndo): Pr
   if (undo.reminderId) await cancelCoachReminder(undo.reminderId);
   // Always, because this is also what brings their streak back in line.
   await deleteLogs(db, userId, undo.logs ?? []);
-  if (undo.logs?.some((ref) => ref.log === 'meal')) await refreshDietFollowUps(db, userId, todayISO());
+  if (undo.logs?.some((ref) => ref.log === 'meal')) await refreshDietFollowUps(db, userId);
   return { ok: true };
 }
 

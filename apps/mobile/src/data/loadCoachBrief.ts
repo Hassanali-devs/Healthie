@@ -1,8 +1,7 @@
-import { buildCoachBrief, dietDayForWeekday, type CoachBrief } from '@flex/fitness-engine';
+import { buildCoachBrief, dietDayForWeekday, scheduledDay, trainingTally, weekdayOf, weekOf, type CoachBrief } from '@flex/fitness-engine';
 import type * as SQLite from 'expo-sqlite';
+import { loadTrainingCalendar } from './calendar';
 import {
-  countCompletedSessions,
-  getActiveSession,
   getCurrentDietPlan,
   getDailyAggregate,
   getDietPlanAdherence,
@@ -13,32 +12,26 @@ import {
   listCoachCommitments,
   listCoachFollowUpsDue,
   listMeals,
-  listSessions,
   refreshDietFollowUps,
   type Profile,
-  type StoredPlan,
 } from './db';
 import { formatGlucoseLabel, unitsOf } from '@/src/units/prefs';
-import { currentWeek, todayISO } from './dates';
+import { todayISO } from './dates';
 
 export async function loadCoachBrief(input: {
   db: SQLite.SQLiteDatabase;
   userId: string;
   profile: Profile | null;
-  plan: StoredPlan | null;
 }): Promise<CoachBrief> {
-  const { db, userId, profile, plan } = input;
+  const { db, userId, profile } = input;
   const today = todayISO();
-  const week = currentWeek();
-  await refreshDietFollowUps(db, userId, today);
+  await refreshDietFollowUps(db, userId);
   const [
-    completed,
+    calendar,
     meals,
     targets,
     dietPlan,
     adherence,
-    active,
-    sessions,
     glucose,
     sleep,
     medCheck,
@@ -48,13 +41,11 @@ export async function loadCoachBrief(input: {
     sleepAgg,
     glucoseAgg,
   ] = await Promise.all([
-    countCompletedSessions(db, userId, week.from, week.to),
+    loadTrainingCalendar(db, userId),
     listMeals(db, userId, today, today),
     getTargets(db, userId),
     getCurrentDietPlan(db, userId),
     getDietPlanAdherence(db, userId, today),
-    getActiveSession(db, userId),
-    listSessions(db, userId),
     latestGlucose(db, userId),
     latestSleep(db, userId),
     latestMedCheckIn(db, userId),
@@ -65,30 +56,27 @@ export async function loadCoachBrief(input: {
     getDailyAggregate(db, userId, today, 'blood_glucose'),
   ]);
 
-  const jsDay = new Date(`${today}T12:00:00`).getDay();
-  const weekday = jsDay === 0 ? 6 : jsDay - 1;
-  const trainingDays = plan?.plan.days.filter((day) => day.kind === 'training') ?? [];
-  const todayTraining = trainingDays.some((day) => day.weekday === weekday);
+  const training = trainingTally(calendar, weekOf(today));
+  const sessionsDueBeforeToday = weekOf(today).filter((date) => date < today && scheduledDay(calendar, date)?.kind === 'training').length;
   const proteinG = meals.reduce((sum, meal) => sum + meal.proteinG, 0);
-  const dayPlan = dietPlan ? dietDayForWeekday(dietPlan.plan, weekday) : null;
+  const dayPlan = dietPlan ? dietDayForWeekday(dietPlan.plan, weekdayOf(today)) : null;
   const planned = dayPlan?.slots.length ?? adherence.plannedSlots;
-  const todaySessionStarted =
-    !!active || sessions.some((session) => session.localDate === today && session.status !== 'discarded');
 
   return buildCoachBrief({
     hasDietPlan: !!dietPlan,
-    hasTrainingPlan: !!plan,
-    todayTraining,
-    todaySessionStarted,
+    hasTrainingPlan: calendar.plans.length > 0,
+    todayTraining: scheduledDay(calendar, today)?.kind === 'training',
+    todaySessionStarted: !!calendar.live || calendar.workouts.some((workout) => workout.date === today),
     mealsLoggedToday: meals.length,
     plannedMealSlotsToday: planned,
     matchedMealSlotsToday: adherence.matchedSlots,
     proteinG,
     proteinTarget: targets?.proteinG ?? null,
     hideCalories: !!(profile?.hideCalorieTargets || targets?.hideCalories),
-    completedSessionsThisWeek: completed,
-    plannedSessionsThisWeek: trainingDays.length,
-    sessionsDueBeforeToday: trainingDays.filter((day) => day.weekday < weekday).length,
+    completedSessionsThisWeek: training.workouts,
+    plannedSessionsThisWeek: training.planned,
+    runsThisWeek: training.runs,
+    sessionsDueBeforeToday,
     conditionIds: profile?.conditionIds,
     medRhythmToday: !!medCheck && medCheck.localDate === today,
     medicationNames: (profile?.medications ?? []).map((item) => item.name),

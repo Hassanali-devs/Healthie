@@ -131,7 +131,7 @@ function catalog(): string {
     `Exercises:\n${exercises.join('\n')}`,
     `Recipes, per serving:\n${recipes.join('\n')}`,
     `Guided runs:\n${Object.entries(COACH_RUNS).map(([id, run]) => `${id}: ${run.name}; ${run.about}`).join('\n')}`,
-    `Journeys, plans of several weeks:\n${JOURNEYS.map((item) => `${item.id}: ${item.title}; ${item.durationWeeks} weeks, ${item.level.toLowerCase()}; ${item.outcomeFocus}`).join('\n')}`,
+    `Programs, plans of several weeks (call them programs, never journeys):\n${JOURNEYS.map((item) => `${item.id}: ${item.title}; ${item.durationWeeks} weeks, ${item.level.toLowerCase()}; ${item.outcomeFocus}`).join('\n')}`,
     `Single workouts (programs):\n${PROGRAMS.map((item) => `${item.id}: ${item.title}; ${item.minutes} min, ${item.level.toLowerCase()}; ${item.equipment.join(' + ')}; ${item.focus}`).join('\n')}`,
   ].join('\n\n');
 }
@@ -229,7 +229,7 @@ function dossierFromOldApp(input: CoachContext): CoachDossierSection[] {
         input.latestBpLabel ? `Last blood pressure: ${input.latestBpLabel}` : '',
         input.latestGlucoseLabel ? `Last glucose: ${input.latestGlucoseLabel}` : '',
         input.waterMlToday ? `Water today: ${input.waterMlToday} ml` : '',
-        journey ? `On the “${journey.title}” journey, week ${journey.week} of ${journey.durationWeeks}` : '',
+        journey ? `On the “${journey.title}” program, week ${journey.week} of ${journey.durationWeeks}` : '',
         list('Recent workouts', input.recentSessionLabels),
         list('Recent food photos', input.recentSnaps?.map((snap) => `${snap.title} (${snap.verdict})`)),
         swap ? `A meal swap that fits: ${swap.fromRecipeName} to ${swap.recipeName} (id ${swap.recipeId}) for ${swap.mealType}` : '',

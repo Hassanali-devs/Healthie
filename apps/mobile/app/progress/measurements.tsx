@@ -2,9 +2,9 @@ import { displayLength, lengthToCm, roundTo } from '@flex/fitness-engine';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { addMeasurement, listMeasurements } from '@/src/data/db';
-import { todayISO } from '@/src/data/dates';
 import { sense } from '@/src/sense';
 import { useApp } from '@/src/state/app';
+import { useLogDate } from '@/src/state/useLogDate';
 import { NumberDial, ReadingTiles, RecentLog, Stage, StageCTA, StageError, leaveStage } from '@/src/ui/cinematic';
 import { UnitSwitch } from '@/src/units/UnitSwitch';
 import { useUnits } from '@/src/units/useUnits';
@@ -23,6 +23,7 @@ const EMPTY: Draft = { waistCm: null, chestCm: null, hipsCm: null };
 
 export default function Measurements() {
   const { db, account, profile } = useApp();
+  const { past, logDate, dated } = useLogDate();
   const units = useUnits();
   const unit = units.lengthUnit;
   const imperial = unit === 'in';
@@ -60,8 +61,9 @@ export default function Measurements() {
   async function save() {
     if (!db || !account || !count) return;
     try {
-      await addMeasurement(db, account.id, todayISO(), draft);
+      await addMeasurement(db, account.id, logDate(), draft);
       void sense.play('success');
+      if (past) return leaveStage();
       setDraft(EMPTY);
       setActive('waistCm');
       setSaved(true);
@@ -94,7 +96,7 @@ export default function Measurements() {
       sex={profile?.sex}
       chapters={CHAPTERS}
       active={0}
-      copy={{ key: 'tape', eyebrow: 'Body measurements', title: 'Tape *check*', subtitle: 'Set one or all three.' }}
+      copy={{ key: 'tape', eyebrow: dated('Body measurements'), title: 'Tape *check*', subtitle: 'Set one or all three.' }}
       onBack={leaveStage}
       footer={
         <>

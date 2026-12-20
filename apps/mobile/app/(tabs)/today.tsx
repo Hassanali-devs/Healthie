@@ -2,17 +2,22 @@ import {
   addDays,
   dietDayForWeekday,
   journeyById,
+  plannedRunOn,
   programById,
   readinessFromCheckIn,
   recipeById,
   sessionForJourneyWeek,
+  runLabel,
+  scheduledDay,
   sumNutrients,
+  trainingStatus,
   type CoachBrief,
 } from '@flex/fitness-engine';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import FlexHomeHero, { type HealthStatus } from '@/src/ui/FlexHomeHero';
+import { listSessionCounts, WATER_GOAL_ML, workoutHref } from '@/src/data/calendar';
 import {
   addMedCheckIn,
   getActiveJourneyEnrollment,
@@ -39,7 +44,7 @@ import {
   type SessionRecord,
   type Targets,
 } from '@/src/data/db';
-import { currentWeek, greeting, todayISO, weekdayIndex } from '@/src/data/dates';
+import { currentWeek, formatSleepHours, greeting, todayISO, weekdayIndex } from '@/src/data/dates';
 import { armDefaultNudges } from '@/src/data/notifications';
 import { useUnreadInbox } from '@/src/data/useUnreadInbox';
 import { loadCoachBrief } from '@/src/data/loadCoachBrief';
@@ -60,6 +65,7 @@ import { useConnectHealth } from '@/src/health/useConnectHealth';
 import { RunEntryCard } from '@/src/run/components/RunEntryCard';
 import { getActiveRun } from '@/src/run/db';
 import { useApp } from '@/src/state/app';
+import { refreshTraining, useTraining } from '@/src/state/training';
 import { formatGlucoseLabel, unitsOf } from '@/src/units/prefs';
 import { firstName, GOAL_LABEL } from '@/src/ui/cinematic/narrative';
 import { SectionHeader } from '@/src/ui/activity/primitives';
@@ -83,15 +89,7 @@ import { openSession } from '@/src/ui/workout';
 import { refreshHomeWidgets } from '@/src/widgets/sync';
 
 const STEP_GOAL = 10_000;
-const WATER_GOAL_ML = 3000;
 const WEEK_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
-
-function formatSleepHours(hours: number): string {
-  const h = Math.floor(hours);
-  const m = Math.round((hours - h) * 60);
-  if (m <= 0) return `${h}h`;
-  return `${h}h ${m}m`;
-}
 
 function formatSyncStamp(iso: string | null | undefined): string | undefined {
   if (!iso) return undefined;
@@ -114,6 +112,7 @@ export default function Today() {
   const theme = useTheme();
   const { gutter } = useResponsive();
   const { db, account, profile, plan } = useApp();
+  const calendar = useTraining((state) => state.calendar);
   const health = useConnectHealth();
   const unreadNotifications = useUnreadInbox();
   const { fullSnap } = useLocalSearchParams<{ fullSnap?: string }>();
@@ -145,7 +144,7 @@ export default function Today() {
   const [activeEnergy, setActiveEnergy] = useState<DailyMetricRow | null>(null);
   const [sleepAgg, setSleepAgg] = useState<DailyMetricRow | null>(null);
   const [rhrAgg, setRhrAgg] = useState<DailyMetricRow | null>(null);
-  const [workoutsAgg, setWorkoutsAgg] = useState<DailyMetricRow | null>(null);
+  const [sessionsToday, setSessionsToday] = useState(0);
   const [weekSteps, setWeekSteps] = useState<DailyMetricRow[]>([]);
   const [waterMl, setWaterMl] = useState(0);
   const [selectedDate, setSelectedDate] = useState(todayISO());
@@ -190,7 +189,8 @@ export default function Today() {
 
   const load = useCallback(() => {
     if (!db || !account) return;
-    void loadCoachBrief({ db, userId: account.id, profile, plan }).then(setCoachBrief);
+    void refreshTraining(db, account.id);
+    void loadCoachBrief({ db, userId: account.id, profile }).then(setCoachBrief);
     listMeals(db, account.id, today, today).then(setMeals);
     getTargets(db, account.id).then(setTargets);
     getActiveSession(db, account.id).then(setActive);
@@ -241,7 +241,7 @@ export default function Today() {
     waterTotal(db, account.id, today).then((row) => setWaterMl(row.total));
     getDailyAggregate(db, account.id, today, 'steps').then(setSteps);
     getDailyAggregate(db, account.id, today, 'active_energy').then(setActiveEnergy);
-    getDailyAggregate(db, account.id, today, 'workouts').then(setWorkoutsAgg);
+    listSessionCounts(db, account.id, today, today).then(([row]) => setSessionsToday(Math.round(row?.value ?? 0)));
     listDailyAggregates(db, account.id, week.from, week.to, 'steps').then(setWeekSteps);
     void (async () => {
       const todaySleep = await getDailyAggregate(db, account.id, today, 'sleep');
@@ -271,7 +271,7 @@ export default function Today() {
       void health.refresh();
       if (db && account) {
         void armDefaultNudges(db, account.id).catch(() => undefined);
-        void refreshHomeWidgets(db, account.id, profile, plan);
+        void refreshHomeWidgets(db, account.id, profile);
         void hasRequestedHealthAccess(db, account.id).then((ready) => {
           if (!ready) return;
           void runHealthSync(db, account.id).then(() => {
@@ -280,13 +280,14 @@ export default function Today() {
           });
         });
       }
-    }, [load, db, account, profile, plan, health.refresh]),
+    }, [load, db, account, profile, health.refresh]),
   );
 
-  const todayPlanDay = plan?.plan.days[weekdayIndex(today)];
-  const selectedPlanDay = plan?.plan.days[weekdayIndex(selectedDate)];
-  const day = isSelectedToday ? todayPlanDay : selectedPlanDay;
-  const completedForSelected = completedSessionByDate.get(selectedDate) ?? null;
+  const day = calendar ? scheduledDay(calendar, selectedDate) : null;
+  const plannedRun = calendar && plannedRunOn(calendar, today);
+  const dayStatus = calendar ? trainingStatus(calendar, selectedDate) : 'none';
+  const completedForSelected = calendar?.workouts.find((workout) => workout.date === selectedDate) ?? null;
+  const activeDates = useMemo(() => new Set([...(calendar?.workouts ?? []), ...(calendar?.runs ?? [])].map((session) => session.date)), [calendar]);
   const totals = sumNutrients(meals.map((meal) => ({ kcal: meal.kcal, proteinG: meal.proteinG, carbsG: meal.carbsG, fatG: meal.fatG })));
   const hideCalories = profile?.hideCalorieTargets || targets?.hideCalories;
   const stepsValue = steps ? Math.round(steps.value) : 0;
@@ -308,9 +309,7 @@ export default function Today() {
       ? null
       : day?.kind === 'training'
         ? day.minutes
-        : isSelectedToday && workoutsAgg && workoutsAgg.value > 0
-          ? Math.round(workoutsAgg.value) * 30
-          : null;
+        : null;
   const readiness = readinessFromCheckIn(checkIn);
   const recoveryPct = checkInReadinessPct(checkIn);
   const rhrLabel = rhrAgg && rhrAgg.value > 0 ? String(Math.round(rhrAgg.value)) : null;
@@ -327,44 +326,27 @@ export default function Today() {
           : 'disconnected';
 
   const activeJourney = journeyEnrollment ? journeyById(journeyEnrollment.journeyId) : undefined;
-  const journeyWeekSession = useMemo(() => {
-    if (!activeJourney || !journeyEnrollment) return undefined;
-    const pick = sessionForJourneyWeek(activeJourney, journeyEnrollment.currentWeek, weekdayIndex(selectedDate));
-    return pick ? programById(pick.programId) : undefined;
-  }, [activeJourney, journeyEnrollment, selectedDate]);
 
-  const showActiveSession = Boolean(isSelectedToday && active);
+  const showActiveSession = Boolean(active && (isSelectedToday || active.localDate === selectedDate));
+  const toDo = dayStatus === 'planned' || dayStatus === 'missed' ? day : null;
   const workoutTitle = showActiveSession
     ? active!.label || 'Resume workout'
     : completedForSelected
       ? completedForSelected.label || 'Workout done'
-      : day?.kind === 'training'
-        ? day.label
-        : journeyWeekSession?.title ?? 'Recovery day';
-  const workoutMinutes = showActiveSession
-    ? undefined
-    : day?.kind === 'training'
-      ? day.minutes
-      : journeyWeekSession?.minutes;
-  const workoutKcal =
-    day?.kind === 'training'
-      ? Math.round(day.minutes * 8)
-      : journeyWeekSession?.estimatedKcal;
+      : toDo
+        ? toDo.label
+        : dayStatus === 'rest'
+          ? 'Recovery day'
+          : 'No workout planned';
   // Nothing to train, so there is no session to picture: show the athlete resting.
-  const isRestDay = !showActiveSession && !completedForSelected && day?.kind !== 'training' && !journeyWeekSession;
+  const isRestDay = !showActiveSession && !completedForSelected && !toDo;
   const workoutImage = isRestDay
     ? restStill(profile?.sex)
-    : sessionStill(
-        workoutTitle,
-        showActiveSession
-          ? active!.exercises.map((block) => block.exerciseId)
-          : day?.exerciseIds ?? journeyWeekSession?.exerciseIds,
-        profile?.sex,
-      );
+    : sessionStill(workoutTitle, showActiveSession ? active!.exercises.map((block) => block.exerciseId) : day?.exerciseIds, profile?.sex);
   const workoutSectionTitle = isSelectedToday ? 'Today’s Workout' : 'Workout';
   const workoutMeta = [
-    workoutMinutes ? `${workoutMinutes} min` : null,
-    workoutKcal ? `${workoutKcal} kcal` : null,
+    toDo && !showActiveSession ? `${toDo.minutes} min` : null,
+    toDo && !showActiveSession ? `${toDo.kcal} kcal` : null,
     showActiveSession ? 'In progress' : null,
     !showActiveSession && completedForSelected ? 'Completed' : null,
     !isSelectedToday && !completedForSelected && selectedDate > today ? 'Upcoming' : null,
@@ -375,13 +357,11 @@ export default function Today() {
     ? 'Resume Workout'
     : completedForSelected
       ? 'View Session'
-      : isSelectedToday && day?.kind === 'training'
-        ? 'Start Workout'
-        : isSelectedToday
-          ? 'Open Train'
-          : day?.kind === 'training' || journeyWeekSession
-            ? 'View Plan'
-            : 'Open Train';
+      : toDo
+        ? isSelectedToday
+          ? 'Start Workout'
+          : 'View Workout'
+        : 'Open Plan';
 
   const weekBars = useMemo(() => {
     const byDate = new Map(weekSteps.map((row) => [row.localDate, row.value]));
@@ -395,6 +375,7 @@ export default function Today() {
 
   const conditions = (profile?.conditionIds ?? []).filter((id) => id && id !== 'none');
 
+  const openPlan = () => router.push({ pathname: '/(tabs)/train', params: { date: selectedDate } });
   const openTodayPlan = () => {
     if (showActiveSession && active) {
       openSession(active.id);
@@ -404,15 +385,11 @@ export default function Today() {
       router.push(`/workout/history/${completedForSelected.id}`);
       return;
     }
-    if (day?.kind === 'training') {
-      router.push(`/workout/template/plan-${day.weekday}`);
+    if (toDo) {
+      router.push(workoutHref(toDo));
       return;
     }
-    if (journeyWeekSession) {
-      router.push(`/workout/program/${journeyWeekSession.id}`);
-      return;
-    }
-    router.push('/(tabs)/train');
+    openPlan();
   };
 
   const quickAddWater = useCallback(async () => {
@@ -420,17 +397,18 @@ export default function Today() {
     await addWater(db, account.id, today, 250);
     const row = await waterTotal(db, account.id, today);
     setWaterMl(row.total);
-    void refreshHomeWidgets(db, account.id, profile, plan);
-  }, [db, account, today, profile, plan]);
+    void refreshHomeWidgets(db, account.id, profile);
+  }, [db, account, today, profile]);
 
   const onSelectWeekDate = useCallback((iso: string) => {
     setSelectedDate(iso);
   }, []);
 
   // Only for a day off: the workout card already leads a training day.
-  const isRestToday = !!todayPlanDay && todayPlanDay.kind !== 'training' && !activeJourney && !active && !completedSessionDates.has(today);
+  const isRestToday = !!calendar && trainingStatus(calendar, today) === 'rest';
 
   /* ── Left today ── */
+  const todayPlanDay = calendar ? scheduledDay(calendar, today) : null;
   const todayJourneySession = useMemo(() => {
     if (!activeJourney || !journeyEnrollment) return undefined;
     const pick = sessionForJourneyWeek(activeJourney, journeyEnrollment.currentWeek, weekdayIndex(today));
@@ -450,7 +428,7 @@ export default function Today() {
   const openTodayWorkout = () => {
     if (active) openSession(active.id);
     else if (todaySession) router.push(`/workout/history/${todaySession.id}`);
-    else if (todayPlanDay?.kind === 'training') router.push(`/workout/template/plan-${todayPlanDay.weekday}`);
+    else if (todayPlanDay?.kind === 'training') router.push(workoutHref(todayPlanDay));
     else if (todayJourneySession) router.push(`/workout/program/${todayJourneySession.id}`);
     else router.push('/(tabs)/train');
   };
@@ -489,7 +467,7 @@ export default function Today() {
           await logDietSlotAsMeals(db, account.id, { localDate: today, mealType: action.mealType, recipeId: action.recipeId, servings: action.servings });
           void sense.play('success');
           load();
-          void refreshHomeWidgets(db, account.id, profile, plan);
+          void refreshHomeWidgets(db, account.id, profile);
         } catch (error) {
           Alert.alert('Could not log the meal', error instanceof Error ? error.message : 'Try again from the diet plan.');
         } finally {
@@ -511,7 +489,8 @@ export default function Today() {
     if (!plan && !activeJourney) return null;
     const iso = addDays(today, 1);
     const weekday = weekdayIndex(iso);
-    const planDay = plan?.plan.days[weekday];
+    // The calendar has days moved or swapped on the Plan tab; the plan alone doesn't.
+    const planDay = calendar ? scheduledDay(calendar, iso) : plan?.plan.days[weekday];
     const pick = activeJourney && journeyEnrollment ? sessionForJourneyWeek(activeJourney, journeyEnrollment.currentWeek, weekday) : undefined;
     const program = planDay?.kind !== 'training' && pick ? programById(pick.programId) : undefined;
     const training = planDay?.kind === 'training';
@@ -545,7 +524,7 @@ export default function Today() {
       photoIsMeal,
       href: training ? `/workout/template/plan-${planDay!.weekday}` : program ? `/workout/program/${program.id}` : '/(tabs)/train',
     };
-  }, [plan, activeJourney, journeyEnrollment, overview, today, profile?.sex, workoutImage]);
+  }, [plan, calendar, activeJourney, journeyEnrollment, overview, today, profile?.sex, workoutImage]);
 
   const weightUnit = profile?.weightUnit ?? (profile?.unitSystem === 'imperial' ? 'lb' : 'kg');
   const stills = progressPhotos(profile?.sex);
@@ -584,11 +563,7 @@ export default function Today() {
               { tone: 'energy', label: 'Active', value: activeKcal ? String(activeKcal) : '—', unit: activeKcal ? 'kcal' : undefined },
               { tone: 'heart', label: 'Resting', value: rhrLabel ?? '—', unit: rhrLabel ? 'bpm' : undefined },
               { tone: 'sleep', label: 'Sleep', value: sleepLabel ?? '—' },
-              exerciseMin != null
-                ? { tone: 'exercise', label: 'Exercise', value: String(exerciseMin), unit: 'min' }
-                : workoutsAgg
-                  ? { tone: 'exercise', label: 'Workouts', value: String(Math.round(workoutsAgg.value)) }
-                  : { tone: 'exercise', label: 'Exercise', value: '—' },
+              { tone: 'exercise', label: 'Exercise', value: sessionsToday ? String(sessionsToday) : '—', unit: sessionsToday ? (sessionsToday === 1 ? 'session' : 'sessions') : undefined },
             ]}
           />
           </View>
@@ -598,6 +573,7 @@ export default function Today() {
           <RunEntryCard
             resume={!!activeRunId}
             stepsRemaining={stepsRemaining}
+            planned={plannedRun && runLabel(plannedRun)}
             onPress={() => router.push(activeRunId ? '/run/active' : '/run')}
           />
         </StaggerItem>
@@ -638,16 +614,16 @@ export default function Today() {
         <YourWeekStrip
           selectedDate={selectedDate}
           onSelectDate={onSelectWeekDate}
-          completedDates={completedSessionDates}
+          completedDates={activeDates}
         />
-        <SectionHeader title={workoutSectionTitle} action="View plan" onAction={() => router.push('/(tabs)/train')} />
+        <SectionHeader title={workoutSectionTitle} action="View plan" onAction={openPlan} />
         <WorkoutCard
           image={workoutImage}
           widePhoto={isRestDay}
           title={workoutTitle}
           meta={workoutMeta}
           cta={workoutCta}
-          status={showActiveSession ? 'live' : completedForSelected ? 'done' : !isSelectedToday && selectedDate > today ? 'upcoming' : null}
+          status={showActiveSession ? 'live' : completedForSelected ? 'done' : dayStatus === 'missed' ? 'missed' : selectedDate > today ? 'upcoming' : null}
           onPress={openTodayPlan}
         />
       </StaggerItem>

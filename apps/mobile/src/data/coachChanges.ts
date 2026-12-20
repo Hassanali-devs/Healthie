@@ -99,7 +99,7 @@ export async function previewCoachChange(db: Db, userId: string, kind: string, p
   const planMeals = async (who: Profile, plan: WeeklyPlan | null, goal: { kcal: number | null; proteinG: number | null }) =>
     swapped((await regenDietPlanForJourneyWeek(db, userId, { rationale: card.title })) ?? (await acceptDietPlan(db, userId, firstDietPlan(who, plan, goal), card.title)));
   const done = async (change: CoachChangeUndo): Promise<CoachUndo> => {
-    await refreshDietFollowUps(db, userId, todayISO());
+    await refreshDietFollowUps(db, userId);
     return { change };
   };
 
@@ -281,7 +281,7 @@ export async function undoCoachChange(db: Db, userId: string, change: CoachChang
   if (change.targets) await saveTargets(db, userId, change.targets.was);
   if (oldPlan) await acceptPlan(db, userId, oldPlan, oldPlan.rationale);
   if (oldDiet) await acceptDietPlan(db, userId, oldDiet, oldDiet.rationale);
-  await refreshDietFollowUps(db, userId, todayISO());
+  await refreshDietFollowUps(db, userId);
   return { ok: true };
 }
 

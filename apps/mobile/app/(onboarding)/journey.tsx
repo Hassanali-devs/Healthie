@@ -17,7 +17,7 @@ import { hasExercisePhoto, journeyStill } from '@/src/ui/photos';
 import { useTheme } from '@/src/ui/theme';
 
 /**
- * Soft handoff after the weekly plan — offers a recommended multi-week journey.
+ * Soft handoff after the weekly plan — offers a recommended multi-week program.
  * Does not replace the adaptive weekly plan; Skip goes straight to Today.
  */
 export default function JourneyOfferScreen() {
@@ -74,7 +74,7 @@ export default function JourneyOfferScreen() {
           db,
           account.id,
           diet,
-          `Meals to go with “${pick.title}”.`,
+          `Your meal plan now matches “${pick.title}”.`,
         );
       }
       await refresh();
@@ -100,9 +100,9 @@ export default function JourneyOfferScreen() {
       step={step}
       copy={{
         key: 'journey-offer',
-        eyebrow: 'Optional · Journey',
-        title: 'Want a featured track?',
-        subtitle: 'Browse later in Train anytime.',
+        eyebrow: 'Optional · Program',
+        title: 'Want to follow a program?',
+        subtitle: 'You can also pick one later on the Plan tab.',
       }}
       onBack={leaveStage}
       chapterCard={false}

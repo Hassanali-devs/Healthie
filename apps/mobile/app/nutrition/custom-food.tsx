@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { addCustomFood } from '@/src/data/db';
 import { useApp } from '@/src/state/app';
+import { useLogDate } from '@/src/state/useLogDate';
 import { formatFoodMass, unitsOf } from '@/src/units/prefs';
 import { Beat, BigInput, FinePrint, NumberDial, Stage, StageCTA, StageError, leaveStage, useBeats } from '@/src/ui/cinematic';
 
@@ -10,6 +11,7 @@ const BEATS = ['name', 'kcal', 'protein', 'carbs', 'fat'] as const;
 export default function CustomFood() {
   const { db, account, profile } = useApp();
   const per = formatFoodMass(100, unitsOf(profile).massUnit);
+  const { past } = useLogDate();
   const pager = useBeats(BEATS);
   const [name, setName] = useState('');
   const [kcal, setKcal] = useState<number | null>(null);
@@ -30,7 +32,7 @@ export default function CustomFood() {
       per100g: { kcal: kcal!, proteinG: protein!, carbsG: carbs!, fatG: fat! },
       allergens: [],
     });
-    router.replace(`/nutrition/food/${id}`);
+    router.replace({ pathname: '/nutrition/food/[id]', params: past ? { id, date: past } : { id } });
   }
 
   function advance() {

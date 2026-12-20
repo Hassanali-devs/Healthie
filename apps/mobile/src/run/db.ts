@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { createId } from '@/src/data/auth';
-import { todayISO } from '@/src/data/dates';
+import { stampOn, todayISO } from '@/src/data/dates';
+import { bumpGamification, refreshNudges } from '@/src/data/db';
 import {
   buildAutoLaps,
   elevationGainM,
@@ -474,7 +475,38 @@ export async function finishRunSession(
 
   const detail = await getRunDetail(db, runId);
   if (!detail) throw new Error('Finished run missing.');
+  void bumpGamification(db, detail.userId);
+  void refreshNudges(db, detail.userId);
   return detail;
+}
+
+/** A run typed in by hand, without a route. */
+export async function saveManualRun(
+  db: Db,
+  userId: string,
+  { localDate, distanceM, durationMs, title }: { localDate: string; distanceM: number; durationMs: number; title: string },
+): Promise<void> {
+  const stamp = stampOn(localDate);
+  await db.runAsync(
+    `INSERT INTO run_sessions (
+      id, user_id, status, goal_kind, goal_value, audio_cues, pace_goal_sec_per_km, route_visible,
+      started_at, finished_at, paused_ms, local_date, distance_m, duration_ms, calories, steps,
+      avg_hr, elev_gain_m, sync_state, title, created_at, updated_at
+    ) VALUES (?, ?, 'finished', 'open', NULL, 0, NULL, 0, ?, ?, 0, ?, ?, ?, ?, 0, NULL, 0, 'skipped', ?, ?, ?)`,
+    createId(),
+    userId,
+    stamp,
+    stamp,
+    localDate,
+    distanceM,
+    durationMs,
+    Math.round((distanceM / 1000) * 65),
+    title,
+    stamp,
+    stamp,
+  );
+  await bumpGamification(db, userId);
+  void refreshNudges(db, userId);
 }
 
 /** Indoor correction: the user matched the treadmill display. Energy scales with distance. */

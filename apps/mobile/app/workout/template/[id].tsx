@@ -1,9 +1,10 @@
-import { exerciseById } from '@flex/fitness-engine';
+import { exerciseById, scheduledDay, weekOf } from '@flex/fitness-engine';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Text } from 'react-native';
 import { getActiveSession, startSession } from '@/src/data/db';
-import { todayISO } from '@/src/data/dates';
+import { formatDayMonth, todayISO } from '@/src/data/dates';
 import { useApp } from '@/src/state/app';
+import { useTraining } from '@/src/state/training';
 import { HeroCard } from '@/src/ui/HeroCard';
 import { Button, Screen, Section, StackHeader, Title } from '@/src/ui/kit';
 import { StaggerItem } from '@/src/ui/motion';
@@ -14,14 +15,17 @@ import { ExercisePreviewCard, openSession } from '@/src/ui/workout';
 export default function WorkoutDetail() {
   const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { db, account, plan, profile } = useApp();
-  const weekday = id?.startsWith('plan-') ? Number(id.slice(5)) : -1;
-  const day = plan?.plan.days[weekday];
+  const { db, account, profile } = useApp();
+  const calendar = useTraining((state) => state.calendar);
+  const today = todayISO();
+  // Links name the date. A widget that has not refreshed yet still names the weekday, as `plan-0` for Monday.
+  const date = id?.startsWith('plan-') ? weekOf(today)[Number(id.slice(5))] : id;
+  const day = calendar && date ? scheduledDay(calendar, date) : null;
 
-  async function start() {
+  async function start(localDate = today) {
     if (!db || !account || !day || day.kind !== 'training') return;
     const active = await getActiveSession(db, account.id);
-    const session = active ?? (await startSession(db, account.id, day.label, day.exerciseIds, todayISO()));
+    const session = active ?? (await startSession(db, account.id, day.label, day.exerciseIds, localDate));
     openSession(session.id);
   }
 
@@ -38,7 +42,21 @@ export default function WorkoutDetail() {
   const count = day.exerciseIds.length;
 
   return (
-    <Screen footer={training ? <Button label="Start session" onPress={start} /> : undefined}>
+    <Screen
+      footer={
+        !training ? undefined : calendar?.live ? (
+          // Only one workout can be open at a time.
+          <Button label={`Resume ${calendar.live.label}`} onPress={() => start()} />
+        ) : day.date < today ? (
+          <>
+            <Button label={`Log for ${formatDayMonth(day.date)}`} onPress={() => start(day.date)} />
+            <Button label="Do it today" variant="soft" onPress={() => start()} />
+          </>
+        ) : (
+          <Button label={date === today ? 'Start session' : 'Start now'} onPress={() => start()} />
+        )
+      }
+    >
       <StackHeader title={day.label} />
 
       <StaggerItem index={0}>
@@ -47,7 +65,9 @@ export default function WorkoutDetail() {
           subtitle={
             day.kind === 'rest'
               ? 'Rest day. You can still train from the library.'
-              : `${day.minutes} min · confirm sets as you go`
+              : day.journey
+                ? `${day.journey.title} · week ${day.journey.week}`
+                : `${day.minutes} min · confirm sets as you go`
           }
           minutes={day.kind === 'rest' ? 0 : day.minutes}
           level={training ? `${count} exercises` : 'Recovery'}

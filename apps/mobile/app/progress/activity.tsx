@@ -12,6 +12,7 @@ import {
   type CheckInRow,
   type DailyMetricRow,
 } from '@/src/data/db';
+import { listSessionCounts } from '@/src/data/calendar';
 import { currentWeek, todayISO } from '@/src/data/dates';
 import { hasRequestedHealthAccess, runHealthSync } from '@/src/health/sync';
 import { useConnectHealth } from '@/src/health/useConnectHealth';
@@ -411,7 +412,7 @@ export default function Activity() {
       listDailyAggregates(db, account.id, monthFrom, today, 'steps'),
       listDailyAggregates(db, account.id, monthFrom, today, 'active_energy'),
       listDailyAggregates(db, account.id, monthFrom, today, 'sleep'),
-      listDailyAggregates(db, account.id, monthFrom, today, 'workouts'),
+      listSessionCounts(db, account.id, monthFrom, today),
       listDailyAggregates(db, account.id, monthFrom, today, 'resting_heart_rate'),
       listDailyAggregates(db, account.id, monthFrom, today, 'hrv'),
       listDailyAggregates(db, account.id, monthFrom, today, 'distance'),
@@ -572,7 +573,7 @@ export default function Activity() {
       }
       if (dayRow && dayRow.value > 0) {
         const from = sourceName(dayRow.provider);
-        lines.push(from ? `From ${from}. ${formatSync(dayRow.updatedAt)}.` : formatSync(dayRow.updatedAt));
+        lines.push(from === 'FLEX' ? 'Logged in FLEX.' : from ? `From ${from}. ${formatSync(dayRow.updatedAt)}.` : formatSync(dayRow.updatedAt));
       }
     } else {
       const summed = detail.metric === 'steps' || detail.metric === 'energy' || detail.metric === 'distance' || detail.metric === 'exercise';

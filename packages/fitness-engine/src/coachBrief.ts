@@ -1,5 +1,6 @@
 import type { EnergyBalance } from './balance';
 import type { GuidanceCard } from './balance';
+import { runsLogged } from './schedule';
 
 export type CoachBriefAction = {
   id: string;
@@ -45,6 +46,8 @@ export type CoachBriefInput = {
   plannedSessionsThisWeek: number;
   /** Sessions the plan had on the days before today. Without it, "behind" is a guess. */
   sessionsDueBeforeToday?: number;
+  /** Finished runs. They are not part of the planned session count. */
+  runsThisWeek?: number;
   conditionIds?: string[];
   medRhythmToday?: boolean | null;
   medicationNames?: string[];
@@ -136,7 +139,7 @@ export function buildCoachBrief(input: CoachBriefInput): CoachBrief {
         eyebrow: 'Coach',
         title: 'Let’s set your training week',
         body: 'Right now you’d be guessing each session. Set the week once and just turn up.',
-        actionLabel: 'Open Train',
+        actionLabel: 'Open plan',
         href: '/(tabs)/train',
         tone: 'caution',
       },
@@ -240,7 +243,7 @@ export function buildCoachBrief(input: CoachBriefInput): CoachBrief {
         eyebrow: 'Coach',
         title: 'Today’s session is waiting',
         body: 'Low on energy? Do the warm-up first, then decide.',
-        actionLabel: 'Open Train',
+        actionLabel: 'Open plan',
         href: '/(tabs)/train',
         tone: 'primary',
       },
@@ -312,23 +315,24 @@ export function buildCoachBrief(input: CoachBriefInput): CoachBrief {
     const done = input.completedSessionsThisWeek;
     const all = input.plannedSessionsThisWeek;
     const behind = input.sessionsDueBeforeToday == null ? done / all < 0.5 : done < input.sessionsDueBeforeToday;
+    const runs = runsLogged(input.runsThisWeek);
     if (done >= all) {
       onTrack.push({
         id: 'week-train-ok',
         kind: 'on_track',
         title: all === 1 ? 'This week’s session is done' : `All ${all} sessions done this week`,
-        detail: 'That’s the week’s training covered.',
+        detail: `That’s the week’s training covered.${runs}`,
       });
     } else if (behind) {
       wrong.push({
         id: 'week-train-gap',
         kind: 'wrong',
         title: `${done} of ${all} sessions done this week`,
-        detail: 'You’re a bit behind. Ask me and I’ll move one to a better day.',
+        detail: `You’re a bit behind. Ask me and I’ll move one to a better day.${runs}`,
         action: action({
           id: 'week-train-open',
           type: 'open-train',
-          title: 'Open training',
+          title: 'Open plan',
           rationale: 'Fewer sessions done than the week had planned by now.',
           href: '/(tabs)/train',
         }),

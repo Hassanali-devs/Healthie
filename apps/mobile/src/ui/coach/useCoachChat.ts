@@ -187,7 +187,7 @@ export function useCoachChat() {
     setAllowed(consent);
     setCaloriesOff(!!targets?.hideCalories);
     void speakFirst();
-    setBrief(await loadCoachBrief({ db, userId, profile: live.current.profile, plan: live.current.plan }));
+    setBrief(await loadCoachBrief({ db, userId, profile: live.current.profile }));
   }, [db, userId, load, speakFirst]);
 
   useFocusEffect(
